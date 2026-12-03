@@ -1,0 +1,55 @@
+{
+  "status": "passed",
+  "api_backend": "database",
+  "graph_and_cache_from_db": true,
+  "checks": [
+    {
+      "dataset": "company_x_workflow_v2",
+      "subjects": 200,
+      "ra15_hits": 0
+    },
+    {
+      "dataset": "company_x",
+      "subjects": 200,
+      "ra15_hits": 1
+    },
+    {
+      "dataset": "fb15k_237",
+      "subjects": 2836,
+      "ra15_hits": 355
+    }
+  ],
+  "prepared_cases": 7,
+  "vault_entities": 800,
+  "release_aliases": 1386,
+  "audit_events_recorded_by_probe": 14,
+  "safe_error_logging": true,
+  "exact_corpus_verification": {
+    "status": "passed",
+    "datasets": 3,
+    "corpora": 17,
+    "nodes": 100015,
+    "edges": 1583562,
+    "predictions": 17780
+  },
+  "audit_role_permissions": {
+    "vault_schema_usage": false,
+    "vault_pii_select": false,
+    "audit_log_insert": true,
+    "audit_log_update": false
+  },
+  "durability_after_graceful_restart": {
+    "status": "passed",
+    "neo4j_nodes": 100015,
+    "neo4j_edges": 1583562,
+    "snapshots": 17,
+    "active_corpora": 17,
+    "vault_entities": 800,
+    "release_aliases": 1386
+  },
+  "tests": {
+    "storage_unit_and_logging": 9,
+    "storage_live_integration": 9,
+    "audit_api_regression": 15
+  }
+}

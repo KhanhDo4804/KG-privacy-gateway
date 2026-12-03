@@ -1,0 +1,64 @@
+{
+  "validation": {
+    "status": "passed",
+    "seed": 4242,
+    "profile": "expanded",
+    "counts": {
+      "directory_departments": 12,
+      "directory_employees": 600,
+      "directory_projects": 60,
+      "directory_project_members": 1800,
+      "directory_work_shifts": 360,
+      "directory_shift_assignments": 2400,
+      "hr_private_payroll": 1800,
+      "hr_private_hr_requests": 600,
+      "knowledge_document_versions": 504,
+      "knowledge_document_releases": 34,
+      "knowledge_document_chunks": 322,
+      "knowledge_audit_findings": 0,
+      "knowledge_dataset_metadata": 1,
+      "evaluation_link_ground_truth": 274,
+      "evaluation_qa_tests": 240,
+      "evaluation_case_metadata": 384,
+      "evaluation_move_events": 34
+    },
+    "scenarios": {
+      "clean": 65,
+      "direct": 45,
+      "systematic": 5,
+      "move": 34,
+      "ambiguous": 3,
+      "bridge": 22,
+      "shared_project": 70,
+      "shared_shift": 60,
+      "multi_anchor": 50,
+      "no_anchor": 30
+    },
+    "fixed_case": {
+      "masked_key": "M017",
+      "unique_candidate": "E042",
+      "anchor": "S031"
+    },
+    "shared_chunks": 322,
+    "approved_only": true
+  },
+  "python_company_tests": {
+    "run": 27,
+    "passed": 27
+  },
+  "frontend_tests": {
+    "run": 29,
+    "passed": 29
+  },
+  "standalone_sql_import": "passed_all17CSV_in_rollback_transaction",
+  "persisted_import": "passed",
+  "permission_checks": "passed_chatbot_and_inspector_denied_HR_and_answers",
+  "reproducibility_seeds": [
+    4242,
+    7
+  ],
+  "live_demo": "http://127.0.0.1:8080/#/company",
+  "profile": "expanded",
+  "qa_execution": "not_run_no_chatbot_answers",
+  "visual_browser_check": "not_completed_permission_timeout_in_prior_attempt"
+}

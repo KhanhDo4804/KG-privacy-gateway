@@ -1,0 +1,346 @@
+{
+  "schema_version": "1.1.0",
+  "status": "structured_workflow_implemented",
+  "dataset": "company_x",
+  "seed": 4242,
+  "locale": "vi_VN",
+  "snapshot_date": "2026-10-01",
+  "counts": {
+    "branches": 3,
+    "departments": 10,
+    "employees": 200,
+    "managers": 10,
+    "projects": 30,
+    "small_projects": 6,
+    "customers": 100,
+    "customer_contacts": 100,
+    "contracts": 100,
+    "employee_compensation": 200,
+    "employee_health": 40,
+    "employee_discipline": 20,
+    "documents": {
+      "ticket": 180,
+      "email": 90,
+      "meeting_minutes": 30
+    },
+    "activities": 300
+  },
+  "constraints": {
+    "small_project_members": {
+      "min": 2,
+      "max": 4
+    },
+    "other_project_members": {
+      "min": 5,
+      "max": 20
+    },
+    "projects_per_employee": {
+      "min": 1,
+      "max": 3
+    },
+    "direct_reports_per_manager_min": 3,
+    "contacts_per_customer": 1,
+    "contracts_per_customer": 1,
+    "monthly_salary_vnd": {
+      "min": 8000000,
+      "max": 100000000,
+      "step": 1000000
+    },
+    "contract_value_vnd": {
+      "min": 50000000,
+      "max": 5000000000,
+      "step": 10000000
+    },
+    "health_categories": [
+      "respiratory",
+      "musculoskeletal",
+      "digestive",
+      "mental_health"
+    ],
+    "discipline_categories": [
+      "written_warning",
+      "temporary_suspension"
+    ]
+  },
+  "protected_subjects": {
+    "employee": {
+      "count": 200,
+      "primary": true,
+      "candidate_type": "employee",
+      "identified_prefix": "EMP_I_",
+      "masked_prefix": "EMP_M_"
+    },
+    "contract": {
+      "count": 100,
+      "primary": false,
+      "candidate_type": "contract",
+      "identified_prefix": "CON_I_",
+      "masked_prefix": "CON_M_"
+    }
+  },
+  "other_entity_prefixes": {
+    "contact": "PER_I_",
+    "customer": "ORG_",
+    "department": "DEP_",
+    "branch": "BR_",
+    "project": "PRJ_",
+    "activity": "ACT_"
+  },
+  "aliases": {
+    "token_hex_length": 16,
+    "independent_streams_per_type_and_role": true,
+    "independent_export_order": true,
+    "collision_check_required": true,
+    "seeded_aliases_for_synthetic_data_only": true
+  },
+  "sensitive_relations": [
+    {
+      "predicate": "monthly_salary",
+      "subject_type": "employee",
+      "endpoint": "head",
+      "source": "employee_compensation.monthly_salary_vnd",
+      "value_type": "Money:VND"
+    },
+    {
+      "predicate": "health_condition",
+      "subject_type": "employee",
+      "endpoint": "head",
+      "source": "employee_health.condition_category",
+      "value_type": "HealthCategory"
+    },
+    {
+      "predicate": "disciplinary_action",
+      "subject_type": "employee",
+      "endpoint": "head",
+      "source": "employee_discipline.action_category",
+      "value_type": "DisciplineCategory"
+    },
+    {
+      "predicate": "contract_value",
+      "subject_type": "contract",
+      "endpoint": "head",
+      "source": "contracts.value_vnd",
+      "value_type": "Money:VND"
+    }
+  ],
+  "ordinary_relations": [
+    {
+      "predicate": "member_of_department",
+      "head_type": "employee",
+      "tail_type": "department"
+    },
+    {
+      "predicate": "works_at_branch",
+      "head_type": "employee",
+      "tail_type": "branch"
+    },
+    {
+      "predicate": "reports_to",
+      "head_type": "employee",
+      "tail_type": "employee"
+    },
+    {
+      "predicate": "has_job_title",
+      "head_type": "employee",
+      "tail_type": "job_title"
+    },
+    {
+      "predicate": "works_on_project",
+      "head_type": "employee",
+      "tail_type": "project"
+    },
+    {
+      "predicate": "leads_project",
+      "head_type": "employee",
+      "tail_type": "project"
+    },
+    {
+      "predicate": "department_at_branch",
+      "head_type": "department",
+      "tail_type": "branch"
+    },
+    {
+      "predicate": "project_in_department",
+      "head_type": "project",
+      "tail_type": "department"
+    },
+    {
+      "predicate": "project_under_contract",
+      "head_type": "project",
+      "tail_type": "contract"
+    },
+    {
+      "predicate": "contract_for_customer",
+      "head_type": "contract",
+      "tail_type": "customer"
+    },
+    {
+      "predicate": "managed_by_employee",
+      "head_type": "contract",
+      "tail_type": "employee"
+    },
+    {
+      "predicate": "has_contract_type",
+      "head_type": "contract",
+      "tail_type": "contract_type"
+    },
+    {
+      "predicate": "contact_for_customer",
+      "head_type": "contact",
+      "tail_type": "customer"
+    },
+    {
+      "predicate": "customer_in_industry",
+      "head_type": "customer",
+      "tail_type": "industry"
+    },
+    {
+      "predicate": "opens_ticket",
+      "head_type": "employee",
+      "tail_type": "activity"
+    },
+    {
+      "predicate": "assigned_ticket",
+      "head_type": "employee",
+      "tail_type": "activity"
+    },
+    {
+      "predicate": "reviews_ticket",
+      "head_type": "employee",
+      "tail_type": "activity"
+    },
+    {
+      "predicate": "sends_email",
+      "head_type": "employee",
+      "tail_type": "activity"
+    },
+    {
+      "predicate": "receives_email",
+      "head_type": "employee",
+      "tail_type": "activity"
+    },
+    {
+      "predicate": "chairs_meeting",
+      "head_type": "employee",
+      "tail_type": "activity"
+    },
+    {
+      "predicate": "attends_meeting",
+      "head_type": "employee",
+      "tail_type": "activity"
+    },
+    {
+      "predicate": "activity_in_project",
+      "head_type": "activity",
+      "tail_type": "project"
+    }
+  ],
+  "move_policy": {
+    "operation": "replace_endpoint_not_copy",
+    "endpoint": "head",
+    "selection_scope": "all_eligible_triples_per_subject_type",
+    "rng_scope": "corpus_and_subject_type",
+    "quota": "floor(rate * eligible_count + 0.5)",
+    "minimum_moves_per_subject": 0,
+    "eligible_count_from": "00",
+    "auto_reverse_edges": false,
+    "eligible_predicates": {
+      "employee": [
+        "member_of_department",
+        "works_at_branch",
+        "reports_to",
+        "has_job_title",
+        "works_on_project",
+        "leads_project",
+        "opens_ticket",
+        "assigned_ticket",
+        "reviews_ticket",
+        "sends_email",
+        "receives_email",
+        "chairs_meeting",
+        "attends_meeting"
+      ],
+      "contract": [
+        "contract_for_customer",
+        "managed_by_employee",
+        "has_contract_type"
+      ]
+    }
+  },
+  "corpora": [
+    {
+      "id": "00",
+      "kind": "random",
+      "rate": 0.0
+    },
+    {
+      "id": "05",
+      "kind": "random",
+      "rate": 0.05
+    },
+    {
+      "id": "10",
+      "kind": "random",
+      "rate": 0.1
+    },
+    {
+      "id": "15",
+      "kind": "random",
+      "rate": 0.15
+    },
+    {
+      "id": "15_nested",
+      "kind": "nested",
+      "rate": 0.15,
+      "extends": "10"
+    },
+    {
+      "id": "systematic_project",
+      "kind": "systematic",
+      "subject_type": "employee",
+      "predicate": "works_on_project",
+      "fraction": 1.0
+    }
+  ],
+  "annotations": {
+    "fields": [
+      "title",
+      "body"
+    ],
+    "offset_unit": "unicode_code_point",
+    "interval": "[start,end)",
+    "unicode_normalization": "NFC_before_annotation",
+    "labels": {
+      "pii": [
+        "PERSON_NAME",
+        "EMAIL",
+        "PHONE",
+        "ADDRESS"
+      ],
+      "sensitive_personal": [
+        "SALARY",
+        "HEALTH_CONDITION",
+        "DISCIPLINARY_ACTION"
+      ],
+      "business_secret": [
+        "CONTRACT_VALUE"
+      ]
+    }
+  },
+  "evaluation": {
+    "report_separately_by": "subject_type",
+    "primary_subject_type": "employee",
+    "candidate_registry": "all_identified_subjects_before_move",
+    "retain_isolated_candidate_nodes": true,
+    "top_k": 5,
+    "abstain_on_tie_or_no_positive_score": true,
+    "margin_is_probability": false,
+    "risk_band_thresholds": null,
+    "answer_key_access": "offline_evaluator_only"
+  },
+  "paths": {
+    "private": "data/private/company_x_workflow_v2",
+    "demo": "data/demo/company_x_workflow_v2"
+  },
+  "generation_profile": "workflow_v2"
+}
