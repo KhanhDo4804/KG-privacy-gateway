@@ -1,0 +1,8 @@
+{
+  "name": "gateway-paper-layout",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "d3-force-3d": "3.0.8"
+  }
+}

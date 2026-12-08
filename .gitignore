@@ -7,4 +7,5 @@ data/
 tmp/
 web/node_modules/
 web/dist/
+fb15k_demo/layout/node_modules/
 

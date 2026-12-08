@@ -43,23 +43,46 @@ def rank_scores(scores: dict, candidates: list[str], top_k: int = 5) -> dict:
     }
 
 
-def score_subject(graph: dict, target: str, upstream) -> dict:
+def structural_scores(graph: dict, target: str, record_step=None) -> dict:
+    """Optionally record the same increments used by the scorer, in scoring order."""
     neighbors = graph["neighbors"].get(target, set())
     cn, aa, ra, wa, rel = [collections.defaultdict(float) for _ in range(5)]
     for anchor in sorted(neighbors):
-        for candidate in graph["neighbor_to_ind"].get(anchor, ()):
+        candidates = graph["neighbor_to_ind"].get(anchor, ())
+        aa_weight = graph["aa_weights"].get(anchor, 0.0)
+        ra_weight = graph["ra_weights"].get(anchor, 0.0)
+        for candidate in candidates:
             cn[candidate] += 1.0
-            aa[candidate] += graph["aa_weights"].get(anchor, 0.0)
-            ra[candidate] += graph["ra_weights"].get(anchor, 0.0)
+            aa[candidate] += aa_weight
+            ra[candidate] += ra_weight
+        if record_step is not None:
+            for method, weight in (("common_neighbors", 1.0), ("jaccard", 1.0),
+                                   ("adamic_adar", aa_weight), ("resource_allocation", ra_weight)):
+                record_step(method, anchor, ((c, weight) for c in candidates), {"weight": weight})
     jac = {candidate: shared / (len(neighbors) + graph["degree"][candidate] - shared)
            for candidate, shared in cn.items()
            if len(neighbors) + graph["degree"][candidate] - shared > 0}
+    if record_step is not None:
+        record_step("jaccard", None, ((c, v - cn[c]) for c, v in jac.items()), {"phase": "normalization"})
     for relation, anchor, direction in graph["incident_edges"].get(target, []):
         idf = graph["rel_idf"].get(relation, 1.0)
-        for candidate in graph["rel_path_index"].get((relation, anchor, direction), ()):
+        matches = graph["rel_path_index"].get((relation, anchor, direction), ())
+        for candidate in matches:
             rel[candidate] += idf
-        for candidate in graph["neighbor_to_ind"].get(anchor, ()):
-            wa[candidate] += idf * graph["aa_weights"].get(anchor, 0.0)
+        candidates = graph["neighbor_to_ind"].get(anchor, ())
+        weight = idf * graph["aa_weights"].get(anchor, 0.0)
+        for candidate in candidates:
+            wa[candidate] += weight
+        if record_step is not None:
+            details = {"relation": relation, "direction": direction, "idf": idf}
+            record_step("weighted_anchor", anchor, ((c, weight) for c in candidates), details)
+            record_step("relation_path", anchor, ((c, idf) for c in matches), details)
+    return dict(zip(("common_neighbors", "jaccard", "adamic_adar", "resource_allocation",
+                     "weighted_anchor", "relation_path"), (cn, jac, aa, ra, wa, rel)))
+
+
+def score_subject(graph: dict, target: str, upstream) -> dict:
+    scores = structural_scores(graph, target)
     if target in graph["node_to_id"]:
         vector = upstream.compute_ppr_vector(
             graph["P_T"], graph["node_to_id"][target], graph["P_T"].shape[0], 0.85, 15)
@@ -68,7 +91,8 @@ def score_subject(graph: dict, target: str, upstream) -> dict:
                for index, candidate in enumerate(graph["all_ind_nodes"])}
     else:
         ppr = {}
-    return dict(zip(STRUCTURAL + ("relation_path",), (cn, jac, aa, ra, wa, ppr, rel)))
+    scores["ppr_pagerank"] = ppr
+    return {name: scores[name] for name in STRUCTURAL + ("relation_path",)}
 
 
 def run_baselines(rates=None) -> dict:

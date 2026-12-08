@@ -51,6 +51,7 @@ def main(argv=None) -> int:
     subparsers.add_parser("export", help="Export safe graph, predictions, and curated cases")
     subparsers.add_parser("verify", help="Check privacy and nested-corpus invariants")
     subparsers.add_parser("status")
+    subparsers.add_parser("paper-flow", help="Sinh toàn cảnh và bản phát lại tổng hợp của các ca công khai")
     agent_import = subparsers.add_parser("llm-import", help="Import real upstream agent JSON results")
     agent_import.add_argument("--rate", choices=CORPORA, required=True)
     agent_import.add_argument("--input", type=Path, required=True)
@@ -101,6 +102,10 @@ def main(argv=None) -> int:
             verify_privacy()
         if command == "status":
             print(json.dumps(status(), ensure_ascii=False, indent=2))
+        if command == "paper-flow":
+            from .paper_flow import build_paper_flow
+            manifest = build_paper_flow()
+            print(f"data/demo/paper_flow/manifest.json ({len(manifest['cases'])} cases)")
     except (FileNotFoundError, ValueError, RuntimeError) as error:
         parser.exit(1, f"Error: {error}\n")
     return 0
