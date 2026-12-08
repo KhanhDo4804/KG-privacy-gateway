@@ -49,6 +49,9 @@ export function createGraph2D(host: HTMLDivElement, data: GraphSceneData, option
       { selector: 'node.candidate', style: {
         'background-color': '#79aa9b', width: 39, height: 39, color: '#245d4d',
       } },
+      { selector: 'node.public', style: {
+        'background-color': '#8677bf', shape: 'hexagon', width: 39, height: 39, color: '#51427e',
+      } },
       { selector: 'node[selectedCandidate="yes"]', style: {
         'background-color': '#237b65', 'border-color': '#b7dccb', 'border-width': 6,
         width: 48, height: 48, 'font-weight': 'bold',
@@ -71,6 +74,8 @@ export function createGraph2D(host: HTMLDivElement, data: GraphSceneData, option
       { selector: 'edge[pathFlag="yes"]', style: {
         'line-color': '#6e9d8d', 'target-arrow-color': '#6e9d8d', width: 2.1,
       } },
+      { selector: 'edge[side="release"]', style: { 'line-color': '#b4533d', 'target-arrow-color': '#b4533d' } },
+      { selector: 'edge[side="public"]', style: { 'line-color': '#207660', 'target-arrow-color': '#207660' } },
       { selector: 'edge[sensitiveFlag="yes"]', style: {
         'line-color': '#bba5cb', 'target-arrow-color': '#bba5cb', width: 1.8,
       } },

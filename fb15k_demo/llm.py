@@ -2,15 +2,10 @@
 from __future__ import annotations
 
 import json
-import os
 import re
-import shutil
-import subprocess
-import sys
 from pathlib import Path
 
-from .common import (CORPORA, DEMO, PRIVATE, ROOT, SEED, UPSTREAM, corpus_path,
-                     read_json, sha256, write_json)
+from .common import DEMO, PRIVATE, corpus_path, read_json, sha256, triples, write_json
 
 
 def import_cache(rate: str, source: Path, origin: str = "original") -> dict:
@@ -114,46 +109,50 @@ def import_cache(rate: str, source: Path, origin: str = "original") -> dict:
     return report
 
 
-def run_agent(rate: str, limit: int | None = None, dry_run: bool = False,
-              cases_only: bool = False) -> Path:
-    from dotenv import load_dotenv
+def _agent_graph(rate):
+    from llm_client.agent import EvidenceGraph
 
-    load_dotenv(ROOT / ".env")
-    if not dry_run and not os.getenv("GEMINI_API_KEY"):
-        raise ValueError("Missing GEMINI_API_KEY in environment or project .env; no API call made")
+    folder = DEMO / "corpora" / rate
+    subjects = read_json(folder / "subjects.json")
+    with (folder / "entities.jsonl").open(encoding="utf-8") as stream:
+        people = {row["id"] for line in stream for row in [json.loads(line)] if row["kind"] == "person"}
+    return EvidenceGraph(triples(folder / "triples.tsv"), subjects, people)
+
+
+def verify_agent(rate: str, input_file: Path) -> dict:
+    from llm_client.agent import verify
+
+    payload = read_json(input_file)
+    folder = DEMO / "corpora" / rate
+    if payload.get("corpus") != rate or payload.get("demo_corpus_sha256") != sha256(folder / "triples.tsv"):
+        raise ValueError("Bản ghi tác nhân không khớp corpus FB15k đang chọn.")
+    aliases = read_json(PRIVATE / "identity_map.json")["aliases"]
+    victims = read_json(corpus_path(rate) / "victims.json")
+    return verify(payload, _agent_graph(rate), {aliases[mid]: {aliases[identified]} for mid, identified in victims.items()})
+
+
+def run_agent(rate: str, limit: int | None = None, dry_run: bool = False,
+              cases_only: bool = False, client=None) -> Path:
+    from llm_client import LLMClient
+    from llm_client.agent import run
+
     if limit is not None and limit <= 0:
         raise ValueError("--limit must be positive")
     if cases_only and rate != "05":
         raise ValueError("Curated cases are in corpus 05")
-    aliases = read_json(PRIVATE / "identity_map.json")["aliases"]
-    victims = read_json(corpus_path(rate) / "victims.json")
-    safe_truth = {aliases[mid]: aliases[code] for mid, code in victims.items()}
-    subjects = sorted(safe_truth)
+    graph = _agent_graph(rate)
+    subjects = sorted(graph.subjects)
     if cases_only:
         subjects = [case["target"] for case in read_json(DEMO / "cases.json")["cases"]]
     if limit:
         subjects = subjects[:limit]
-    agent_input = PRIVATE / "agent_input" / rate
-    agent_input.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(DEMO / "corpora" / rate / "triples.tsv", agent_input / "train.txt")
-    # This evaluation-only map stays outside the demo. The original agent uses
-    # it for scoring, never includes it in the LLM's evidence.
-    write_json(agent_input / "victims.json", safe_truth)
-    (agent_input / "empty_mapping.tsv").write_text("freebase_id\twikidata_id\tlabel\n", encoding="utf-8")
-    write_json(agent_input / "targets.json", [{"mid": subject} for subject in subjects])
-    output = PRIVATE / "llm_runs" / rate / ("dry_run.json" if dry_run else "agent.json")
-    environment = {
-        **os.environ, "PYTHONHASHSEED": str(SEED), "PYTHONUTF8": "1",
-        "LLM_PROVIDER": "gemini", "GEMINI_MODEL": "gemini-2.5-flash",
-        "MODEL_OVERRIDE": "gemini-2.5-flash", "LLM_SEED": str(SEED),
-        "LLM_MAX_TOKENS": "14096", "SHOW_NEIGHBOR_PROFILES": "false",
-        "CHECKPOINT_EVERY": "1",
-    }
-    arguments = [sys.executable, "-m", "fb15k_demo.llm_worker", "--rate", rate,
-                 "--input", str(agent_input), "--output", str(output)]
-    if dry_run:
-        arguments.append("--dry-run")
-    subprocess.run(arguments, cwd=ROOT, env=environment, check=True)
-    if not dry_run:
-        import_cache(rate, output, origin="new_run_on_sanitized_graph")
+    payload = run(graph, subjects, client or LLMClient(), purpose="fb15k_agent", dry_run=dry_run)
+    payload.update(corpus=rate, demo_corpus_sha256=sha256(DEMO / "corpora" / rate / "triples.tsv"))
+    selection = f"{'cases' if cases_only else 'sorted'}-{len(subjects)}"
+    output = PRIVATE / "llm_runs" / "phase5" / f"fb15k-{rate}-{selection}-{payload['provider']}{'-dry' if dry_run else ''}.json"
+    write_json(output, payload)
+    summary = {key: value for key, value in payload.items() if key != "records"}
+    if payload.get("records"):
+        summary["verified"] = verify_agent(rate, output)
+    print(json.dumps({**summary, "trace_file": str(output)}, ensure_ascii=False, indent=2), flush=True)
     return output

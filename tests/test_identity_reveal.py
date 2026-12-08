@@ -11,11 +11,15 @@ from fastapi.testclient import TestClient
 
 from audit_demo.app import create_app
 from audit_demo.service import AuditService
-from test_audit_demo import A, B, C, CM, D, T1, T2, T3, DATASET, public_fixture, write_json, forbid_private_reads
+from test_audit_demo import (A, B, C, CM, D, T1, T2, T3, DATASET, fixture_catalog,
+                             forbid_private_reads, public_fixture, write_json)
 
 
 class IdentityRevealHTTP(unittest.TestCase):
     def setUp(self):
+        catalog = fixture_catalog()
+        catalog.start()
+        self.addCleanup(catalog.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         public_fixture(self.root)

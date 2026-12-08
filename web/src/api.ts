@@ -14,8 +14,9 @@ export interface AuditData {
   total: number; page: number; page_size: number; total_pages: number; rows: AuditRow[];
   facets: { sensitive_relations: Named[] };
 }
-export interface GraphNode { id: string; label: string; type: string; role: 'masked' | 'candidate' | 'anchor' | 'sensitive' | 'context'; rank?: number }
-export interface GraphEdge { id: string; source: string; target: string; relation: string; label: string; sensitive: boolean; misfiled: boolean }
+export interface GraphNode { id: string; label: string; type: string; role: 'masked' | 'candidate' | 'anchor' | 'sensitive' | 'context' | 'public'; rank?: number }
+export interface GraphEdge { id: string; source: string; target: string; relation: string; label: string;
+  sensitive: boolean; misfiled: boolean; side?: 'release' | 'public' | 'shared' }
 export interface MethodResult extends Method {
   prediction: string | null; decision: Decision; ranking: { candidate: string; score: number }[];
   score_margin: number | null; relative_margin: number | null; top_ties: number;

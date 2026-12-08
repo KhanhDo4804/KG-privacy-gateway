@@ -1,1 +1,1 @@
-"""Vietnamese synthetic company data for a pre-RAG privacy audit demo."""
+"""Synthetic Minh Hòa employee data and graphs for the Mạch audit."""

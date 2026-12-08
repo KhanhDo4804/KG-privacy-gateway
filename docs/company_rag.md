@@ -1,8 +1,7 @@
 # Dữ liệu công ty giả lập tiếng Việt cho kiểm định trước RAG
 
-> Tài liệu này mô tả profile `demo` v1 để đối chiếu. Bộ đang chạy là
-> [profile expanded v2](company_rag_expanded.md), mặc định của generator.
-> Muốn tái hiện số lượng trong tài liệu này, thêm `--profile demo` và chọn thư mục đầu ra riêng.
+> Tài liệu lịch sử của profile `demo` v1. Lệnh và kết quả bên dưới áp dụng cho
+> mã nguồn ở mốc `726c1cd`. Hướng dẫn đang dùng nằm ở [dữ liệu v3](company_v3.md).
 
 Công ty Minh Hòa, toàn bộ nhân viên, dự án, lịch trực và hồ sơ HR trong bộ này
 đều **hư cấu**. Email chỉ dùng miền `example.test`. Bộ sinh không gọi mạng hoặc

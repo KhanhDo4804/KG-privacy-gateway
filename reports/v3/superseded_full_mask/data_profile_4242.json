@@ -1,0 +1,186 @@
+{
+  "employees": 600,
+  "employees_by_source_equivalence_set_size": {
+    "1": 484,
+    "2": 82,
+    "3": 21,
+    "4": 8,
+    "5": 5
+  },
+  "full_name_duplicates": {
+    "employees_with_shared_name": 41,
+    "fraction": 0.06833333333333333,
+    "shared_names": 20
+  },
+  "outsiders_in_source": 1200,
+  "plan_sha256": "c5b7e8e5af46a942f99a83ffad6745d174e0dc5921edee66115261db62f12460",
+  "profile": "v3",
+  "project_count_by_status": {
+    "active": 52,
+    "completed": 8
+  },
+  "project_count_per_employee": {
+    "1": 500,
+    "2": 95,
+    "3": 5
+  },
+  "project_size_histogram": {
+    "2": 12,
+    "3": 3,
+    "4": 6,
+    "5": 3,
+    "6": 3,
+    "7": 3,
+    "8": 1,
+    "9": 3,
+    "10": 1,
+    "11": 1,
+    "12": 1,
+    "13": 1,
+    "14": 2,
+    "19": 2,
+    "23": 1,
+    "24": 1,
+    "25": 16
+  },
+  "project_size_median": 7.5,
+  "public_channel_coverage": {
+    "high": {
+      "company_team": {
+        "employee_fraction": 0.10333333333333333,
+        "employees": 62,
+        "outsider_profiles": 0,
+        "profiles": 62
+      },
+      "press": {
+        "employee_fraction": 0.11833333333333333,
+        "employees": 71,
+        "outsider_profiles": 0,
+        "profiles": 71
+      },
+      "professional": {
+        "employee_fraction": 0.6933333333333334,
+        "employees": 416,
+        "outsider_profiles": 1200,
+        "profiles": 1616
+      },
+      "social": {
+        "employee_fraction": 0.3516666666666667,
+        "employees": 211,
+        "outsider_profiles": 470,
+        "profiles": 681
+      },
+      "technical": {
+        "employee_fraction": 0.12333333333333334,
+        "employees": 74,
+        "outsider_profiles": 0,
+        "profiles": 74
+      }
+    },
+    "low": {
+      "company_team": {
+        "employee_fraction": 0.051666666666666666,
+        "employees": 31,
+        "outsider_profiles": 0,
+        "profiles": 31
+      },
+      "press": {
+        "employee_fraction": 0.03666666666666667,
+        "employees": 22,
+        "outsider_profiles": 0,
+        "profiles": 22
+      },
+      "professional": {
+        "employee_fraction": 0.22166666666666668,
+        "employees": 133,
+        "outsider_profiles": 1200,
+        "profiles": 1333
+      },
+      "social": {
+        "employee_fraction": 0.12166666666666667,
+        "employees": 73,
+        "outsider_profiles": 156,
+        "profiles": 229
+      },
+      "technical": {
+        "employee_fraction": 0.055,
+        "employees": 33,
+        "outsider_profiles": 0,
+        "profiles": 33
+      }
+    },
+    "mid": {
+      "company_team": {
+        "employee_fraction": 0.10333333333333333,
+        "employees": 62,
+        "outsider_profiles": 0,
+        "profiles": 62
+      },
+      "press": {
+        "employee_fraction": 0.07833333333333334,
+        "employees": 47,
+        "outsider_profiles": 0,
+        "profiles": 47
+      },
+      "professional": {
+        "employee_fraction": 0.46166666666666667,
+        "employees": 277,
+        "outsider_profiles": 1200,
+        "profiles": 1477
+      },
+      "social": {
+        "employee_fraction": 0.225,
+        "employees": 135,
+        "outsider_profiles": 319,
+        "profiles": 454
+      },
+      "technical": {
+        "employee_fraction": 0.085,
+        "employees": 51,
+        "outsider_profiles": 0,
+        "profiles": 51
+      }
+    },
+    "none": {
+      "company_team": {
+        "employee_fraction": 0.0,
+        "employees": 0,
+        "outsider_profiles": 0,
+        "profiles": 0
+      },
+      "press": {
+        "employee_fraction": 0.0,
+        "employees": 0,
+        "outsider_profiles": 0,
+        "profiles": 0
+      },
+      "professional": {
+        "employee_fraction": 0.0,
+        "employees": 0,
+        "outsider_profiles": 0,
+        "profiles": 0
+      },
+      "social": {
+        "employee_fraction": 0.0,
+        "employees": 0,
+        "outsider_profiles": 0,
+        "profiles": 0
+      },
+      "technical": {
+        "employee_fraction": 0.0,
+        "employees": 0,
+        "outsider_profiles": 0,
+        "profiles": 0
+      }
+    }
+  },
+  "seed": 4242,
+  "skills_count_per_employee": {
+    "3": 107,
+    "4": 106,
+    "5": 92,
+    "6": 104,
+    "7": 106,
+    "8": 85
+  }
+}

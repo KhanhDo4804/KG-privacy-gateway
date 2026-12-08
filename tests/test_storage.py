@@ -44,7 +44,7 @@ def fixture(namespace: str, corpus: str = "15") -> tuple[dict, list[dict], list[
     public = {"entities": entities, "triples": triples,
               "subjects": [{"masked_key": T, "subject_type": "employee"}],
               "candidates": {"employee": [A, B]}}
-    from company_x.scoring import predict_corpus
+    from risk_engine.scoring import predict_corpus
     predictions, _ = predict_corpus(public, 4242, corpus)
     predictions = [{key: row[key] for key in ("target", "subject_type", "methods")}
                    for row in predictions]
@@ -56,7 +56,7 @@ def fixture(namespace: str, corpus: str = "15") -> tuple[dict, list[dict], list[
         "corpus": corpus, "graph_hash": graph_hash,
         "node_count": len(entities), "edge_count": len(triples),
         "subjects": {T: "employee"}, "candidates": {"employee": [A, B]},
-        "summary": {"dataset": "company_x", "corpus": corpus, "graph_sha256": graph_hash,
+        "summary": {"dataset": f"storage_test_{namespace}", "corpus": corpus, "graph_sha256": graph_hash,
                     "by_subject_type": {"employee": {"subjects": 1, "candidate_count": 2,
                                                        "methods": methods}}},
     }

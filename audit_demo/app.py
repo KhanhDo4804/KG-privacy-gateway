@@ -13,7 +13,6 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.gzip import GZipMiddleware
 from starlette.concurrency import run_in_threadpool
-import psycopg
 
 from .service import AuditService, DataError, ROOT
 from .reveal import IdentityReveal
@@ -163,34 +162,10 @@ def create_app(service: AuditService | None = None, web_dir: Path | str | None =
         log("identity_reveal", result["context"], {"subjects": 1, "nodes": len(revealed["labels"])})
         return JSONResponse(revealed, headers={"Cache-Control": "no-store", "Pragma": "no-cache"})
 
-    @app.get("/api/company-rag/inspection")
-    def company_inspection(request: Request):
-        # Local inspector UI has access to staging. This is not a chatbot route.
-        ensure_local_presentation(request)
-        try:
-            if hasattr(app.state.service, "public_store"):
-                from company_rag.storage import inspect_database
-                result = inspect_database()
-            else:
-                import json
-                from company_rag.scoring import inspect_dataset
-                root = app.state.service.root
-                result = inspect_dataset(root / "data/company_rag")
-                report = root / "reports/company_rag_inspection.json"
-                if report.is_file():
-                    saved = json.loads(report.read_text(encoding="utf-8"))
-                    if saved.get("input_digest") == result.get("input_digest"):
-                        result["evaluation"] = saved.get("evaluation", {})
-                result["storage_backend"] = "files"
-            return JSONResponse(result, headers={"Cache-Control": "no-store", "Pragma": "no-cache"})
-        except (OSError, ValueError, RuntimeError, psycopg.Error):
-            raise DataError("Bộ dữ liệu công ty mới chưa sẵn sàng. Hãy sinh, kiểm tra và nhập dữ liệu.", 503) from None
-
-    @app.get("/api/company-rag/approved-chunks")
-    def company_approved_chunks(request: Request):
-        ensure_local_presentation(request)
-        from company_rag.storage import chatbot_chunks
-        return JSONResponse(chatbot_chunks(), headers={"Cache-Control": "no-store"})
+    from .v3 import create_v3_router
+    from .two_key import create_two_key_router
+    app.include_router(create_v3_router(service, ensure_local_presentation))
+    app.include_router(create_two_key_router(service, ensure_local_presentation))
 
     @app.get("/api/{unknown:path}")
     def unknown_api(unknown: str):

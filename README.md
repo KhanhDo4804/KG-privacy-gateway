@@ -1,9 +1,8 @@
-# Kiểm định rủi ro rò rỉ dữ liệu trước khi nạp vào chatbot
+# Graph Privacy Gateway — Re-identification Risk Auditing for Knowledge Graphs
 
-Bộ công ty đang dùng là **Công ty Minh Hòa (hư cấu)**, có tài liệu tiếng Việt,
-kho HR riêng và kiểm định liên kết trước phát hành. Mở
-`http://127.0.0.1:8080/#/company` để xem kết quả từ PostgreSQL.
-Hướng dẫn sinh, kiểm tra, import và truy vấn: [docs/company_rag_expanded.md](docs/company_rag_expanded.md).
+Gateway đánh giá rủi ro tái định danh trước khi chia sẻ dữ liệu của **Công ty Minh
+Hòa (hư cấu)**. Ứng dụng chạy cục bộ cùng PostgreSQL và Neo4j. Xem
+[dữ liệu Minh Hòa v3](docs/company_v3.md) và [luồng kiểm toán và phát hành](docs/audit_workflow_v3.md).
 
 ## Đối chiếu bài báo trên FB15k-237
 
@@ -126,22 +125,9 @@ derivation, bỏ trường ground truth trước khi xuất. File dry run và v�
 .\.venv\Scripts\python.exe code.py llm-run --rate 05 --limit 1 --dry-run
 ```
 
-Để chạy mới, tạo `.env` theo `.env.example` và điền `GEMINI_API_KEY` trên máy.
-Agent dùng Gemini 2.5 Flash, closed book, nhiệt độ 0, tối đa năm vòng, 150 triple
-ban đầu và thêm tối đa 25 triple mỗi vòng. Chỉ đồ thị đã đổi mã được đưa vào worker.
-
-```powershell
-# Chạy các ca minh họa trước; có phí API.
-.\.venv\Scripts\python.exe code.py llm-run --rate 05 --cases-only
-
-# Chạy toàn bộ subject ở cả năm corpus; có thể tốn nhiều thời gian và phí API.
-.\.venv\Scripts\python.exe code.py llm-run --rate all
-```
-
-Worker lưu checkpoint sau mỗi subject. Chạy lại cùng tập target sẽ tiếp tục từ
-checkpoint. API thương mại không bảo đảm kết quả giống lần chạy trong paper;
-cache mới được đánh dấu riêng. File dry run được lưu ở vùng private và không được
-coi là derivation của LLM.
+Client chung `llm_client` dùng OpenRouter và báo `pending` khi chưa cấu hình
+model hoặc chưa có kết quả đã lưu. Bản ghi thử nghiệm Phase 5 vẫn kiểm chứng
+được trong vùng offline. [Cấu hình LLM và lệnh kiểm tra](docs/llm_v3.md).
 
 ## Kiểm tra
 
@@ -153,47 +139,25 @@ Kiểm tra gồm quy tắc hòa điểm, ứng viên điểm 0, tính bất bi�
 lồng nhau của MOVE, đối chiếu với baseline gốc trên cùng mẫu subject, và chặn xuất
 ID/nhãn person. Kết quả tổng hợp và trạng thái từng bước nằm trong manifest/status.
 
-## Bộ dữ liệu công ty tiếng Việt cho kiểm định RAG
+## Dữ liệu mô phỏng Công ty Minh Hòa
 
-Bộ đang dùng là **Công ty Minh Hòa (hư cấu)** tại `data/company_rag/`.
-Hai bộ Company X cũ đã được gỡ khỏi PostgreSQL, Neo4j và web; bản lưu đối chiếu
-nằm ở `data/archive/company_legacy_20261112/`. Mã công thức chấm điểm cũ được
-giữ như thư viện để đối chiếu bài báo.
-
-Bộ mở rộng có 600 nhân viên, 12 phòng ban, 60 dự án, 360 ca trực, 1.800 dòng lương,
-600 yêu cầu HR, 120 tài liệu đã duyệt và 322 chunk dùng chung. Có 360 bản nháp mới
-và 24 ca minh họa riêng; các tỷ lệ chính chỉ chấm 260 ca nối danh tính mới.
-Bốn schema nghiệp vụ là `directory`, `hr_private`, `knowledge`, `evaluation`.
-Nhân vật hư cấu, email `example.test`, seed mặc định 4242; không gọi LLM khi sinh.
+Profile `v3` sinh bản hai khóa v3.2. Node tên giữ quan hệ thường, `ANO_` giữ bốn quan hệ nhạy cảm. Corpora mô phỏng lỗi MOVE trên bản phát hành. Giao diện `#/company` cho phép kiểm toán, duyệt giảm thiểu, kiểm toán lại và in báo cáo. [Dữ liệu và lệnh tái lập](docs/company_v3.md) · [Kết quả Phase M](reports/v3/phase_M.md).
 
 ```powershell
-.\.venv\Scripts\python.exe generate_data.py --seed 4242 --out data/company_rag
-.\.venv\Scripts\python.exe validate_data.py --data data/company_rag
-.\.venv\Scripts\python.exe -m company_rag.storage import --data data/company_rag
-.\.venv\Scripts\python.exe -m company_rag.storage score --data data/company_rag
-.\.venv\Scripts\python.exe -m company_rag.storage verify-permissions
+.\.venv\Scripts\python.exe -m audit_storage start-local
+.\.venv\Scripts\python.exe -m audit_storage migrate
+.\.venv\Scripts\python.exe -m risk_engine twokey prepare-web
 .\.venv\Scripts\python.exe web/build.py --test
 .\.venv\Scripts\python.exe -m audit_demo --host 127.0.0.1 --port 8080
 ```
 
-Mở `http://127.0.0.1:8080/#/company`. Trang mặc định hiển thị kiểm định tài liệu,
-so sánh bản nháp/bản đã duyệt, chín phương pháp, ranking và đồ thị bằng chứng.
-Ca cố định `M017 → S031 ← E042` nằm ở bộ lọc **Ca minh họa cũ**, không tính vào
-điểm đánh giá chính. FB15k tiếp tục ở mục đối chiếu.
+Chạy `.\.venv\Scripts\python.exe -m risk_engine twokey worker --watch` ở cửa sổ riêng để evaluator kiểm toán lại và in PDF theo yêu cầu trên giao diện. Chọn seed 4242, corpus `15` và chế độ **Chỉ bản phát hành** để xem ca chính. [Luồng kiểm toán Minh Hòa](docs/audit_workflow_v3.md).
 
-Kết luận dùng phát hiện dữ kiện nhạy cảm trực tiếp và Resource Allocation;
-selector phương pháp cho phép đối chiếu ranking độc lập. Các phép đo được tính
-trước khi đọc đáp án. Từng tài liệu có phạm vi bằng chứng riêng, không cộng các
-bản nháp lại. Điểm không phải xác suất; bộ trích xuất chỉ hỗ trợ các mẫu tiếng
-Việt có kiểm soát, chưa phải NER tổng quát. Đã sinh 240 QA nhưng chưa chạy chatbot,
-embedding hay tác nhân LLM. Chatbot chỉ có quyền đọc danh bạ dùng chung và chunk
-được duyệt; inspector bị chặn HR và bảng đáp án.
-
-Hướng dẫn và số liệu: [docs/company_rag_expanded.md](docs/company_rag_expanded.md).
+Profile `v3.1` tái lập bản L0–L3 của Phase R. Dữ liệu và kết quả lưu trong `data/superseded_full_mask/` và `reports/v3/superseded_full_mask/`. [Kết quả Phase R](reports/v3/phase_R.md).
 
 ## Giao diện Audit và Explorer
 
-Ứng dụng chạy cục bộ gồm kiểm định Công ty Minh Hòa và đối chiếu bài báo FB15k-237.
+Mục **Đối chiếu bài báo** chạy trên dữ liệu FB15k-237.
 Audit có thống kê tổng hợp, tìm kiếm, bộ lọc, sắp xếp, phân trang và xuất CSV.
 Explorer có graph Cytoscape tương tác, top ứng viên, các anchor/đường đi thật,
 đối chiếu phương pháp và trạng thái LLM chưa chạy.
@@ -208,18 +172,14 @@ Mở **http://127.0.0.1:8080**. Bản build đã có trên máy này; lần sau 
 Python cuối. Hướng dẫn frontend: [web/README.md](web/README.md).
 Thiết kế chức năng: [docs/audit_explorer_design.md](docs/audit_explorer_design.md).
 
-Runtime chỉ đọc dữ liệu public và gói chú thích `data/presentation/audit_cases.json`;
-không phục vụ thư mục dữ liệu qua HTTP. Có bốn ca Công ty X chuẩn bị sẵn, cộng các
-ca FB15k public. Bước chuẩn bị offline có thể chạy lại bằng:
-
-```powershell
-.\.venv\Scripts\python.exe -m audit_demo.curate
-```
+Các ca trình diễn FB15k lấy từ bản xuất public. Runtime có thể đọc thêm gói chú
+thích `data/presentation/audit_cases.json` khi gói có trên máy. HTTP chỉ phục vụ
+dữ liệu được chọn qua API.
 
 Ba trạng thái là có dự đoán, hòa điểm và không có tín hiệu. Chưa gắn mức rủi ro
 cao/trung bình/thấp khi chưa có ngưỡng; margin không phải xác suất. ρ và precision
 chỉ hiển thị tổng hợp từ chấm offline, không đưa đáp án của từng subject vào API.
-Tác nhân LLM, cổng gọi chatbot thật, embedding và xuất báo cáo PDF chưa triển khai. Luồng kiểm định tài liệu công ty và kết quả cấu trúc đã có.
+Báo cáo kiểm toán lại HTML và PDF của Minh Hòa nằm ở màn hình **Báo cáo và phát hành**.
 
 Explorer có thêm luồng **Hiện danh tính thật / Ẩn danh tính thật** dành cho trình
 diễn cục bộ. Sau khi xem dự đoán, bấm nút để hiện tên trên đồ thị và đối chiếu
@@ -230,8 +190,7 @@ POST `/api/explorer/reveal` đọc gói này khi yêu cầu hiện tên. Bộ l�
 trong Audit/CSV cũng dùng gói này khi chọn đúng hoặc sai, chỉ xét các trường hợp
 có dự đoán và không đưa tên/khóa đáp án vào bảng hay CSV. Chọn tất cả không đọc
 mapping. Dữ liệu graph và cache chấm điểm giữ nguyên.
-Tên của Công ty X là tên giả lập; tên FB15k đến từ mapping nguồn hiện có. Luồng này
-không xác minh danh tính ngoài đời hay độ chính xác của mapping nguồn.
+Tên FB15k đến từ mapping nguồn hiện có và phản ánh phạm vi đối chiếu trong demo.
 
 ## Neo4j, PostgreSQL vault và audit log
 
@@ -263,19 +222,17 @@ Hướng dẫn khởi tạo, import, quyền và sao lưu:
 [docs/storage.md](docs/storage.md). API `/api/health` cho biết đang dùng backend
 file hay database; database mất kết nối trả lỗi rõ ràng.
 
-## Chạy thử Qwen3 8B local
+## Chatbot và Gateway Minh Hòa v3
 
-Có server Qwen3-8B Q4_K_M chạy riêng bằng llama.cpp tại `http://127.0.0.1:8081`.
-Hướng dẫn tải model, chạy server và kiểm tra: [docs/local_qwen.md](docs/local_qwen.md).
+Sau khi khởi động và chạy migration PostgreSQL, nạp kho tri thức cho seed rồi mở chatbot nội bộ.
 
 ```powershell
-.\.venv\Scripts\python.exe -m local_llm setup
-.\.venv\Scripts\python.exe -m local_llm serve
+.\.venv\Scripts\python.exe -m company_rag.chat prepare --seed 4242
+.\.venv\Scripts\python.exe -m company_rag.chat chat --seed 4242
 ```
 
-Mở terminal khác để chạy `python -m local_llm status` hoặc `python -m local_llm test`
-bằng Python của `.venv`. Đây là server thử nghiệm riêng; chưa tạo cache LLM hay
-thay đổi kết quả đánh giá của Audit/Explorer.
+CLI có chế độ truy xuất tài liệu khi chưa cấu hình LLM và Gateway dùng alias theo phiên
+cho danh bạ mô phỏng. [Hướng dẫn và ví dụ](docs/company_chat_v3.md).
 
 ## Nguồn
 

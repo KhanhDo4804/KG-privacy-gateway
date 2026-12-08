@@ -20,18 +20,25 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from audit_demo.app import create_app
-from audit_demo.service import AuditService
-from company_x.scoring import predict_corpus
-from fb15k_demo.baselines import METHODS
+from audit_demo.service import AuditService, DATASET_SPECS
+from risk_engine.scoring import METHODS, predict_corpus
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DATASET = "company_x_workflow_v2"
+DATASET = "audit_test_fixture"
 T1, T2, T3 = [f"EMP_M_{i:016X}" for i in (1, 2, 3)]
 A, B, D = [f"EMP_I_{i:016X}" for i in (11, 12, 13)]
 CM, C = "CON_M_0000000000000021", "CON_I_0000000000000022"
 X, Y, O = "PRJ_0000000000000031", "ACT_0000000000000032", "ORG_0000000000000033"
 Z, U, V = [f"VAL_{i:016X}" for i in (41, 42, 43)]
+
+
+def fixture_catalog():
+    return patch.dict(DATASET_SPECS, {DATASET: {
+        "label": "Bộ kiểm thử", "description": "Đồ thị tổng hợp nhỏ",
+        "relative": f"data/demo/{DATASET}", "types": ("employee", "contract"),
+        "corpora": ("00", "15"),
+    }})
 
 
 def write_json(path: Path, value):
@@ -88,12 +95,12 @@ def public_fixture(root: Path, extra_context: int = 0):
                                    "coverage": answered / len(selected), "rho": 0.0,
                                    "precision": 0.0 if answered else None, "mrr": None}
             metrics[kind] = {"subjects": len(selected), "candidate_count": len(public["candidates"][kind]), "methods": methods}
-        write_json(folder / "attacks_summary.json", {"dataset": "company_x", "corpus": rate,
+        write_json(folder / "attacks_summary.json", {"dataset": DATASET, "corpus": rate,
                    "by_subject_type": metrics, "llm_agent": "pending"})
-        write_json(folder / "summary.json", {"dataset": "company_x", "corpus": rate,
+        write_json(folder / "summary.json", {"dataset": DATASET, "corpus": rate,
                    "nodes": len(entities), "triples": len(triples), "subjects": {"employee": 3, "contract": 1},
                    "candidate_counts": {"employee": 3, "contract": 1}, "relation_counts": dict(Counter(row[1] for row in triples))})
-    write_json(root / f"data/demo/{DATASET}/manifest.json", {"dataset": "company_x", "release_id": "fixture_release",
+    write_json(root / f"data/demo/{DATASET}/manifest.json", {"dataset": DATASET, "release_id": "fixture_release",
                "schema_version": "1.1.0", "corpora": {"00": {}, "15": {}}})
     graph_sha256 = hashlib.sha256((root / f"data/demo/{DATASET}/corpora/15/triples.tsv").read_bytes()).hexdigest()
     write_json(root / "data/presentation/audit_cases.json", {
@@ -124,6 +131,9 @@ def forbid_private_reads():
 class AuditHTTP(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        catalog = fixture_catalog()
+        catalog.start()
+        cls.addClassCleanup(catalog.stop)
         cls.temp = tempfile.TemporaryDirectory()
         cls.root = Path(cls.temp.name)
         cls.public = public_fixture(cls.root)
@@ -374,6 +384,9 @@ class AuditHTTP(unittest.TestCase):
 
 class PublishedCacheIntegrity(unittest.TestCase):
     def setUp(self):
+        catalog = fixture_catalog()
+        catalog.start()
+        self.addCleanup(catalog.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         public_fixture(self.root)
@@ -427,7 +440,8 @@ class PreparedPublicCases(unittest.TestCase):
         if not path.exists():
             self.skipTest("Offline presentation cases have not been prepared")
         package = json.loads(path.read_text(encoding="utf-8"))
-        self.assertGreaterEqual(len(package["cases"]), 3)
+        for case in package["cases"]:
+            self.assertIn(case["dataset"], DATASET_SPECS)
         serialized = json.dumps(package)
         for key in ("truth", "identified_key", "source_id", "evaluation", "before_triple"):
             self.assertNotIn(f'"{key}"', serialized)
@@ -436,7 +450,8 @@ class PreparedPublicCases(unittest.TestCase):
             dataset, corpus = annotation["dataset"], annotation["corpus"]
             key = (dataset, corpus)
             if key not in by_release:
-                triples_path = ROOT / f"data/demo/{dataset}/corpora/{corpus}/triples.tsv"
+                self.assertIn(dataset, DATASET_SPECS)
+                triples_path = ROOT / DATASET_SPECS[dataset]["relative"] / "corpora" / corpus / "triples.tsv"
                 by_release[key] = {tuple(line.split("\t")) for line in triples_path.read_text(encoding="utf-8").splitlines()}
             for triple in annotation["moved_triples"]:
                 self.assertIn(tuple(triple), by_release[key])

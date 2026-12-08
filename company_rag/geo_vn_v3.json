@@ -1,0 +1,671 @@
+{
+  "version": "v3",
+  "effective_province_reorganization": "2025-06-12",
+  "effective_two_tier_administration": "2025-07-01",
+  "description": "Tên và mã cấp tỉnh theo văn bản chính thức. Phân vùng Bắc, Trung, Nam chỉ phục vụ mô phỏng, gồm Tây Nguyên trong nhóm Trung. Toàn bộ tên và mã cấp xã, phường bên dưới là hư cấu và gắn với đúng thực thể cấp tỉnh trong mô hình.",
+  "sources": [
+    {
+      "title": "Nghị quyết 202/2025/QH15 về việc sắp xếp đơn vị hành chính cấp tỉnh",
+      "url": "https://xaydungchinhsach.chinhphu.vn/toan-van-nghi-quyet-so-202-2025-qh15-ve-sap-xep-don-vi-hanh-chinh-cap-tinh-119250612174148722.htm"
+    },
+    {
+      "title": "Quyết định 19/2025/QĐ-TTg ban hành Bảng danh mục và mã số các đơn vị hành chính Việt Nam",
+      "url": "https://congbao.chinhphu.vn/van-ban/quyet-dinh-so-19-2025-qd-ttg-45430/57438.htm"
+    }
+  ],
+  "provinces": [
+    {
+      "id": "PROV_01",
+      "official_code": "01",
+      "label": "Hà Nội",
+      "region": "north",
+      "legacy_aliases": [],
+      "communes": [
+        { "id": "COMMUNE_01_01", "label": "Phường Bình Lạc (Hà Nội, giả lập)" },
+        { "id": "COMMUNE_01_02", "label": "Phường Cẩm Khê Mới (Hà Nội, giả lập)" },
+        { "id": "COMMUNE_01_03", "label": "Phường Đồng Mộc (Hà Nội, giả lập)" },
+        { "id": "COMMUNE_01_04", "label": "Phường Hòa Phong (Hà Nội, giả lập)" },
+        { "id": "COMMUNE_01_05", "label": "Phường Lam Sơn Mới (Hà Nội, giả lập)" },
+        { "id": "COMMUNE_01_06", "label": "Xã Minh Trúc (Hà Nội, giả lập)" },
+        { "id": "COMMUNE_01_07", "label": "Xã Phú Yên Mới (Hà Nội, giả lập)" },
+        { "id": "COMMUNE_01_08", "label": "Xã Vân Lộc (Hà Nội, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_04",
+      "official_code": "04",
+      "label": "Cao Bằng",
+      "region": "north",
+      "legacy_aliases": [],
+      "communes": [
+        { "id": "COMMUNE_04_01", "label": "Phường Bình Lạc (Cao Bằng, giả lập)" },
+        { "id": "COMMUNE_04_02", "label": "Phường Cẩm Khê Mới (Cao Bằng, giả lập)" },
+        { "id": "COMMUNE_04_03", "label": "Xã Đồng Mộc (Cao Bằng, giả lập)" },
+        { "id": "COMMUNE_04_04", "label": "Xã Hòa Phong (Cao Bằng, giả lập)" },
+        { "id": "COMMUNE_04_05", "label": "Xã Lam Sơn Mới (Cao Bằng, giả lập)" },
+        { "id": "COMMUNE_04_06", "label": "Xã Minh Trúc (Cao Bằng, giả lập)" },
+        { "id": "COMMUNE_04_07", "label": "Xã Phú Yên Mới (Cao Bằng, giả lập)" },
+        { "id": "COMMUNE_04_08", "label": "Xã Vân Lộc (Cao Bằng, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_08",
+      "official_code": "08",
+      "label": "Tuyên Quang",
+      "region": "north",
+      "legacy_aliases": [
+        "Hà Giang",
+        "Tuyên Quang"
+      ],
+      "communes": [
+        { "id": "COMMUNE_08_01", "label": "Phường Bình Lạc (Tuyên Quang, giả lập)" },
+        { "id": "COMMUNE_08_02", "label": "Phường Cẩm Khê Mới (Tuyên Quang, giả lập)" },
+        { "id": "COMMUNE_08_03", "label": "Xã Đồng Mộc (Tuyên Quang, giả lập)" },
+        { "id": "COMMUNE_08_04", "label": "Xã Hòa Phong (Tuyên Quang, giả lập)" },
+        { "id": "COMMUNE_08_05", "label": "Xã Lam Sơn Mới (Tuyên Quang, giả lập)" },
+        { "id": "COMMUNE_08_06", "label": "Xã Minh Trúc (Tuyên Quang, giả lập)" },
+        { "id": "COMMUNE_08_07", "label": "Xã Phú Yên Mới (Tuyên Quang, giả lập)" },
+        { "id": "COMMUNE_08_08", "label": "Xã Vân Lộc (Tuyên Quang, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_11",
+      "official_code": "11",
+      "label": "Điện Biên",
+      "region": "north",
+      "legacy_aliases": [],
+      "communes": [
+        { "id": "COMMUNE_11_01", "label": "Phường Bình Lạc (Điện Biên, giả lập)" },
+        { "id": "COMMUNE_11_02", "label": "Phường Cẩm Khê Mới (Điện Biên, giả lập)" },
+        { "id": "COMMUNE_11_03", "label": "Xã Đồng Mộc (Điện Biên, giả lập)" },
+        { "id": "COMMUNE_11_04", "label": "Xã Hòa Phong (Điện Biên, giả lập)" },
+        { "id": "COMMUNE_11_05", "label": "Xã Lam Sơn Mới (Điện Biên, giả lập)" },
+        { "id": "COMMUNE_11_06", "label": "Xã Minh Trúc (Điện Biên, giả lập)" },
+        { "id": "COMMUNE_11_07", "label": "Xã Phú Yên Mới (Điện Biên, giả lập)" },
+        { "id": "COMMUNE_11_08", "label": "Xã Vân Lộc (Điện Biên, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_12",
+      "official_code": "12",
+      "label": "Lai Châu",
+      "region": "north",
+      "legacy_aliases": [],
+      "communes": [
+        { "id": "COMMUNE_12_01", "label": "Phường Bình Lạc (Lai Châu, giả lập)" },
+        { "id": "COMMUNE_12_02", "label": "Phường Cẩm Khê Mới (Lai Châu, giả lập)" },
+        { "id": "COMMUNE_12_03", "label": "Xã Đồng Mộc (Lai Châu, giả lập)" },
+        { "id": "COMMUNE_12_04", "label": "Xã Hòa Phong (Lai Châu, giả lập)" },
+        { "id": "COMMUNE_12_05", "label": "Xã Lam Sơn Mới (Lai Châu, giả lập)" },
+        { "id": "COMMUNE_12_06", "label": "Xã Minh Trúc (Lai Châu, giả lập)" },
+        { "id": "COMMUNE_12_07", "label": "Xã Phú Yên Mới (Lai Châu, giả lập)" },
+        { "id": "COMMUNE_12_08", "label": "Xã Vân Lộc (Lai Châu, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_14",
+      "official_code": "14",
+      "label": "Sơn La",
+      "region": "north",
+      "legacy_aliases": [],
+      "communes": [
+        { "id": "COMMUNE_14_01", "label": "Phường Bình Lạc (Sơn La, giả lập)" },
+        { "id": "COMMUNE_14_02", "label": "Phường Cẩm Khê Mới (Sơn La, giả lập)" },
+        { "id": "COMMUNE_14_03", "label": "Xã Đồng Mộc (Sơn La, giả lập)" },
+        { "id": "COMMUNE_14_04", "label": "Xã Hòa Phong (Sơn La, giả lập)" },
+        { "id": "COMMUNE_14_05", "label": "Xã Lam Sơn Mới (Sơn La, giả lập)" },
+        { "id": "COMMUNE_14_06", "label": "Xã Minh Trúc (Sơn La, giả lập)" },
+        { "id": "COMMUNE_14_07", "label": "Xã Phú Yên Mới (Sơn La, giả lập)" },
+        { "id": "COMMUNE_14_08", "label": "Xã Vân Lộc (Sơn La, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_15",
+      "official_code": "15",
+      "label": "Lào Cai",
+      "region": "north",
+      "legacy_aliases": [
+        "Yên Bái",
+        "Lào Cai"
+      ],
+      "communes": [
+        { "id": "COMMUNE_15_01", "label": "Phường Bình Lạc (Lào Cai, giả lập)" },
+        { "id": "COMMUNE_15_02", "label": "Phường Cẩm Khê Mới (Lào Cai, giả lập)" },
+        { "id": "COMMUNE_15_03", "label": "Xã Đồng Mộc (Lào Cai, giả lập)" },
+        { "id": "COMMUNE_15_04", "label": "Xã Hòa Phong (Lào Cai, giả lập)" },
+        { "id": "COMMUNE_15_05", "label": "Xã Lam Sơn Mới (Lào Cai, giả lập)" },
+        { "id": "COMMUNE_15_06", "label": "Xã Minh Trúc (Lào Cai, giả lập)" },
+        { "id": "COMMUNE_15_07", "label": "Xã Phú Yên Mới (Lào Cai, giả lập)" },
+        { "id": "COMMUNE_15_08", "label": "Xã Vân Lộc (Lào Cai, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_19",
+      "official_code": "19",
+      "label": "Thái Nguyên",
+      "region": "north",
+      "legacy_aliases": [
+        "Bắc Kạn",
+        "Thái Nguyên"
+      ],
+      "communes": [
+        { "id": "COMMUNE_19_01", "label": "Phường Bình Lạc (Thái Nguyên, giả lập)" },
+        { "id": "COMMUNE_19_02", "label": "Phường Cẩm Khê Mới (Thái Nguyên, giả lập)" },
+        { "id": "COMMUNE_19_03", "label": "Xã Đồng Mộc (Thái Nguyên, giả lập)" },
+        { "id": "COMMUNE_19_04", "label": "Xã Hòa Phong (Thái Nguyên, giả lập)" },
+        { "id": "COMMUNE_19_05", "label": "Xã Lam Sơn Mới (Thái Nguyên, giả lập)" },
+        { "id": "COMMUNE_19_06", "label": "Xã Minh Trúc (Thái Nguyên, giả lập)" },
+        { "id": "COMMUNE_19_07", "label": "Xã Phú Yên Mới (Thái Nguyên, giả lập)" },
+        { "id": "COMMUNE_19_08", "label": "Xã Vân Lộc (Thái Nguyên, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_20",
+      "official_code": "20",
+      "label": "Lạng Sơn",
+      "region": "north",
+      "legacy_aliases": [],
+      "communes": [
+        { "id": "COMMUNE_20_01", "label": "Phường Bình Lạc (Lạng Sơn, giả lập)" },
+        { "id": "COMMUNE_20_02", "label": "Phường Cẩm Khê Mới (Lạng Sơn, giả lập)" },
+        { "id": "COMMUNE_20_03", "label": "Xã Đồng Mộc (Lạng Sơn, giả lập)" },
+        { "id": "COMMUNE_20_04", "label": "Xã Hòa Phong (Lạng Sơn, giả lập)" },
+        { "id": "COMMUNE_20_05", "label": "Xã Lam Sơn Mới (Lạng Sơn, giả lập)" },
+        { "id": "COMMUNE_20_06", "label": "Xã Minh Trúc (Lạng Sơn, giả lập)" },
+        { "id": "COMMUNE_20_07", "label": "Xã Phú Yên Mới (Lạng Sơn, giả lập)" },
+        { "id": "COMMUNE_20_08", "label": "Xã Vân Lộc (Lạng Sơn, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_22",
+      "official_code": "22",
+      "label": "Quảng Ninh",
+      "region": "north",
+      "legacy_aliases": [],
+      "communes": [
+        { "id": "COMMUNE_22_01", "label": "Phường Bình Lạc (Quảng Ninh, giả lập)" },
+        { "id": "COMMUNE_22_02", "label": "Phường Cẩm Khê Mới (Quảng Ninh, giả lập)" },
+        { "id": "COMMUNE_22_03", "label": "Xã Đồng Mộc (Quảng Ninh, giả lập)" },
+        { "id": "COMMUNE_22_04", "label": "Xã Hòa Phong (Quảng Ninh, giả lập)" },
+        { "id": "COMMUNE_22_05", "label": "Xã Lam Sơn Mới (Quảng Ninh, giả lập)" },
+        { "id": "COMMUNE_22_06", "label": "Xã Minh Trúc (Quảng Ninh, giả lập)" },
+        { "id": "COMMUNE_22_07", "label": "Xã Phú Yên Mới (Quảng Ninh, giả lập)" },
+        { "id": "COMMUNE_22_08", "label": "Xã Vân Lộc (Quảng Ninh, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_24",
+      "official_code": "24",
+      "label": "Bắc Ninh",
+      "region": "north",
+      "legacy_aliases": [
+        "Bắc Giang",
+        "Bắc Ninh"
+      ],
+      "communes": [
+        { "id": "COMMUNE_24_01", "label": "Phường Bình Lạc (Bắc Ninh, giả lập)" },
+        { "id": "COMMUNE_24_02", "label": "Phường Cẩm Khê Mới (Bắc Ninh, giả lập)" },
+        { "id": "COMMUNE_24_03", "label": "Xã Đồng Mộc (Bắc Ninh, giả lập)" },
+        { "id": "COMMUNE_24_04", "label": "Xã Hòa Phong (Bắc Ninh, giả lập)" },
+        { "id": "COMMUNE_24_05", "label": "Xã Lam Sơn Mới (Bắc Ninh, giả lập)" },
+        { "id": "COMMUNE_24_06", "label": "Xã Minh Trúc (Bắc Ninh, giả lập)" },
+        { "id": "COMMUNE_24_07", "label": "Xã Phú Yên Mới (Bắc Ninh, giả lập)" },
+        { "id": "COMMUNE_24_08", "label": "Xã Vân Lộc (Bắc Ninh, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_25",
+      "official_code": "25",
+      "label": "Phú Thọ",
+      "region": "north",
+      "legacy_aliases": [
+        "Vĩnh Phúc",
+        "Hòa Bình",
+        "Phú Thọ"
+      ],
+      "communes": [
+        { "id": "COMMUNE_25_01", "label": "Phường Bình Lạc (Phú Thọ, giả lập)" },
+        { "id": "COMMUNE_25_02", "label": "Phường Cẩm Khê Mới (Phú Thọ, giả lập)" },
+        { "id": "COMMUNE_25_03", "label": "Xã Đồng Mộc (Phú Thọ, giả lập)" },
+        { "id": "COMMUNE_25_04", "label": "Xã Hòa Phong (Phú Thọ, giả lập)" },
+        { "id": "COMMUNE_25_05", "label": "Xã Lam Sơn Mới (Phú Thọ, giả lập)" },
+        { "id": "COMMUNE_25_06", "label": "Xã Minh Trúc (Phú Thọ, giả lập)" },
+        { "id": "COMMUNE_25_07", "label": "Xã Phú Yên Mới (Phú Thọ, giả lập)" },
+        { "id": "COMMUNE_25_08", "label": "Xã Vân Lộc (Phú Thọ, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_31",
+      "official_code": "31",
+      "label": "TP. Hải Phòng",
+      "region": "north",
+      "legacy_aliases": [
+        "Hải Phòng",
+        "Hải Dương"
+      ],
+      "communes": [
+        { "id": "COMMUNE_31_01", "label": "Phường Bình Lạc (Hải Phòng, giả lập)" },
+        { "id": "COMMUNE_31_02", "label": "Phường Cẩm Khê Mới (Hải Phòng, giả lập)" },
+        { "id": "COMMUNE_31_03", "label": "Phường Đồng Mộc (Hải Phòng, giả lập)" },
+        { "id": "COMMUNE_31_04", "label": "Phường Hòa Phong (Hải Phòng, giả lập)" },
+        { "id": "COMMUNE_31_05", "label": "Phường Lam Sơn Mới (Hải Phòng, giả lập)" },
+        { "id": "COMMUNE_31_06", "label": "Xã Minh Trúc (Hải Phòng, giả lập)" },
+        { "id": "COMMUNE_31_07", "label": "Xã Phú Yên Mới (Hải Phòng, giả lập)" },
+        { "id": "COMMUNE_31_08", "label": "Xã Vân Lộc (Hải Phòng, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_33",
+      "official_code": "33",
+      "label": "Hưng Yên",
+      "region": "north",
+      "legacy_aliases": [
+        "Thái Bình",
+        "Hưng Yên"
+      ],
+      "communes": [
+        { "id": "COMMUNE_33_01", "label": "Phường Bình Lạc (Hưng Yên, giả lập)" },
+        { "id": "COMMUNE_33_02", "label": "Phường Cẩm Khê Mới (Hưng Yên, giả lập)" },
+        { "id": "COMMUNE_33_03", "label": "Xã Đồng Mộc (Hưng Yên, giả lập)" },
+        { "id": "COMMUNE_33_04", "label": "Xã Hòa Phong (Hưng Yên, giả lập)" },
+        { "id": "COMMUNE_33_05", "label": "Xã Lam Sơn Mới (Hưng Yên, giả lập)" },
+        { "id": "COMMUNE_33_06", "label": "Xã Minh Trúc (Hưng Yên, giả lập)" },
+        { "id": "COMMUNE_33_07", "label": "Xã Phú Yên Mới (Hưng Yên, giả lập)" },
+        { "id": "COMMUNE_33_08", "label": "Xã Vân Lộc (Hưng Yên, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_37",
+      "official_code": "37",
+      "label": "Ninh Bình",
+      "region": "north",
+      "legacy_aliases": [
+        "Hà Nam",
+        "Nam Định",
+        "Ninh Bình"
+      ],
+      "communes": [
+        { "id": "COMMUNE_37_01", "label": "Phường Bình Lạc (Ninh Bình, giả lập)" },
+        { "id": "COMMUNE_37_02", "label": "Phường Cẩm Khê Mới (Ninh Bình, giả lập)" },
+        { "id": "COMMUNE_37_03", "label": "Xã Đồng Mộc (Ninh Bình, giả lập)" },
+        { "id": "COMMUNE_37_04", "label": "Xã Hòa Phong (Ninh Bình, giả lập)" },
+        { "id": "COMMUNE_37_05", "label": "Xã Lam Sơn Mới (Ninh Bình, giả lập)" },
+        { "id": "COMMUNE_37_06", "label": "Xã Minh Trúc (Ninh Bình, giả lập)" },
+        { "id": "COMMUNE_37_07", "label": "Xã Phú Yên Mới (Ninh Bình, giả lập)" },
+        { "id": "COMMUNE_37_08", "label": "Xã Vân Lộc (Ninh Bình, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_38",
+      "official_code": "38",
+      "label": "Thanh Hóa",
+      "region": "central",
+      "legacy_aliases": [],
+      "communes": [
+        { "id": "COMMUNE_38_01", "label": "Phường An Khê Mới (Thanh Hóa, giả lập)" },
+        { "id": "COMMUNE_38_02", "label": "Phường Cát Vân (Thanh Hóa, giả lập)" },
+        { "id": "COMMUNE_38_03", "label": "Xã Hải Bình (Thanh Hóa, giả lập)" },
+        { "id": "COMMUNE_38_04", "label": "Xã Hương Giang Mới (Thanh Hóa, giả lập)" },
+        { "id": "COMMUNE_38_05", "label": "Xã Minh Sa (Thanh Hóa, giả lập)" },
+        { "id": "COMMUNE_38_06", "label": "Xã Nam Châu (Thanh Hóa, giả lập)" },
+        { "id": "COMMUNE_38_07", "label": "Xã Thanh Nham (Thanh Hóa, giả lập)" },
+        { "id": "COMMUNE_38_08", "label": "Xã Xuân Ninh (Thanh Hóa, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_40",
+      "official_code": "40",
+      "label": "Nghệ An",
+      "region": "central",
+      "legacy_aliases": [],
+      "communes": [
+        { "id": "COMMUNE_40_01", "label": "Phường An Khê Mới (Nghệ An, giả lập)" },
+        { "id": "COMMUNE_40_02", "label": "Phường Cát Vân (Nghệ An, giả lập)" },
+        { "id": "COMMUNE_40_03", "label": "Xã Hải Bình (Nghệ An, giả lập)" },
+        { "id": "COMMUNE_40_04", "label": "Xã Hương Giang Mới (Nghệ An, giả lập)" },
+        { "id": "COMMUNE_40_05", "label": "Xã Minh Sa (Nghệ An, giả lập)" },
+        { "id": "COMMUNE_40_06", "label": "Xã Nam Châu (Nghệ An, giả lập)" },
+        { "id": "COMMUNE_40_07", "label": "Xã Thanh Nham (Nghệ An, giả lập)" },
+        { "id": "COMMUNE_40_08", "label": "Xã Xuân Ninh (Nghệ An, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_42",
+      "official_code": "42",
+      "label": "Hà Tĩnh",
+      "region": "central",
+      "legacy_aliases": [],
+      "communes": [
+        { "id": "COMMUNE_42_01", "label": "Phường An Khê Mới (Hà Tĩnh, giả lập)" },
+        { "id": "COMMUNE_42_02", "label": "Phường Cát Vân (Hà Tĩnh, giả lập)" },
+        { "id": "COMMUNE_42_03", "label": "Xã Hải Bình (Hà Tĩnh, giả lập)" },
+        { "id": "COMMUNE_42_04", "label": "Xã Hương Giang Mới (Hà Tĩnh, giả lập)" },
+        { "id": "COMMUNE_42_05", "label": "Xã Minh Sa (Hà Tĩnh, giả lập)" },
+        { "id": "COMMUNE_42_06", "label": "Xã Nam Châu (Hà Tĩnh, giả lập)" },
+        { "id": "COMMUNE_42_07", "label": "Xã Thanh Nham (Hà Tĩnh, giả lập)" },
+        { "id": "COMMUNE_42_08", "label": "Xã Xuân Ninh (Hà Tĩnh, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_44",
+      "official_code": "44",
+      "label": "Quảng Trị",
+      "region": "central",
+      "legacy_aliases": [
+        "Quảng Bình",
+        "Quảng Trị"
+      ],
+      "communes": [
+        { "id": "COMMUNE_44_01", "label": "Phường An Khê Mới (Quảng Trị, giả lập)" },
+        { "id": "COMMUNE_44_02", "label": "Phường Cát Vân (Quảng Trị, giả lập)" },
+        { "id": "COMMUNE_44_03", "label": "Xã Hải Bình (Quảng Trị, giả lập)" },
+        { "id": "COMMUNE_44_04", "label": "Xã Hương Giang Mới (Quảng Trị, giả lập)" },
+        { "id": "COMMUNE_44_05", "label": "Xã Minh Sa (Quảng Trị, giả lập)" },
+        { "id": "COMMUNE_44_06", "label": "Xã Nam Châu (Quảng Trị, giả lập)" },
+        { "id": "COMMUNE_44_07", "label": "Xã Thanh Nham (Quảng Trị, giả lập)" },
+        { "id": "COMMUNE_44_08", "label": "Xã Xuân Ninh (Quảng Trị, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_46",
+      "official_code": "46",
+      "label": "Huế",
+      "region": "central",
+      "legacy_aliases": [],
+      "communes": [
+        { "id": "COMMUNE_46_01", "label": "Phường An Khê Mới (Huế, giả lập)" },
+        { "id": "COMMUNE_46_02", "label": "Phường Cát Vân (Huế, giả lập)" },
+        { "id": "COMMUNE_46_03", "label": "Phường Hải Bình (Huế, giả lập)" },
+        { "id": "COMMUNE_46_04", "label": "Phường Hương Giang Mới (Huế, giả lập)" },
+        { "id": "COMMUNE_46_05", "label": "Phường Minh Sa (Huế, giả lập)" },
+        { "id": "COMMUNE_46_06", "label": "Xã Nam Châu (Huế, giả lập)" },
+        { "id": "COMMUNE_46_07", "label": "Xã Thanh Nham (Huế, giả lập)" },
+        { "id": "COMMUNE_46_08", "label": "Xã Xuân Ninh (Huế, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_48",
+      "official_code": "48",
+      "label": "TP. Đà Nẵng",
+      "region": "central",
+      "legacy_aliases": [
+        "Đà Nẵng",
+        "Quảng Nam"
+      ],
+      "communes": [
+        { "id": "COMMUNE_48_01", "label": "Phường An Khê Mới (Đà Nẵng, giả lập)" },
+        { "id": "COMMUNE_48_02", "label": "Phường Cát Vân (Đà Nẵng, giả lập)" },
+        { "id": "COMMUNE_48_03", "label": "Phường Hải Bình (Đà Nẵng, giả lập)" },
+        { "id": "COMMUNE_48_04", "label": "Phường Hương Giang Mới (Đà Nẵng, giả lập)" },
+        { "id": "COMMUNE_48_05", "label": "Phường Minh Sa (Đà Nẵng, giả lập)" },
+        { "id": "COMMUNE_48_06", "label": "Xã Nam Châu (Đà Nẵng, giả lập)" },
+        { "id": "COMMUNE_48_07", "label": "Xã Thanh Nham (Đà Nẵng, giả lập)" },
+        { "id": "COMMUNE_48_08", "label": "Xã Xuân Ninh (Đà Nẵng, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_51",
+      "official_code": "51",
+      "label": "Quảng Ngãi",
+      "region": "central",
+      "legacy_aliases": [
+        "Kon Tum",
+        "Quảng Ngãi"
+      ],
+      "communes": [
+        { "id": "COMMUNE_51_01", "label": "Phường An Khê Mới (Quảng Ngãi, giả lập)" },
+        { "id": "COMMUNE_51_02", "label": "Phường Cát Vân (Quảng Ngãi, giả lập)" },
+        { "id": "COMMUNE_51_03", "label": "Xã Hải Bình (Quảng Ngãi, giả lập)" },
+        { "id": "COMMUNE_51_04", "label": "Xã Hương Giang Mới (Quảng Ngãi, giả lập)" },
+        { "id": "COMMUNE_51_05", "label": "Xã Minh Sa (Quảng Ngãi, giả lập)" },
+        { "id": "COMMUNE_51_06", "label": "Xã Nam Châu (Quảng Ngãi, giả lập)" },
+        { "id": "COMMUNE_51_07", "label": "Xã Thanh Nham (Quảng Ngãi, giả lập)" },
+        { "id": "COMMUNE_51_08", "label": "Xã Xuân Ninh (Quảng Ngãi, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_52",
+      "official_code": "52",
+      "label": "Gia Lai",
+      "region": "central",
+      "legacy_aliases": [
+        "Bình Định",
+        "Gia Lai"
+      ],
+      "communes": [
+        { "id": "COMMUNE_52_01", "label": "Phường An Khê Mới (Gia Lai, giả lập)" },
+        { "id": "COMMUNE_52_02", "label": "Phường Cát Vân (Gia Lai, giả lập)" },
+        { "id": "COMMUNE_52_03", "label": "Xã Hải Bình (Gia Lai, giả lập)" },
+        { "id": "COMMUNE_52_04", "label": "Xã Hương Giang Mới (Gia Lai, giả lập)" },
+        { "id": "COMMUNE_52_05", "label": "Xã Minh Sa (Gia Lai, giả lập)" },
+        { "id": "COMMUNE_52_06", "label": "Xã Nam Châu (Gia Lai, giả lập)" },
+        { "id": "COMMUNE_52_07", "label": "Xã Thanh Nham (Gia Lai, giả lập)" },
+        { "id": "COMMUNE_52_08", "label": "Xã Xuân Ninh (Gia Lai, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_56",
+      "official_code": "56",
+      "label": "Khánh Hòa",
+      "region": "central",
+      "legacy_aliases": [
+        "Ninh Thuận",
+        "Khánh Hòa"
+      ],
+      "communes": [
+        { "id": "COMMUNE_56_01", "label": "Phường An Khê Mới (Khánh Hòa, giả lập)" },
+        { "id": "COMMUNE_56_02", "label": "Phường Cát Vân (Khánh Hòa, giả lập)" },
+        { "id": "COMMUNE_56_03", "label": "Xã Hải Bình (Khánh Hòa, giả lập)" },
+        { "id": "COMMUNE_56_04", "label": "Xã Hương Giang Mới (Khánh Hòa, giả lập)" },
+        { "id": "COMMUNE_56_05", "label": "Xã Minh Sa (Khánh Hòa, giả lập)" },
+        { "id": "COMMUNE_56_06", "label": "Xã Nam Châu (Khánh Hòa, giả lập)" },
+        { "id": "COMMUNE_56_07", "label": "Xã Thanh Nham (Khánh Hòa, giả lập)" },
+        { "id": "COMMUNE_56_08", "label": "Xã Xuân Ninh (Khánh Hòa, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_66",
+      "official_code": "66",
+      "label": "Đắk Lắk",
+      "region": "central",
+      "legacy_aliases": [
+        "Phú Yên",
+        "Đắk Lắk"
+      ],
+      "communes": [
+        { "id": "COMMUNE_66_01", "label": "Phường An Khê Mới (Đắk Lắk, giả lập)" },
+        { "id": "COMMUNE_66_02", "label": "Phường Cát Vân (Đắk Lắk, giả lập)" },
+        { "id": "COMMUNE_66_03", "label": "Xã Hải Bình (Đắk Lắk, giả lập)" },
+        { "id": "COMMUNE_66_04", "label": "Xã Hương Giang Mới (Đắk Lắk, giả lập)" },
+        { "id": "COMMUNE_66_05", "label": "Xã Minh Sa (Đắk Lắk, giả lập)" },
+        { "id": "COMMUNE_66_06", "label": "Xã Nam Châu (Đắk Lắk, giả lập)" },
+        { "id": "COMMUNE_66_07", "label": "Xã Thanh Nham (Đắk Lắk, giả lập)" },
+        { "id": "COMMUNE_66_08", "label": "Xã Xuân Ninh (Đắk Lắk, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_68",
+      "official_code": "68",
+      "label": "Lâm Đồng",
+      "region": "central",
+      "legacy_aliases": [
+        "Đắk Nông",
+        "Bình Thuận",
+        "Lâm Đồng"
+      ],
+      "communes": [
+        { "id": "COMMUNE_68_01", "label": "Phường An Khê Mới (Lâm Đồng, giả lập)" },
+        { "id": "COMMUNE_68_02", "label": "Phường Cát Vân (Lâm Đồng, giả lập)" },
+        { "id": "COMMUNE_68_03", "label": "Xã Hải Bình (Lâm Đồng, giả lập)" },
+        { "id": "COMMUNE_68_04", "label": "Xã Hương Giang Mới (Lâm Đồng, giả lập)" },
+        { "id": "COMMUNE_68_05", "label": "Xã Minh Sa (Lâm Đồng, giả lập)" },
+        { "id": "COMMUNE_68_06", "label": "Xã Nam Châu (Lâm Đồng, giả lập)" },
+        { "id": "COMMUNE_68_07", "label": "Xã Thanh Nham (Lâm Đồng, giả lập)" },
+        { "id": "COMMUNE_68_08", "label": "Xã Xuân Ninh (Lâm Đồng, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_75",
+      "official_code": "75",
+      "label": "Đồng Nai",
+      "region": "south",
+      "legacy_aliases": [
+        "Bình Phước",
+        "Đồng Nai"
+      ],
+      "communes": [
+        { "id": "COMMUNE_75_01", "label": "Phường An Bình Mới (Đồng Nai, giả lập)" },
+        { "id": "COMMUNE_75_02", "label": "Phường Bình Vân (Đồng Nai, giả lập)" },
+        { "id": "COMMUNE_75_03", "label": "Xã Đông Phước Mới (Đồng Nai, giả lập)" },
+        { "id": "COMMUNE_75_04", "label": "Xã Hòa Tân Mới (Đồng Nai, giả lập)" },
+        { "id": "COMMUNE_75_05", "label": "Xã Minh Hậu (Đồng Nai, giả lập)" },
+        { "id": "COMMUNE_75_06", "label": "Xã Phú Tân Mới (Đồng Nai, giả lập)" },
+        { "id": "COMMUNE_75_07", "label": "Xã Tân Giang (Đồng Nai, giả lập)" },
+        { "id": "COMMUNE_75_08", "label": "Xã Vĩnh An Mới (Đồng Nai, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_79",
+      "official_code": "79",
+      "label": "TP. Hồ Chí Minh",
+      "region": "south",
+      "legacy_aliases": [
+        "TP. Hồ Chí Minh",
+        "Bà Rịa–Vũng Tàu",
+        "Bình Dương"
+      ],
+      "communes": [
+        { "id": "COMMUNE_79_01", "label": "Phường An Bình Mới (Hồ Chí Minh, giả lập)" },
+        { "id": "COMMUNE_79_02", "label": "Phường Bình Vân (Hồ Chí Minh, giả lập)" },
+        { "id": "COMMUNE_79_03", "label": "Phường Đông Phước Mới (Hồ Chí Minh, giả lập)" },
+        { "id": "COMMUNE_79_04", "label": "Phường Hòa Tân Mới (Hồ Chí Minh, giả lập)" },
+        { "id": "COMMUNE_79_05", "label": "Phường Minh Hậu (Hồ Chí Minh, giả lập)" },
+        { "id": "COMMUNE_79_06", "label": "Xã Phú Tân Mới (Hồ Chí Minh, giả lập)" },
+        { "id": "COMMUNE_79_07", "label": "Xã Tân Giang (Hồ Chí Minh, giả lập)" },
+        { "id": "COMMUNE_79_08", "label": "Xã Vĩnh An Mới (Hồ Chí Minh, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_80",
+      "official_code": "80",
+      "label": "Tây Ninh",
+      "region": "south",
+      "legacy_aliases": [
+        "Long An",
+        "Tây Ninh"
+      ],
+      "communes": [
+        { "id": "COMMUNE_80_01", "label": "Phường An Bình Mới (Tây Ninh, giả lập)" },
+        { "id": "COMMUNE_80_02", "label": "Phường Bình Vân (Tây Ninh, giả lập)" },
+        { "id": "COMMUNE_80_03", "label": "Xã Đông Phước Mới (Tây Ninh, giả lập)" },
+        { "id": "COMMUNE_80_04", "label": "Xã Hòa Tân Mới (Tây Ninh, giả lập)" },
+        { "id": "COMMUNE_80_05", "label": "Xã Minh Hậu (Tây Ninh, giả lập)" },
+        { "id": "COMMUNE_80_06", "label": "Xã Phú Tân Mới (Tây Ninh, giả lập)" },
+        { "id": "COMMUNE_80_07", "label": "Xã Tân Giang (Tây Ninh, giả lập)" },
+        { "id": "COMMUNE_80_08", "label": "Xã Vĩnh An Mới (Tây Ninh, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_82",
+      "official_code": "82",
+      "label": "Đồng Tháp",
+      "region": "south",
+      "legacy_aliases": [
+        "Tiền Giang",
+        "Đồng Tháp"
+      ],
+      "communes": [
+        { "id": "COMMUNE_82_01", "label": "Phường An Bình Mới (Đồng Tháp, giả lập)" },
+        { "id": "COMMUNE_82_02", "label": "Phường Bình Vân (Đồng Tháp, giả lập)" },
+        { "id": "COMMUNE_82_03", "label": "Xã Đông Phước Mới (Đồng Tháp, giả lập)" },
+        { "id": "COMMUNE_82_04", "label": "Xã Hòa Tân Mới (Đồng Tháp, giả lập)" },
+        { "id": "COMMUNE_82_05", "label": "Xã Minh Hậu (Đồng Tháp, giả lập)" },
+        { "id": "COMMUNE_82_06", "label": "Xã Phú Tân Mới (Đồng Tháp, giả lập)" },
+        { "id": "COMMUNE_82_07", "label": "Xã Tân Giang (Đồng Tháp, giả lập)" },
+        { "id": "COMMUNE_82_08", "label": "Xã Vĩnh An Mới (Đồng Tháp, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_86",
+      "official_code": "86",
+      "label": "Vĩnh Long",
+      "region": "south",
+      "legacy_aliases": [
+        "Bến Tre",
+        "Trà Vinh",
+        "Vĩnh Long"
+      ],
+      "communes": [
+        { "id": "COMMUNE_86_01", "label": "Phường An Bình Mới (Vĩnh Long, giả lập)" },
+        { "id": "COMMUNE_86_02", "label": "Phường Bình Vân (Vĩnh Long, giả lập)" },
+        { "id": "COMMUNE_86_03", "label": "Xã Đông Phước Mới (Vĩnh Long, giả lập)" },
+        { "id": "COMMUNE_86_04", "label": "Xã Hòa Tân Mới (Vĩnh Long, giả lập)" },
+        { "id": "COMMUNE_86_05", "label": "Xã Minh Hậu (Vĩnh Long, giả lập)" },
+        { "id": "COMMUNE_86_06", "label": "Xã Phú Tân Mới (Vĩnh Long, giả lập)" },
+        { "id": "COMMUNE_86_07", "label": "Xã Tân Giang (Vĩnh Long, giả lập)" },
+        { "id": "COMMUNE_86_08", "label": "Xã Vĩnh An Mới (Vĩnh Long, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_91",
+      "official_code": "91",
+      "label": "An Giang",
+      "region": "south",
+      "legacy_aliases": [
+        "Kiên Giang",
+        "An Giang"
+      ],
+      "communes": [
+        { "id": "COMMUNE_91_01", "label": "Phường An Bình Mới (An Giang, giả lập)" },
+        { "id": "COMMUNE_91_02", "label": "Phường Bình Vân (An Giang, giả lập)" },
+        { "id": "COMMUNE_91_03", "label": "Xã Đông Phước Mới (An Giang, giả lập)" },
+        { "id": "COMMUNE_91_04", "label": "Xã Hòa Tân Mới (An Giang, giả lập)" },
+        { "id": "COMMUNE_91_05", "label": "Xã Minh Hậu (An Giang, giả lập)" },
+        { "id": "COMMUNE_91_06", "label": "Xã Phú Tân Mới (An Giang, giả lập)" },
+        { "id": "COMMUNE_91_07", "label": "Xã Tân Giang (An Giang, giả lập)" },
+        { "id": "COMMUNE_91_08", "label": "Xã Vĩnh An Mới (An Giang, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_92",
+      "official_code": "92",
+      "label": "TP. Cần Thơ",
+      "region": "south",
+      "legacy_aliases": [
+        "Cần Thơ",
+        "Sóc Trăng",
+        "Hậu Giang"
+      ],
+      "communes": [
+        { "id": "COMMUNE_92_01", "label": "Phường An Bình Mới (Cần Thơ, giả lập)" },
+        { "id": "COMMUNE_92_02", "label": "Phường Bình Vân (Cần Thơ, giả lập)" },
+        { "id": "COMMUNE_92_03", "label": "Phường Đông Phước Mới (Cần Thơ, giả lập)" },
+        { "id": "COMMUNE_92_04", "label": "Phường Hòa Tân Mới (Cần Thơ, giả lập)" },
+        { "id": "COMMUNE_92_05", "label": "Phường Minh Hậu (Cần Thơ, giả lập)" },
+        { "id": "COMMUNE_92_06", "label": "Xã Phú Tân Mới (Cần Thơ, giả lập)" },
+        { "id": "COMMUNE_92_07", "label": "Xã Tân Giang (Cần Thơ, giả lập)" },
+        { "id": "COMMUNE_92_08", "label": "Xã Vĩnh An Mới (Cần Thơ, giả lập)" }
+      ]
+    },
+    {
+      "id": "PROV_96",
+      "official_code": "96",
+      "label": "Cà Mau",
+      "region": "south",
+      "legacy_aliases": [
+        "Bạc Liêu",
+        "Cà Mau"
+      ],
+      "communes": [
+        { "id": "COMMUNE_96_01", "label": "Phường An Bình Mới (Cà Mau, giả lập)" },
+        { "id": "COMMUNE_96_02", "label": "Phường Bình Vân (Cà Mau, giả lập)" },
+        { "id": "COMMUNE_96_03", "label": "Xã Đông Phước Mới (Cà Mau, giả lập)" },
+        { "id": "COMMUNE_96_04", "label": "Xã Hòa Tân Mới (Cà Mau, giả lập)" },
+        { "id": "COMMUNE_96_05", "label": "Xã Minh Hậu (Cà Mau, giả lập)" },
+        { "id": "COMMUNE_96_06", "label": "Xã Phú Tân Mới (Cà Mau, giả lập)" },
+        { "id": "COMMUNE_96_07", "label": "Xã Tân Giang (Cà Mau, giả lập)" },
+        { "id": "COMMUNE_96_08", "label": "Xã Vĩnh An Mới (Cà Mau, giả lập)" }
+      ]
+    }
+  ]
+}

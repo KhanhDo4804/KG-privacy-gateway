@@ -2,6 +2,8 @@
 
 Ứng dụng React, TypeScript, Three.js và Cytoscape.js đọc API FastAPI ở cùng origin. Mọi
 dataset/corpus và dự đoán lấy từ cache public; không chấm lại hoặc gọi LLM trong UI.
+Trang Công ty Minh Hòa chạy sáu màn hình kiểm toán v3. **Đối chiếu bài báo**
+mở phần FB15k-237. [Luồng Minh Hòa](../docs/audit_workflow_v3.md).
 
 Từ thư mục gốc, build bản giao diện:
 
@@ -39,7 +41,7 @@ Phát triển: giữ backend ở port 8080 và chạy `npm run dev`. Vite chuy�
 - Trong màn hình bằng chứng, bấm **Hiện danh tính thật** để tải tên gốc từ mapping,
   thay nhãn trên đồ thị và đối chiếu dự đoán đúng/sai. **Ẩn danh tính thật** trả về
   mã ẩn danh. Đổi đối tượng, dữ liệu, mức lỗi, phương pháp hoặc ứng viên sẽ ẩn lại.
-  Tên của Công ty X là tên giả lập; FB15k dùng tên trong mapping nguồn hiện có.
+  FB15k dùng tên trong mapping nguồn hiện có.
   Nguồn không có tên thì giao diện thông báo thiếu tên, không tự tạo tên thay thế.
   Với database đã có, chạy `python -m audit_storage migrate` để cập nhật audit log.
   Chuẩn bị mapping một lần từ thư mục gốc bằng `python -m audit_demo.reveal`;

@@ -1,0 +1,58 @@
+.company-v3 .nav-item { width: 100%; text-align: left; font: inherit; cursor: pointer; }
+.company-v3 button.nav-item { border: 1px solid transparent; background: transparent; }
+.company-v3 button.nav-item:hover { background: #ffffff19; }
+.company-v3 button.nav-item.active, .company-v3 button.nav-item.active:hover { background: #e1f2ee; color: #164938; }
+.company-v3 main { display: grid; gap: 16px; }
+.v3-heading { align-items: flex-end; }
+.v3-panel { min-width: 0; padding: 20px; border: 1px solid #dbe4ed; border-radius: 12px; background: #fff; }
+.v3-panel h2 { font-size: 1.05rem; margin: 0 0 12px; }
+.v3-panel p, .v3-panel li { overflow-wrap: anywhere; }
+.v3-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 12px; }
+.company-v3 label { display: grid; gap: 5px; font-size: .82rem; font-weight: 600; }
+.company-v3 select, .company-v3 input { box-sizing: border-box; max-width: 100%; min-height: 36px; padding: 6px 9px; font: inherit; border-radius: 6px; border: 1px solid #cbd7e4; background: #fff; color: #172e48; }
+.v3-steps { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 8px; }
+.v3-steps li, .v3-panel dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid #eaf0f5; }
+.v3-table { overflow-x: auto; margin-bottom: 12px; }
+.v3-table table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.v3-table th, .v3-table td { text-align: left; padding: 8px; border-bottom: 1px solid #eaf0f5; white-space: nowrap; }
+.v3-table th { color: #46607b; }
+.v3-link { border: none; background: transparent; padding: 0; font: inherit; color: #185f93; text-decoration: underline; cursor: pointer; }
+.v3-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 20px; }
+.v3-figure { margin: 0; color: #28435d; min-width: 0; }
+.v3-figure figcaption { font-weight: 650; }
+.v3-figure svg { width: 100%; max-width: 680px; }
+.v3-figure text { fill: #40566d; font-size: 10px; }
+.v3-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: .84rem; }
+.v3-release-legend { color: #b4533d; }
+.v3-public-legend { color: #207660; }
+.company-v3 .v3-check { display: flex; align-items: center; min-height: 36px; }
+.company-v3 .v3-check input { min-height: auto; }
+.v3-purpose { display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 4px 12px; margin: 0 0 16px; border: 1px solid #dbe4ed; }
+.v3-purpose legend { font-size: .9rem; font-weight: 650; }
+.v3-source-bars { list-style: none; padding: 0; }
+.v3-source-bars li { display: grid; grid-template-columns: minmax(100px, 1fr) minmax(50px, 2fr) max-content; gap: 12px; align-items: center; margin: 8px 0; }
+.v3-source-bar { height: .65rem; background: #e6edf2; border-radius: 5px; overflow: hidden; }
+.v3-source-bar span { display: block; height: 100%; background: #1c735f; }
+.v3-source-proposals li { padding-bottom: 10px; }
+@media (max-width: 760px) { .v3-split { grid-template-columns: minmax(0, 1fr); } }
+
+.company-m4 .m4-main { align-content: start; min-width: 0; padding: 25px clamp(16px, 3vw, 44px) 38px; }
+.company-m4 .m4-heading { margin-bottom: 4px; }
+.company-m4 .m4-heading p { margin: 4px 0 0; color: #526e7a; }
+.company-m4 .nav-item { display: flex; align-items: center; gap: 10px; }
+.company-m4 .v3-panel { border-color: #dce7eb; box-shadow: 0 2px 5px #16364708; }
+.company-m4 .v3-panel details { margin: 16px 0 3px; }
+.company-m4 .v3-panel summary { cursor: pointer; color: #235c65; font-weight: 600; }
+.company-m4 .v3-panel .v3-table td:last-child { white-space: normal; }
+.company-m4 .v3-panel .v3-link:disabled { opacity: .55; cursor: default; }
+.company-m4 .v3-heading { gap: 12px; }
+.m4-alert { margin: 0; padding: 12px 16px; border-radius: 8px; color: #803b2d; background: #fff1eb; }
+.m4-inputs label:nth-child(2) { flex: 1; min-width: 210px; }
+.m4-indicators { display: grid; grid-template-columns: repeat(auto-fit, minmax(166px, 1fr)); gap: 10px; margin: 16px 0; }
+.m4-indicators > div { display: grid; align-content: start; gap: 5px; min-height: 96px; padding: 11px 13px;
+  border: 1px solid #dce8e9; border-radius: 9px; background: #f3f9f7; }
+.m4-indicators small, .m4-indicators span { color: #466675; font-size: .8rem; }
+.m4-indicators strong { color: #195849; font-size: 1.27rem; }
+.company-m4 .legend-dot.public { background: #8677bf; }
+.company-m4 .legend-dot.context { background: #a2b6c1; }
+@media (max-width: 760px) { .company-m4 .m4-main { padding: 15px; } }

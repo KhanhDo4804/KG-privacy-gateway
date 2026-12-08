@@ -52,9 +52,8 @@ hợp đó không được thay bằng người khác để làm hình minh họ
 
 ## Ca trình diễn và ranh giới dữ liệu
 
-Bốn ca Công ty X được chuẩn bị offline: cầu nối qua dự án, đường liên hệ nhiều
-bước của PPR, hòa điểm RA và không có tín hiệu ở corpus 0%. Đây là ví dụ giải
-thích, không phải mẫu đại diện để tính tỷ lệ rủi ro toàn hệ thống.
+Các ca FB15k được chọn offline để trình diễn bằng chứng cho dự đoán có margin
+cao. Tỷ lệ rủi ro toàn bộ corpus được tính trên đầy đủ subject của corpus.
 
 Cạnh MOVE màu đỏ chỉ là chú thích cho ca đã chuẩn bị. Gói trình diễn chứa các
 triple sau MOVE và hash corpus; không chứa cạnh trước MOVE, khóa đáp án, tên
@@ -72,7 +71,7 @@ corpus và manifest release, rồi trả tên các nút liên quan và kết qu�
 của đối tượng đang xem. Gói không phải đầu vào chấm điểm, không có trong public
 cache/CSV và không cấp thêm quyền PostgreSQL vault cho web. Phản hồi không cache.
 Nút **Ẩn danh tính thật** hoặc thay phạm vi sẽ trả UI về mã ẩn danh; dữ liệu graph
-gốc và điểm số giữ nguyên. Tên Công ty X được ghi rõ là giả lập.
+gốc và điểm số giữ nguyên. Tên FB15k lấy từ mapping nguồn hiện có.
 
 LLM hiện chưa có kết quả thật; giao diện cần thể hiện trạng thái chưa có cache.
 Không tạo derivation giả hoặc hiển thị nút như thể thao tác đã gọi model thành công.
@@ -122,7 +121,7 @@ Có trạng thái tải, rỗng, lỗi và thử lại; những request cũ bị
 - 15 kiểm tra API/data/evidence/cache/CSV đã qua.
 - 6 kiểm tra tương tác React đã qua; chỉ mock canvas Graph.
 - TypeScript và bản build Vite đã qua.
-- Đọc được ba dataset thật; kiểm tra cả bảy ca trình diễn và file static production.
+- Ở bản đầu, kiểm tra ba dataset, bảy ca trình diễn và file static production.
 - Chưa kiểm tra trực quan trong trình duyệt vì công cụ trình duyệt của phiên làm
   việc không khả dụng. Các kiểm tra DOM không xác nhận bố cục, canvas, tải PNG
   hoặc responsive hiển thị thực tế.

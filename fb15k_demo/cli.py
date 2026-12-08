@@ -54,12 +54,15 @@ def main(argv=None) -> int:
     agent_import = subparsers.add_parser("llm-import", help="Import real upstream agent JSON results")
     agent_import.add_argument("--rate", choices=CORPORA, required=True)
     agent_import.add_argument("--input", type=Path, required=True)
-    agent = subparsers.add_parser("llm-run", help="Run original agent on safe graph aliases")
+    agent = subparsers.add_parser("llm-run", help="Run a separate closed-book agent experiment on published aliases")
     agent.add_argument("--rate", choices=[*CORPORA, "all"], default="05")
     agent.add_argument("--limit", type=int)
     agent.add_argument("--cases-only", action="store_true")
     agent.add_argument("--dry-run", action="store_true",
                        help="Construct evidence locally; make no API calls and no LLM cache")
+    verify = subparsers.add_parser("llm-verify", help="Verify evidence and score a Phase 5 trace offline")
+    verify.add_argument("--rate", choices=CORPORA, required=True)
+    verify.add_argument("--input", type=Path, required=True)
     args = parser.parse_args(argv)
     command = args.command or "status"
     try:
@@ -80,12 +83,16 @@ def main(argv=None) -> int:
             import_cache(args.rate, args.input)
         if command == "llm-run":
             from .llm import run_agent
+            from llm_client import LLMClient
             if args.cases_only and args.rate != "05":
                 raise ValueError("--cases-only requires --rate 05")
+            client = LLMClient()
             for rate in CORPORA if args.rate == "all" else [args.rate]:
-                run_agent(rate, args.limit, args.dry_run, args.cases_only)
-        if command in ("prepare", "baselines", "all", "export", "llm-import") or (
-                command == "llm-run" and not args.dry_run):
+                run_agent(rate, args.limit, args.dry_run, args.cases_only, client)
+        if command == "llm-verify":
+            from .llm import verify_agent
+            print(json.dumps(verify_agent(args.rate, args.input), ensure_ascii=False, indent=2))
+        if command in ("prepare", "baselines", "all", "export", "llm-import"):
             refresh_export()
         if command == "verify":
             from .corpus import check_corpora

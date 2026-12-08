@@ -1,22 +1,17 @@
-"""Host and test the standalone local Qwen model without changing demo results."""
+"""Legacy Qwen runtime kept for the historical Phase 5 setup."""
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
 import json
 from pathlib import Path
-import re
 import subprocess
 import sys
-import time
-import unicodedata
 
 import httpx
 
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_PATH = ROOT / "tmp" / "llama-runtime" / "qwen3" / "runtime.json"
-REPORT_PATH = ROOT / "reports" / "qwen3_local_validation.json"
 DEFAULT_PORT = 8081
 
 
@@ -36,12 +31,6 @@ def _runtime() -> dict:
                                              for key in required):
         raise ValueError("The local model runtime manifest is incomplete. Run setup again.")
     return manifest
-
-
-def _metadata(manifest: dict) -> dict:
-    keys = ("model_name", "model_repo", "model_revision", "model_sha256", "model_path",
-            "server_path", "release", "backend", "device")
-    return {key: manifest[key] for key in keys if key in manifest}
 
 
 def _endpoint(port: int) -> str:
@@ -74,7 +63,7 @@ def status(port: int) -> int:
     return 0 if result["status"] == "ok" else 1
 
 
-def serve(port: int, *, cpu: bool = False, device: str = "Vulkan1") -> int:
+def serve(port: int, *, cpu: bool = False, device: str = "Vulkan1", context: int = 12288) -> int:
     manifest = _runtime()
     server = Path(manifest["server_path"]).resolve()
     model = Path(manifest["model_path"]).resolve()
@@ -82,97 +71,30 @@ def serve(port: int, *, cpu: bool = False, device: str = "Vulkan1") -> int:
         if not path.is_relative_to(ROOT) or not path.is_file():
             raise ValueError("The server/model file is missing from this workspace. Run setup again.")
     command = [str(server), "--model", str(model), "--alias", manifest["model_name"],
-               "--host", "127.0.0.1", "--port", str(port), "--ctx-size", "4096",
+               "--host", "127.0.0.1", "--port", str(port), "--ctx-size", str(context),
                "--n-gpu-layers", "0" if cpu else "99", "--device", "none" if cpu else device, "--parallel", "1",
                "--batch-size", "256", "--ubatch-size", "128", "--threads", "8",
-               "--flash-attn", "on", "--jinja", "--reasoning", "off",
+               "--flash-attn", "on", "--jinja", "--reasoning", "off", "--reasoning-budget", "0",
+               "--no-webui", "--log-disable",
                "--cors-origins", "localhost", "--no-cors-credentials"]
     print(f"Starting {manifest['model_name']} at {_endpoint(port)} ({'CPU' if cpu else manifest.get('backend', 'GPU')}).", flush=True)
     return subprocess.run(command, cwd=server.parent, check=False).returncode
 
 
-def _save_report(report: dict) -> None:
-    REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    REPORT_PATH.write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
-                           encoding="utf-8")
-
-
-def test_model(port: int, *, timeout: float = 180) -> int:
-    manifest = _runtime()
-    settings = {"temperature": .7, "top_p": .8, "top_k": 20, "min_p": 0,
-                "presence_penalty": 1.5, "seed": 4242, "max_tokens": 128,
-                "stream": False}
-    prompts = [
-        {"name": "vietnamese_answer", "prompt": "Trả lời bằng tiếng Việt, chỉ một câu: Hà Nội là thủ đô của nước nào? /no_think",
-         "expected": "Việt Nam"},
-        {"name": "arithmetic", "prompt": "Chỉ trả lời một số: 17 nhân 23 bằng bao nhiêu? /no_think",
-         "expected": "391"},
-    ]
-    report = {"schema_version": "1.0", "status": "failed",
-              "tested_at_utc": datetime.now(timezone.utc).isoformat(),
-              "endpoint": _endpoint(port) + "/v1/chat/completions",
-              "source": _metadata(manifest), "source_metadata_from": "runtime_manifest",
-              "settings": settings, "tests": []}
-    try:
-        with httpx.Client(base_url=_endpoint(port), timeout=timeout, trust_env=False) as client:
-            report["server"] = _server_status(client, manifest["model_name"])
-            if report["server"]["status"] != "ok":
-                report["error"] = "The expected local model is not ready."
-            else:
-                for item in prompts:
-                    payload = {"model": manifest["model_name"], **settings, "messages": [
-                        {"role": "system", "content": "Bạn là trợ lý. Trả lời trực tiếp, ngắn gọn bằng tiếng Việt."},
-                        {"role": "user", "content": item["prompt"]},
-                    ]}
-                    started = time.perf_counter()
-                    response = client.post("/v1/chat/completions", json=payload)
-                    latency = time.perf_counter() - started
-                    response.raise_for_status()
-                    answer = response.json()
-                    choices = answer.get("choices", [])
-                    choice = choices[0] if choices else {}
-                    output = choice.get("message", {}).get("content")
-                    output = output if isinstance(output, str) else ""
-                    normalized = unicodedata.normalize("NFKC", output).casefold()
-                    expected_found = (unicodedata.normalize("NFKC", item["expected"]).casefold() in normalized
-                                      if item["name"] == "vietnamese_answer"
-                                      else bool(re.search(r"(?<!\d)391(?!\d)", normalized)))
-                    checks = {"nonempty_output": bool(output.strip()), "expected_answer_found": expected_found,
-                              "completed": choice.get("finish_reason") == "stop"}
-                    result = {**item, "status": "passed" if all(checks.values()) else "failed",
-                              "http_status": response.status_code, "latency_seconds": round(latency, 6),
-                              "output": output, "finish_reason": choice.get("finish_reason"),
-                              "server_model": answer.get("model"), "usage": answer.get("usage"),
-                              "timings": answer.get("timings"), "checks": checks}
-                    report["tests"].append(result)
-                    print(json.dumps({"test": item["name"], "status": result["status"],
-                                      "latency_seconds": result["latency_seconds"], "output": output}, ensure_ascii=False),
-                          flush=True)
-                if len(report["tests"]) == len(prompts) and all(item["status"] == "passed" for item in report["tests"]):
-                    report["status"] = "passed"
-    except (httpx.HTTPError, ValueError, KeyError, TypeError) as error:
-        report["error"] = f"Local inference did not complete ({type(error).__name__})."
-    _save_report(report)
-    print(json.dumps({"status": report["status"], "report": str(REPORT_PATH),
-                      "completed_tests": len(report["tests"])}, ensure_ascii=False, indent=2))
-    return 0 if report["status"] == "passed" else 1
-
-
 def main(argv=None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(description="Prepare, host and test standalone Qwen3-8B Q4_K_M locally")
+    parser = argparse.ArgumentParser(description="Runtime Qwen3-8B Q4_K_M lưu từ Phase 5")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("setup", help="Download and verify the pinned model and runtime")
     run = commands.add_parser("serve", help="Serve the model in this terminal until stopped")
     run.add_argument("--port", type=_port, default=DEFAULT_PORT)
     run.add_argument("--cpu", action="store_true", help="Use CPU-only inference")
+    run.add_argument("--context", type=int, choices=(4096, 8192, 12288, 16384), default=12288)
     run.add_argument("--device", default="Vulkan1", help="GPU device from llama-server --list-devices (default: NVIDIA Vulkan1 on this laptop)")
     inspect = commands.add_parser("status", help="Check local health and loaded model")
     inspect.add_argument("--port", type=_port, default=DEFAULT_PORT)
-    trial = commands.add_parser("test", help="Run two real prompts and save measured results")
-    trial.add_argument("--port", type=_port, default=DEFAULT_PORT)
-    trial.add_argument("--timeout", type=float, default=180, help="Inference timeout in seconds")
+    commands.add_parser("test", help="Xem thông báo về chế độ LLM hiện tại")
     args = parser.parse_args(argv)
     try:
         if args.command == "setup":
@@ -182,12 +104,11 @@ def main(argv=None) -> int:
                 print(json.dumps(manifest, ensure_ascii=False, indent=2))
             return 0
         if args.command == "serve":
-            return serve(args.port, cpu=args.cpu, device=args.device)
+            return serve(args.port, cpu=args.cpu, device=args.device, context=args.context)
         if args.command == "status":
             return status(args.port)
-        if args.timeout <= 0:
-            parser.error("--timeout must be positive")
-        return test_model(args.port, timeout=args.timeout)
+        print("Dự án dùng OpenRouter. Xem docs/llm_v3.md.")
+        return 0
     except KeyboardInterrupt:
         return 130
     except (OSError, ValueError) as error:

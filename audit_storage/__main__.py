@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from .settings import Settings
 
 
@@ -13,7 +14,9 @@ def main(argv=None) -> int:
         commands.add_parser(name)
     for name in ("import", "verify"):
         command = commands.add_parser(name)
-        command.add_argument("--dataset", choices=("all", "company_x", "company_x_workflow_v2", "fb15k_237"), default="all")
+        command.add_argument("--dataset", choices=("all", "fb15k_237"), default="all")
+    retire = commands.add_parser("purge-company-x", help="Kiểm kê snapshot Công ty X đã ngừng sử dụng")
+    retire.add_argument("--confirm", action="store_true", help="Xác nhận xóa snapshot sau khi kiểm tra bản sao lưu")
     args = parser.parse_args(argv)
     try:
         if args.command in ("setup-local", "start-local"):
@@ -26,8 +29,11 @@ def main(argv=None) -> int:
             result = {"status": "stopped"}
         else:
             settings = Settings.from_env()
-            settings.require_database(admin=args.command in ("migrate", "import"))
-            if args.command == "migrate":
+            settings.require_database(admin=args.command in ("migrate", "import", "purge-company-x"))
+            if args.command == "purge-company-x":
+                from .retirement import purge_company_x
+                result = purge_company_x(settings, confirm=args.confirm)
+            elif args.command == "migrate":
                 from .postgres import PostgresStore
                 from .neo4j_store import Neo4jStore
                 postgres = PostgresStore(settings.postgres_admin_dsn)
@@ -70,4 +76,5 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
     raise SystemExit(main())

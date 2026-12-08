@@ -42,12 +42,12 @@ Kiểm toán rủi ro → Điều tra & giải thích → Giảm thiểu → Ki�
 |---|---|
 | D1 | Chỉ còn **một bộ dữ liệu công ty**: Công ty Minh Hòa, profile mới `v3`. Bỏ Company X, profile `demo` (v1) và `expanded` (v2) sau khi sao lưu (Phase 0). |
 | D2 | **Giữ nguyên FB15k-237** làm phần đối chiếu bài báo. Không đổi corpus, cache, kết quả hay cách chấm của nó. |
-| D3 | Hai kịch bản "over-masking" và "che hết + dữ liệu công khai" **gộp thành một mô hình hai trục** (mục 2): x = tỷ lệ fact thường nằm trên khóa che; e = tri thức của kẻ tấn công. "Che hết" là x = 100%. |
+| D3 | **Công ty phát hành dữ liệu đã che hết:** mỗi nhân viên chỉ còn **khóa ẩn danh** `IND_#####`. **Khóa công khai** `PUB_#####` (tên thật, hư cấu) chỉ có trong Knowledge Graph mà **kẻ tấn công tự xây** từ nguồn công khai. Hai trục thí nghiệm: L = mức thuộc tính đi kèm khóa ẩn danh (mục 3.3); e = mức phơi bày công khai. Mô hình hai khóa trong cùng bản phát hành của bài báo chỉ còn ở phần FB15k. |
 | D4 | Luật an toàn mở rộng tới **k node trung gian, mặc định k = 2** (mục 2.2). |
 | D5 | Sinh **Knowledge Graph công khai giả lập** từ dữ liệu nguồn qua một mô hình công bố có tham số chốt trước (mục 3.4). |
-| D6 | **Mọi chức năng dùng LLM gọi qua MuseAI** bằng một lớp client chung (mục 6). Thông tin API do người dùng gửi sau. |
+| D6 | **Mọi chức năng dùng LLM gọi qua OpenRouter** bằng một lớp client chung (mục 6). Model ưu tiên Muse Spark nếu gọi được; tên model do người dùng chốt sau. Không dùng model local. |
 | D7 | Luồng chatbot/RAG và Gateway là **phần mở rộng** (Phase 6), chỉ làm khi người dùng yêu cầu. |
-| D8 | Trên FB15k chỉ chạy chế độ "kẻ tấn công chỉ có bản phát hành" như bài báo. Lưới hai trục chỉ chạy trên dữ liệu công ty. |
+| D8 | FB15k giữ nguyên mô hình hai khóa và chế độ "kẻ tấn công chỉ có bản phát hành" như bài báo. Lưới hai trục chỉ chạy trên dữ liệu công ty. Lưu ý quy ước: ở FB15k, `IND_#####` là mã person của bài báo; ở dữ liệu công ty, `IND_#####` là khóa ẩn danh. Giao diện và tài liệu phải ghi rõ theo từng dataset. |
 
 ---
 
@@ -56,27 +56,25 @@ Kiểm toán rủi ro → Điều tra & giải thích → Giảm thiểu → Ki�
 ### 2.1. Ký hiệu
 
 - **G_src** — đồ thị nguồn, là sự thật, chỉ nằm trong vùng private: nhân viên, thuộc tính, quan hệ.
-- **R(x)** — bản phát hành cho đối tác ở mức x. Mỗi nhân viên v có hai mã ngẫu nhiên, song ánh,
-  ổn định theo seed:
-  - `c_v` = `EMP_#####`: khóa định danh trong bản phát hành, mang các fact thường.
-  - `m_v` = `IND_#####`: khóa đã che, mang fact nhạy cảm và các fact thường bị chuyển nhầm (MOVE).
-  - Khi x = 100%, `c_v` không còn cạnh nào và không được xuất ra. Đây là trường hợp "che hết": mỗi người
-    chỉ còn một mã `IND_#####` mang toàn bộ fact.
-- **P(e)** — Knowledge Graph công khai giả lập ở mức phơi bày e ∈ {`none`, `low`, `mid`, `high`}.
-  Node người công khai có mã `PUB_#####` và nhãn là tên đầy đủ (hư cấu). P(e) gồm một phần nhân viên
-  và cả người ngoài công ty. `none` nghĩa là kẻ tấn công không có dữ liệu ngoài.
-- **I(v)** — các node danh tính của v: `c_v` (nếu còn cạnh) cộng mọi hồ sơ `PUB_` thật sự là v.
-  Một người có thể có nhiều hồ sơ công khai.
-- **H(x, e) = R(x) ∪ P(e)** — đồ thị đánh giá. Các node không phải người (dự án, kỹ năng, địa danh,
+- **R(L)** — bản phát hành **đã che hết** ở mức thuộc tính L (mục 3.3). Mỗi nhân viên v có đúng một mã
+  ngẫu nhiên, song ánh, ổn định theo seed: **khóa ẩn danh** `m_v` = `IND_#####`. Mọi fact được phát hành
+  (nhạy cảm và thường) đều gắn lên mã này. Bản phát hành **không có khóa định danh nào**. Bảng ánh xạ
+  `IND_` ↔ nhân viên chỉ nằm trong vault.
+- **P(e)** — Knowledge Graph công khai **do kẻ tấn công tự xây** ở mức phơi bày e ∈ {`none`, `low`,
+  `mid`, `high`}. Node người có **khóa công khai** `c_v` = `PUB_#####` và nhãn là tên đầy đủ (hư cấu).
+  P(e) gồm một phần nhân viên và cả người ngoài công ty. `none` nghĩa là kẻ tấn công không có dữ liệu ngoài.
+- **I(v)** — các khóa công khai của v: mọi hồ sơ `PUB_` thật sự là v (có thể 0, 1 hoặc nhiều).
+- **H(L, e) = R(L) ∪ P(e)** — đồ thị đánh giá. Các node không phải người (dự án, kỹ năng, địa danh,
   trường, chi nhánh…) được hợp theo **ID thực thể chuẩn** dùng chung cho cả hai bên. Đường đi tính
   vô hướng.
 
-Kịch bản over-masking cũ là các ô (x nhỏ, e = `none`). "Che hết + dữ liệu công khai" là ô
-(x = 100%, e ≠ `none`). Một bộ sinh, một Risk Engine, một phép kiểm tra luật dùng cho cả lưới.
+Với e = `none`, H không có khóa công khai nào, nên mọi bản phát hành đều "trông an toàn". Đây là điểm
+xuất phát của lập luận: che hết chỉ an toàn khi kẻ tấn công không có dữ liệu ngoài. Một bộ sinh, một
+Risk Engine, một phép kiểm tra luật dùng cho cả lưới L × e.
 
 ### 2.2. Luật an toàn L_k (mặc định k = 2)
 
-> Với mọi nhân viên v và mọi i ∈ I(v): trong H(x, e) **không tồn tại đường đi đơn** từ `m_v` tới i
+> Với mọi nhân viên v và mọi i ∈ I(v): trong H(L, e) **không tồn tại đường đi đơn** từ `m_v` tới i
 > có **≤ k node trung gian**.
 
 - Node trung gian là mọi node nằm giữa hai đầu đường, kể cả node người khác.
@@ -94,7 +92,7 @@ Kịch bản over-masking cũ là các ô (x nhỏ, e = `none`). "Che hết + d�
      `H_hub`. `H_hub` là tham số policy, chốt trước khi chấm. Đề xuất mặc định: 5% số node người
      trong H. Đường qua hub vẫn được liệt kê, gắn nhãn "yếu".
    - Lưu cho mỗi người vi phạm: đường ngắn nhất, tối đa N đường minh họa, và loại của cạnh đầu tiên
-     rời `m_v`, để truy về sự kiện MOVE hoặc kênh công bố đã tạo ra vi phạm.
+     rời `m_v` và kênh công bố của hồ sơ `PUB_` ở cuối đường, để biết thuộc tính phát hành nào và nguồn công khai nào đã tạo ra vi phạm.
 2. **Khả năng khai thác.** Góc nhìn kẻ tấn công, không dùng bảng ánh xạ: điểm và xếp hạng của các
    phương pháp ở mục 4, cùng kích thước tập ẩn danh A(m_v).
 3. **Tái định danh xác nhận.** Chỉ tính offline, sau khi đã dự đoán, có dùng đáp án:
@@ -127,7 +125,7 @@ Quy tắc khớp:
 ## 3. Dữ liệu Công ty Minh Hòa — profile `v3`
 
 Mọi tham số sinh nằm trong `company_rag/plan_v3.json`: số lượng, phân bố, xác suất công bố, mức nhiễu,
-`H_hub`, các mức x và e. File này được chốt và ghi hash vào manifest **trước khi chấm điểm lần đầu**.
+`H_hub`, các mức L và e. File này được chốt và ghi hash vào manifest **trước khi chấm điểm lần đầu**.
 Bộ sinh không import Risk Engine, không đọc kết quả chấm, không chọn seed theo điểm. Seed mặc định
 `4242`; chạy thêm seed `7` để kiểm tra độ nhạy. Mọi giá trị là **giả định mô phỏng**, ghi rõ như vậy
 trong plan và trong tài liệu.
@@ -136,7 +134,7 @@ trong plan và trong tài liệu.
 
 - Giữ: `directory`, `hr_private`, `evaluation`.
 - Thêm:
-  - `release`: bản phát hành theo (x, version), chỉ chứa mã và ID thực thể;
+  - `release`: bản phát hành theo (L, version), chỉ chứa mã và ID thực thể;
   - `public_web`: KG công khai;
   - `policy`: nhãn quan hệ, phiên bản policy, ngưỡng, phê duyệt.
 - `knowledge` (tài liệu cho RAG) không sinh trong v3 core. Nếu làm Phase 6 thì sinh lại từ v3.
@@ -197,37 +195,42 @@ trong plan và trong tài liệu.
 **Liên hệ**
 - Email chỉ dùng miền `example.test`. Không dùng dữ liệu cá nhân thật.
 
-### 3.3. Bản phát hành R(x)
+### 3.3. Bản phát hành R(L) — che hết
 
-**Quan hệ thường** — nằm trên `c_v`, trừ khi bị MOVE:
-- `belongs_to_department`, `member_of_team`, `works_at_branch`
-- `has_job_title`, `has_level`, `joined_year`, `age_band`
-- `works_on_project`, `has_skill`, `reports_to` (giữa hai mã `EMP_`)
-- `hometown`, `born_in`, `graduated_from`
+Mọi fact được phát hành đều gắn lên khóa ẩn danh `IND_v`. Không phát hành bất kỳ khóa định danh nào.
 
-**Quan hệ nhạy cảm** — luôn nằm trên `m_v`:
+**Quan hệ nhạy cảm** — luôn có ở mọi mức:
 - `has_medical_condition`, `receives_treatment`, `has_disability_status`, `salary_band`.
+
+**Quan hệ thường theo mức L** — lồng nhau L0 ⊂ L1 ⊂ L2 ⊂ L3:
+
+| Mức | Thêm vào bản phát hành | Ý nghĩa |
+|---|---|---|
+| L0 | Không có fact thường | Chỉ dữ liệu nhạy cảm; gần như vô dụng cho đối tác |
+| L1 | `belongs_to_department`, `works_at_branch`, `has_level`, `age_band` | Phân tích nhân lực cơ bản |
+| L2 | + `member_of_team`, `has_job_title`, `works_on_project`, `has_skill`, `joined_year`, `reports_to` (giữa hai mã `IND_`) | Đúng mục đích chia sẻ trong tài liệu demo |
+| L3 | + `hometown`, `born_in`, `graduated_from` | "Che hết" kiểu thường gặp: đổi tên thành mã nhưng giữ mọi thuộc tính. **Mặc định cho demo.** |
+
+Steward có thể tạo policy tùy chỉnh trên màn hình phân loại bằng cách chọn từng quan hệ; L0–L3 là các
+policy dựng sẵn để chạy thí nghiệm.
+
+**Lỗi gán nhãn (over-masking ở dữ liệu công ty):** mô phỏng bằng cách phân loại sai một quan hệ mà
+policy không định chia sẻ, khiến nó lọt vào bản phát hành. Dựng sẵn hai corpus lỗi:
+`L2_plus_hometown` và `L2_plus_born_in`. Ghi mỗi lỗi vào `evaluation.label_errors`.
 
 **Cạnh phân cấp** (không gắn với người, dùng chung ID với P(e)):
 - xã/phường → tỉnh; nhóm → phòng → chi nhánh → công ty; kỹ năng → nhóm kỹ năng; dự án → khách hàng.
 
-**Không phát hành:** tên, email, số điện thoại, mã nhân viên nội bộ.
+**Không phát hành:** tên, email, số điện thoại, mã nhân viên nội bộ, mã `PUB_`.
 
-**MOVE**
-- Các mức x ∈ {0, 5, 10, 15, 30, 50, 100}%, chuyển theo từng người như `step3_move_leak.py`
-  của bài báo, kể cả cách làm tròn.
-- **Lồng nhau:** tập fact bị chuyển ở mức thấp là tập con của mức cao (cùng seed).
-- Thêm corpus `systematic_project`: chuyển toàn bộ `works_on_project`.
-- Mỗi sự kiện MOVE được ghi vào `evaluation.move_events`.
-
-**Subjects:** cả 600 nhân viên (ai cũng có `salary_band` nên ai cũng có `m_v`).
+**Subjects:** cả 600 nhân viên (ai cũng có `salary_band` nên ai cũng có `IND_`).
 
 ### 3.4. Knowledge Graph công khai P(e)
 
 **Cách sinh**
-- Sinh **một lần cho mỗi e**, từ G_src, **độc lập với x**, để các ô cùng e so sánh được với nhau.
+- Sinh **một lần cho mỗi e**, từ G_src, **độc lập với L**, để các ô cùng e so sánh được với nhau.
 - **Lồng nhau:** `low` ⊂ `mid` ⊂ `high`, cùng seed, ngưỡng xác suất tăng dần.
-- **Không bao giờ chứa fact nhạy cảm**, mã `EMP_` hay mã `IND_`.
+- **Không bao giờ chứa fact nhạy cảm** hay mã `IND_`.
 
 **Kênh công bố** — xác suất dưới đây là đề xuất cho mức `mid`. `low` ≈ ×0,5 và `high` ≈ ×1,5 (chặn ở 1).
 Có thể chỉnh **trước** lần chấm đầu tiên, sau đó không đổi.
@@ -257,11 +260,13 @@ Có thể chỉnh **trước** lần chấm đầu tiên, sau đó không đổi
 
 ### 3.5. Validator bắt buộc — trong `validate_data.py --profile v3`
 
-- **V1:** R(0) với e = `none` có **0 vi phạm** với mọi k ≤ 4.
-- **V2:** với x > 0 và e = `none`, **mọi** đường vi phạm đều chứa ít nhất một cạnh MOVE.
-- **V3:** R(0) hợp với P(e) có 0 vi phạm với mọi e, vì ở x = 0 `m_v` chỉ nối với giá trị nhạy cảm.
-- **V4:** P(e) không chứa node hoặc cạnh nhạy cảm, không chứa mã `EMP_` hay `IND_`.
-  R(x) không chứa tên, email hay mã `PUB_`.
+- **V1:** R(L0) ∪ P(e) có **0 vi phạm** với mọi e và mọi k ≤ 4, vì ở L0 `IND_v` chỉ nối với giá trị
+  nhạy cảm.
+- **V2:** R(L) không chứa tên, email, mã nhân viên nội bộ hay mã `PUB_`. Với e = `none`, H không có
+  khóa công khai nào.
+- **V3:** mọi đường vi phạm kết thúc ở một node `PUB_`, và cạnh đầu tiên rời `IND_v` là một fact thường
+  được phát hành theo L hoặc một lỗi gán nhãn đã ghi trong `evaluation.label_errors`.
+- **V4:** P(e) không chứa node hoặc cạnh nhạy cảm, không chứa mã `IND_`.
 - **V5:** sinh lại cùng seed, plan và code cho ra cùng byte. Manifest ghi SHA-256 từng file và hash
   của plan.
 - **V6:** in báo cáo phân bố `reports/v3/data_profile_<seed>.json`, chỉ để mô tả, không dùng để chỉnh
@@ -282,19 +287,19 @@ Có thể chỉnh **trước** lần chấm đầu tiên, sau đó không đổi
   `company_rag/scoring.py`, `audit_demo/reveal.py`, `audit_demo/curate.py`,
   `audit_storage/importer.py`, `audit_storage/__main__.py` và các test.
 - **FB15k** tiếp tục dùng `fb15k_demo/baselines.py` (mã bài báo); không đổi.
-- **Đầu vào:** mục tiêu là mọi `m_v`; tập ứng viên là mọi node danh tính có trong H (`EMP_` và `PUB_`,
-  gồm cả người ngoài công ty).
-- **Giữ chín phương pháp hiện có** (6 chỉ số cấu trúc và 3 control), chạy trên H(x, e).
+- **Đầu vào:** mục tiêu là mọi khóa ẩn danh `IND_`; tập ứng viên là mọi khóa công khai `PUB_` trong H,
+  gồm cả người ngoài công ty.
+- **Giữ chín phương pháp hiện có** (6 chỉ số cấu trúc và 3 control), chạy trên H(L, e).
 - **Thêm hai phương pháp:**
   - `qi_match`: tính A(m_v) theo mục 2.4. Chỉ dự đoán khi |A| = 1. Xếp hạng theo tổng độ hiếm của các
     anchor khớp: anchor càng ít người dùng chung thì càng có trọng số.
   - `khop_path`: tổng quát RA lên nhiều bước. Điểm của ứng viên i là tổng, trên mọi đường đơn
     `m_v → i` có ≤ k node trung gian, của tích 1/deg(u) qua các node trung gian u. Bỏ qua đường qua hub
     có bậc lớn hơn `H_hub`. Chấm strict top-1 như các phương pháp khác.
-- **LLM agent** (tấn công thứ 12) làm ở Phase 5, qua MuseAI.
-- **Kiểm tra luật** (vùng tin cậy): `python -m risk_engine rules --x <x> --exposure <e> --k <k>`.
+- **LLM agent** (tấn công thứ 12) làm ở Phase 5, qua `llm_client`.
+- **Kiểm tra luật** (vùng tin cậy): `python -m risk_engine rules --level <L> --exposure <e> --k <k>`.
   Kết quả lưu vào vùng private; chỉ số đếm tổng hợp được phép xuất ra báo cáo công khai.
-- **Lưới thí nghiệm:** `python -m risk_engine grid --seed 4242`, chạy x × e × k ∈ {1, 2, 3}.
+- **Lưới thí nghiệm:** `python -m risk_engine grid --seed 4242`, chạy L × e × k ∈ {1, 2, 3}, cộng hai corpus lỗi gán nhãn.
   k dùng cho cả luật lẫn `khop_path`. Đầu ra `reports/v3/grid_<seed>.json`, mỗi ô gồm:
   - số subject;
   - số vi phạm strict và informative (số lượng và %);
@@ -305,9 +310,10 @@ Có thể chỉnh **trước** lần chấm đầu tiên, sau đó không đổi
 
   Chạy thêm với seed 7.
 - **Giả thuyết H1 — kiểm chứng, không được ép kết quả:**
-  - với e = `none`, ρ tăng theo x rồi về 0 ở x = 100%; điểm cuối này đúng theo cấu trúc vì `c_v`
-    không còn cạnh;
-  - với e ≠ `none`, ρ tiếp tục tăng tới x = 100%.
+  - với e = `none`, ρ = 0 ở mọi L, vì không có khóa công khai nào; đây là lý do "che hết" trông an toàn;
+  - với e ≠ `none`, số vi phạm và ρ tăng theo L và theo e; ở L0, ρ = 0 theo cấu trúc;
+  - utility cũng tăng theo L, nên kết quả là một đường cong đánh đổi rủi ro–utility;
+  - mỗi corpus lỗi gán nhãn làm rủi ro tăng so với L2 đúng nhãn.
 
   Báo cáo đúng kết quả thu được, kể cả khi H1 bị bác bỏ.
 - **Hiệu năng:** giới hạn duyệt đường ở k ≤ 3 và cắt tỉa hub. Tính trước và cache kết quả, gắn hash
@@ -322,9 +328,9 @@ Data Steward duyệt.
 
 | Chiến lược | Tác động lên luật L_k | Ghi chú |
 |---|---|---|
-| A. Sửa nhãn bị phân loại nhầm | Xóa cạnh MOVE khỏi phía `m_v` | Chỉ có nghĩa khi x < 100% |
+| A. Sửa nhãn bị phân loại nhầm | Gỡ quan hệ bị gán nhầm "được chia sẻ" khỏi bản phát hành, cắt mọi đường qua nó | Áp dụng khi có lỗi gán nhãn |
 | B. Tổng quát hóa theo phân cấp (xã → tỉnh, năm → khoảng, kỹ năng → nhóm, nhóm → phòng) | Làm tập ẩn danh lớn hơn, **không** xóa vi phạm strict | Giảm khả năng khai thác, mất độ chi tiết |
-| C. Re-key thực thể dùng chung (phía `m_v` dùng bản sao riêng của dự án, kỹ năng… không nối vào phân cấp) | Cắt đường đi | Mất khả năng gộp dữ liệu qua hai khóa |
+| C. Re-key thực thể dùng chung (bản phát hành dùng ID riêng cho dự án, kỹ năng, địa danh… không trùng ID với thế giới công khai và không nối vào phân cấp) | Cắt đường đi | Đối tác vẫn phân tích được bên trong bản phát hành nhưng không nối được với tri thức ngoài |
 | D. Lược bỏ anchor hiếm | Cắt đường qua anchor đó | Mất fact |
 
 **Utility** — tính trên bản phát hành, so với dữ liệu nguồn:
@@ -338,7 +344,7 @@ Data Steward duyệt.
 1. Hệ thống tự đề xuất thay đổi từ các vi phạm và các tập ẩn danh nhỏ.
 2. Steward duyệt.
 3. Tạo phiên bản phát hành mới.
-4. Kiểm toán lại đúng ô (x, e) đó.
+4. Kiểm toán lại đúng ô (L, e) đó.
 5. Báo cáo trước/sau: vi phạm, khả năng khai thác, lộ thuộc tính, utility.
 
 **Cổng phát hành:** ngưỡng privacy (ví dụ: 0 vi phạm informative; |A| ≥ ngưỡng k-anonymity) và ngưỡng
@@ -350,7 +356,7 @@ rủi ro–utility.
 
 ---
 
-## 6. Gọi model — MuseAI cho mọi chức năng LLM
+## 6. Gọi model — OpenRouter cho mọi chức năng LLM
 
 ### 6.1. Lớp client chung `llm_client/`
 
@@ -361,24 +367,26 @@ result = client.chat(messages, purpose="explain_evidence", temperature=0,
 ```
 
 **Provider**
-- `museai`: mặc định cho toàn bộ project.
+- `openrouter`: mặc định cho toàn bộ project. API tương thích OpenAI, nên dùng client `openai` đã có
+  trong `requirements.txt` với `base_url`. Muse Spark (Meta) là model ưu tiên nếu tài khoản gọi được;
+  nếu không, người dùng chọn model khác trên OpenRouter. Đổi model chỉ bằng `.env`, không sửa code.
 - `mock`: cho test; trả kết quả xác định, chạy offline.
-- `local_llm/` (Qwen3 chạy local) giữ nguyên trong repo nhưng **không dùng mặc định**.
+- `local_llm/` (Qwen3 chạy local) giữ trong repo nhưng **không dùng**, kể cả làm dự phòng.
 - Gemini trong `fb15k_demo/llm.py` được thay bằng lời gọi qua `llm_client`.
+- Viết provider dưới dạng adapter, để sau này thêm nhà cung cấp khác chỉ cần thêm một lớp.
 
 **Cấu hình** trong `.env` (không commit). Cập nhật `.env.example` chỉ với tên biến:
-`LLM_PROVIDER=museai`, `MUSEAI_API_KEY=`, `MUSEAI_BASE_URL=`, `MUSEAI_MODEL=`, `MUSEAI_TIMEOUT_S=60`,
-`LLM_MAX_CALLS_PER_RUN=`.
+`LLM_PROVIDER=openrouter`, `LLM_BASE_URL=https://openrouter.ai/api/v1`, `LLM_API_KEY=`, `LLM_MODEL=`,
+`LLM_TIMEOUT_S=60`, `LLM_MAX_CALLS_PER_RUN=`.
 
-**Chưa có thông tin API MuseAI.** Người dùng sẽ gửi sau, gồm: base URL, cách xác thực, tên model,
-định dạng request/response, giới hạn tần suất và giá. Cho tới khi có:
-- **không đoán** endpoint hay định dạng;
-- viết adapter khung, ném `LLMNotConfigured`;
-- giao diện hiển thị "Chưa cấu hình MuseAI";
+**Tên model chưa chốt.** Người dùng sẽ điền `LLM_MODEL` sau khi thử gọi trên OpenRouter. Cho tới khi
+có khóa API và tên model:
+- client ném `LLMNotConfigured`;
+- giao diện hiển thị "Chưa cấu hình LLM";
 - mọi test dùng `mock`.
 
-Nếu tài liệu MuseAI cho thấy API tương thích OpenAI, dùng client `openai` đã có trong `requirements.txt`
-với `base_url`.
+**Dự phòng cho buổi bảo vệ:** không dùng model local. Mọi kết quả LLM dùng trong demo được chạy trước
+và lưu cache; khi mất mạng, ứng dụng đọc từ cache và ghi rõ là kết quả đã lưu, kèm thời điểm chạy.
 
 **Yêu cầu chung cho mọi lời gọi**
 - **Cache** theo (purpose, provider, model, SHA-256 của prompt, tham số), lưu ở `data/private/llm_cache/`.
@@ -389,9 +397,9 @@ với `base_url`.
 - **Dry run:** in số lời gọi và kích thước prompt dự kiến, không gọi API.
 - Kết quả chưa chạy thật thì hiện `pending`. **Không tạo kết quả LLM giả.**
 
-### 6.2. Dữ liệu được phép gửi cho MuseAI (bên thứ ba)
+### 6.2. Dữ liệu được phép gửi cho nhà cung cấp LLM (bên thứ ba)
 
-- **Được gửi:** dữ liệu giả lập đã đổi mã (`IND_`, `EMP_`, `PUB_`, tên hư cấu trong KG công khai) và các
+- **Được gửi:** dữ liệu giả lập đã đổi mã (`IND_`, `PUB_`, tên hư cấu trong KG công khai) và các
   dòng bằng chứng đã truy xuất.
 - **Không bao giờ gửi:** bảng ánh xạ, answer key, bảng `evaluation`, dữ liệu vault, nội dung `.env`,
   dữ liệu `data/private` khác.
@@ -409,7 +417,7 @@ với `base_url`.
 
 **Test**
 - Toàn bộ test dùng `mock`.
-- Một smoke test thật, chỉ chạy khi có `MUSEAI_API_KEY` và đặt `LLM_LIVE=1`.
+- Một smoke test thật, chỉ chạy khi có `LLM_API_KEY` và đặt `LLM_LIVE=1`.
 
 ---
 
@@ -420,10 +428,10 @@ Company RAG bằng các màn hình dưới đây.
 
 | Màn hình | Bước | Chức năng tối thiểu |
 |---|---|---|
-| 01 Tổng quan | — | Dự án kiểm toán; trạng thái từng bước; số liệu chính của ô (x, e) đang chọn; cảnh báo. |
-| 02 Quản lý dữ liệu | 1–2 | Chọn hoặc tải bộ CSV v3, chỉ nhận đúng schema; xem trước schema và số dòng; form mục đích chia sẻ và bên nhận; bảng phân loại quan hệ có gợi ý (luật, từ điển, LLM qua MuseAI); steward sửa và duyệt; lưu phiên bản policy. |
-| 03 Knowledge Graph | 3 | Dựng R(x) theo policy đã duyệt, nạp vào Neo4j (một `graph_key` cho mỗi phiên bản và mỗi x). **Thanh "Mô phỏng lỗi gán nhãn x"** ghi rõ đây là mô phỏng. Chọn mức e để thêm KG công khai. Xem `c_v`, `m_v`, `PUB_`, anchor. |
-| 04 Đánh giá rủi ro | 4 | Chạy hoặc đọc cache lưới; chọn ô (x, e, k); phân bố |A|; bảng hồ sơ cần rà soát; top theo từng phương pháp và mức đồng thuận giữa các phương pháp. Hai đường cong ρ theo x (e = `none` và e ≠ `none`). Mức High/Medium/Low **chỉ hiện khi đã hiệu chỉnh ngưỡng trên tập validation** (chia nhân viên dev/test, chốt trong plan); nếu chưa thì ghi "chưa hiệu chỉnh". |
+| 01 Tổng quan | — | Dự án kiểm toán; trạng thái từng bước; số liệu chính của ô (L, e) đang chọn; cảnh báo. |
+| 02 Quản lý dữ liệu | 1–2 | Chọn hoặc tải bộ CSV v3, chỉ nhận đúng schema; xem trước schema và số dòng; form mục đích chia sẻ và bên nhận; bảng phân loại quan hệ có gợi ý (luật, từ điển, LLM qua `llm_client`); steward sửa và duyệt; lưu phiên bản policy. |
+| 03 Knowledge Graph | 3 | Dựng bản phát hành R(L) theo policy đã duyệt (chỉ khóa ẩn danh `IND_`), nạp vào Neo4j (một `graph_key` cho mỗi phiên bản). Nút **"Mô phỏng lỗi gán nhãn"** nạp một corpus lỗi, ghi rõ đây là mô phỏng. Bật **"KG của kẻ tấn công"** và chọn mức e để thêm khóa công khai `PUB_`. Hai phía hiển thị khác màu, kèm các anchor chung. |
+| 04 Đánh giá rủi ro | 4 | Chạy hoặc đọc cache lưới; chọn ô (L, e, k); phân bố |A|; bảng hồ sơ cần rà soát; top theo từng phương pháp và mức đồng thuận giữa các phương pháp. Đường cong rủi ro và utility theo L, mỗi đường một mức e; đường e = `none` nằm ở 0. Mức High/Medium/Low **chỉ hiện khi đã hiệu chỉnh ngưỡng trên tập validation** (chia nhân viên dev/test, chốt trong plan); nếu chưa thì ghi "chưa hiệu chỉnh". |
 | 05 Điều tra & giảm thiểu | 5–6 | Explorer: các đường ≤ k node trung gian, huy hiệu hub, tập ẩn danh, thuộc tính khớp và mâu thuẫn. Ô **"Thông tin nhạy cảm sẽ lộ nếu liên kết đúng"**, ví dụ `PUB_00042 Trần Văn Hùng ⇐ IND_00123: tiểu đường`. Giải thích LLM có trích dẫn. Đề xuất và duyệt biện pháp giảm thiểu. Giữ nút Hiện/Ẩn danh tính thật, chỉ chạy local. |
 | 06 Báo cáo & phát hành | 7 | Kiểm toán lại; so sánh trước/sau; xuất **Privacy Risk Assessment Report** dạng HTML và PDF; danh sách thay đổi kèm lý do; audit log; thông tin phê duyệt; cổng phát hành. |
 
@@ -432,7 +440,7 @@ partner (chỉ thấy bản phát hành). Đây là vai trò demo, không cần 
 
 **Lưu trữ**
 - PostgreSQL: policy, nhãn, phê duyệt, phiên bản, kết quả lưới, audit log.
-- Neo4j: R(x) và P(e).
+- Neo4j: R(L) và P(e).
 - Vault: ánh xạ mã ↔ nhân viên ↔ hồ sơ công khai.
 - Web **không có quyền đọc vault**, giữ như hiện tại.
 
@@ -468,7 +476,7 @@ partner (chỉ thấy bản phát hành). Đây là vai trò demo, không cần 
   cho v3.
 
 **Giữ nguyên:** `external/paper/`, `fb15k_demo/`, `data/demo/corpora/`, `data/private/` của FB15k,
-`local_llm/`, model Qwen, runtime Neo4j và Node.
+`local_llm/` và model Qwen (không dùng nhưng chưa xóa), runtime Neo4j và Node.
 
 ---
 
@@ -476,12 +484,12 @@ partner (chỉ thấy bản phát hành). Đây là vai trò demo, không cần 
 
 | Phase | Nội dung | Hoàn thành khi |
 |---|---|---|
-| **0** | Sao lưu; `git init`; tách `risk_engine/` khỏi `company_x`; dọn dẹp theo mục 8 (trừ profile v1/v2 của `company_rag`); tạo khung `llm_client/` với provider `mock` và `museai` chưa cấu hình. | Bản sao lưu kiểm tra được; mọi test còn lại qua; hash các file `data/demo/corpora/*/summary.json` của FB15k **không đổi**; ứng dụng khởi động được; không còn import `company_x`. |
-| **1** | Dữ liệu v3: `plan_v3.json`, `geo_vn_v3.json`, bộ sinh G_src, R(x), P(e), đáp án; import vào PostgreSQL/Neo4j; validator V1–V6. | Validator qua với seed 4242 và 7; sinh lại cho ra cùng byte; báo cáo phân bố đã sinh; bỏ profile v1/v2 và viết lại test. |
-| **2** | Risk Engine v3: kiểm tra luật L_k, `qi_match`, `khop_path`, chín phương pháp trên H, lưới x × e × k, các chỉ số ở mục 2.3. | Có `grid_4242.json` và `grid_7.json`; test đơn vị cho luật (có ví dụ 1 và 2 node trung gian, ca qua hub), cho A(m_v) và cho cả hai phương pháp mới; báo cáo H1 trung thực. |
+| **0** | Sao lưu; `git init`; tách `risk_engine/` khỏi `company_x`; dọn dẹp theo mục 8 (trừ profile v1/v2 của `company_rag`); tạo khung `llm_client/` với provider `mock` và `openrouter` chưa cấu hình. | Bản sao lưu kiểm tra được; mọi test còn lại qua; hash các file `data/demo/corpora/*/summary.json` của FB15k **không đổi**; ứng dụng khởi động được; không còn import `company_x`. |
+| **1** | Dữ liệu v3: `plan_v3.json`, `geo_vn_v3.json`, bộ sinh G_src, R(L), P(e), đáp án; import vào PostgreSQL/Neo4j; validator V1–V6. | Validator qua với seed 4242 và 7; sinh lại cho ra cùng byte; báo cáo phân bố đã sinh; bỏ profile v1/v2 và viết lại test. |
+| **2** | Risk Engine v3: kiểm tra luật L_k, `qi_match`, `khop_path`, chín phương pháp trên H, lưới L × e × k, các chỉ số ở mục 2.3. | Có `grid_4242.json` và `grid_7.json`; test đơn vị cho luật (có ví dụ 1 và 2 node trung gian, ca qua hub), cho A(m_v) và cho cả hai phương pháp mới; báo cáo H1 trung thực. |
 | **3** | Ứng dụng 6 màn hình (mục 7), API mới, vai trò, lưu trữ. | Chạy hết luồng 7 bước trên giao diện với dữ liệu v3; test API và React qua; API thường không trả vi phạm theo từng người, đáp án hay bảng ánh xạ. |
 | **4** | Giảm thiểu A–D, utility, quy trình duyệt, kiểm toán lại, cổng phát hành, báo cáo HTML/PDF. | Ít nhất một chiến lược chạy được từ đầu đến cuối và có báo cáo trước/sau; utility và rủi ro hiện cùng lúc; cổng phát hành đọc ngưỡng từ policy. |
-| **5** | Nối MuseAI khi người dùng gửi thông tin API: gợi ý phân loại, giải thích bằng chứng, LLM agent (FB15k ca minh họa và tập con v3). | Smoke test thật qua; cache và audit log hoạt động; validator trích dẫn hoạt động; kết quả agent có nhãn provider/model và có bộ kiểm chứng xác định. Nếu chưa có API thì dừng ở trạng thái `pending` và báo cáo. |
+| **5** | Nối OpenRouter khi người dùng có khóa API và tên model: gợi ý phân loại, giải thích bằng chứng, LLM agent (FB15k ca minh họa và tập con v3). | Smoke test thật qua; cache và audit log hoạt động; validator trích dẫn hoạt động; kết quả agent có nhãn provider/model và có bộ kiểm chứng xác định. Nếu chưa có khóa API thì dừng ở trạng thái `pending` và báo cáo. |
 | **6** | (Chỉ khi được yêu cầu) RAG/chatbot và Gateway dùng alias theo phiên trong vault. | Theo yêu cầu bổ sung. |
 | **7** | Viết lại README; `docs/v3_*.md`; sơ đồ use case, kiến trúc, tuần tự cho luồng kiểm toán và luồng giảm thiểu, thiết kế CSDL (Mermaid); cập nhật tài liệu demo (Minh Hòa, ví dụ L_2 có thật); kịch bản demo 12 phút; kiểm tra giao diện trên trình duyệt kèm ảnh chụp. | Tài liệu khớp với code; ảnh chụp các màn hình ở `reports/v3/screenshots/`; người dùng tự quay video dự phòng. |
 

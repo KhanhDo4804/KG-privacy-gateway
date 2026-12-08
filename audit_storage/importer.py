@@ -15,10 +15,6 @@ def _sha(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-def _json(path: Path):
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
 def stores(settings: Settings) -> tuple[Neo4jStore, PostgresStore]:
     settings.require_database(admin=True)
     return (Neo4jStore(settings.neo4j_uri, settings.neo4j_user, settings.neo4j_password, settings.neo4j_database),
@@ -44,59 +40,22 @@ def metadata_for(service: AuditService, dataset: str, corpus: str) -> tuple[dict
     return metadata, list(graph.entities.values()), graph.triples, predictions
 
 
-def import_private_vault(settings: Settings, root: Path, dataset: str, metadata: dict) -> dict:
-    if dataset == "fb15k_237":
-        # Person IDs/MIDs/labels of the scientific corpus never enter the vault.
-        return {"entities": 0, "aliases": 0}
-    from company_x.generator import verify_source
-    from company_x.validation import read_source
-    source = root / "data/private" / dataset
-    verify_source(source)
-    private_manifest = _json(source / "graph_manifest.json")
-    if private_manifest["release_id"] != metadata["release_id"]:
-        raise ValueError("Private vault does not belong to the published release")
-    public_manifest = root / DATASET_SPECS[dataset]["relative"] / "manifest.json"
-    if _sha(public_manifest.read_bytes()) != private_manifest["demo_manifest_sha256"]:
-        raise ValueError("Private/public graph manifest mismatch")
-    alias_path = source / "vault/release_aliases.jsonl"
-    expected = private_manifest["private_files"]["vault/release_aliases.jsonl"]["sha256"]
-    if _sha(alias_path.read_bytes()) != expected:
-        raise ValueError("Private alias file was modified")
-    aliases = [json.loads(line) for line in alias_path.read_text(encoding="utf-8").splitlines()]
-    tables = read_source(source / "source", _json(source / "source_config.json"))
-    fields = {
-        "employees": ("employee", "employee_id", ("full_name", "email", "phone", "address")),
-        "customer_contacts": ("contact", "contact_id", ("full_name", "email", "phone")),
-        "customers": ("customer", "customer_id", ("organization_name",)),
-    }
-    pii = [{"entity_type": kind, "source_id": row[key], "fields": {name: row[name] for name in names}}
-           for table, (kind, key, names) in fields.items() for row in tables[table]]
-    settings.require_database(vault=True)
-    vault = PostgresStore(settings.postgres_vault_dsn, settings.vault_encryption_key)
-    return vault.import_vault(dataset, metadata["release_id"], pii, aliases)
-
-
 def import_datasets(settings: Settings, datasets: list[str], root: Path = ROOT) -> dict:
     source = AuditService(root=root)
     catalog = {row["id"]: row for row in source.datasets()["datasets"]}
     if any(dataset not in catalog for dataset in datasets):
         raise ValueError("Requested published dataset is unavailable")
     graph_store, postgres = stores(settings)
+    # FB15k imports public corpora only. Keep both vault counters in the report.
     report = {"datasets": [], "corpora": 0, "nodes": 0, "edges": 0, "vault_entities": 0, "release_aliases": 0}
     activate = []
     try:
         graph_store.init_schema()
         for dataset in datasets:
-            vault_done = False
             for rate in catalog[dataset]["corpora"]:
                 corpus = rate["id"]
                 metadata, entities, triples, predictions = metadata_for(source, dataset, corpus)
                 postgres.register_release(dataset, metadata["release_id"], metadata["manifest_sha256"])
-                if not vault_done:
-                    private_counts = import_private_vault(settings, root, dataset, metadata)
-                    report["vault_entities"] += private_counts["entities"]
-                    report["release_aliases"] += private_counts["aliases"]
-                    vault_done = True
                 print(f"Import {dataset}/{corpus}: {len(entities)} nodes, {len(triples)} edges", flush=True)
                 graph_store.import_graph(metadata, entities, triples)
                 postgres.put_corpus(metadata, predictions, activate=False)

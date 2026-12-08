@@ -5,7 +5,7 @@ import { type GraphScene, type GraphSceneData, type GraphSceneOptions } from './
 
 const colors: Record<GraphNode['role'], string> = {
   masked: '#ed927c', candidate: '#79c6aa', anchor: '#8cb7e3',
-  sensitive: '#c5a8e2', context: '#a6bdb8',
+  sensitive: '#c5a8e2', context: '#a6bdb8', public: '#9c92db',
 };
 
 /** Deterministic spatial layout; only presentation coordinates are calculated here. */
@@ -160,6 +160,7 @@ export function createGraph3D(host: HTMLDivElement, data: GraphSceneData, option
       const siblings = groups.get([edge.source, edge.target].sort().join('\0'))!;
       const index = siblings.indexOf(edge.id);
       const color = edge.misfiled ? '#ef957d' : edge.sensitive ? '#bba1d6'
+        : edge.side === 'release' ? '#e98d76' : edge.side === 'public' ? '#80cdb1'
         : data.pathEdgeIds.has(edge.id) ? '#80cdb1' : '#658695';
       let curve: THREE.Curve<THREE.Vector3>;
       if (edge.source === edge.target) {

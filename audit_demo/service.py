@@ -35,18 +35,6 @@ CORPUS_LABELS = {"00": "0% · Không lỗi", "05": "5% · Ngẫu nhiên", "10": 
                  "15": "15% · Ngẫu nhiên", "15_nested": "15% · Nested",
                  "systematic_project": "Lỗi có hệ thống · Dự án"}
 DATASET_SPECS = {
-    "company_x_workflow_v2": {
-        "retired": True,
-        "label": "Công ty X · Workflow", "description": "200 nhân viên · Có ngữ cảnh hoạt động",
-        "relative": "data/demo/company_x_workflow_v2", "types": ("employee", "contract"),
-        "corpora": tuple(CORPUS_LABELS),
-    },
-    "company_x": {
-        "retired": True,
-        "label": "Công ty X · Bản gốc", "description": "200 nhân viên · Graph nguồn có cấu trúc",
-        "relative": "data/demo/company_x", "types": ("employee", "contract"),
-        "corpora": tuple(CORPUS_LABELS),
-    },
     "fb15k_237": {
         "label": "FB15k-237", "description": "Corpus tái tạo theo mã paper · Chỉ mã giả cho người",
         "relative": "data/demo", "types": ("person",),

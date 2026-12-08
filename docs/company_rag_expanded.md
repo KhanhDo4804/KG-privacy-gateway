@@ -1,6 +1,10 @@
 # Bộ dữ liệu công ty mở rộng — profile expanded v2
 
-Bộ đang chạy ở `data/company_rag/` dùng seed **4242**, gồm nhân viên, dự án,
+> Tài liệu lịch sử của profile `expanded` v2 và các lệnh ở mốc `726c1cd`.
+> Phase 1 lưu bản CSV vào `data/archive/company_rag_v2_20261203/` và chuyển sang
+> [dữ liệu v3](company_v3.md).
+
+Bộ cũ chạy ở `data/company_rag/` với seed **4242**, gồm nhân viên, dự án,
 lịch trực, hồ sơ HR và tài liệu tiếng Việt hoàn toàn **hư cấu**. Miền email là
 `example.test`. Không sử dụng dữ liệu doanh nghiệp thật hoặc gọi LLM khi sinh.
 
@@ -10,7 +14,7 @@ Profile cũ có 14 ca nối danh tính, phần lớn chứa ca trực chỉ mộ
 ngay cả Random 2-hop cũng nối đúng 11/14. Các tỷ lệ đó chủ yếu phản ánh việc
 các ví dụ có cầu nối rất rõ, chưa đánh giá được tình huống nhiều ứng viên.
 
-Profile mới có kế hoạch cố định trong [expanded_plan.json](../company_rag/expanded_plan.json).
+Profile v2 dùng kế hoạch `company_rag/expanded_plan.json` ở mốc `726c1cd`.
 Nguồn được sinh trước rồi mới lấy mẫu hồ sơ và render tài liệu. Generator không
 import bộ chấm điểm, không nhận mục tiêu accuracy và không tìm seed có điểm đẹp.
 Giữ nguyên công thức chín phương pháp. Các trường hợp sau được bổ sung:
@@ -136,5 +140,6 @@ Báo cáo máy đọc: `reports/company_rag_inspection.json` và
 - 240 QA là nhãn câu hỏi, chưa có kết quả trả lời chatbot. Chưa tạo embedding,
   chạy tác nhân LLM, hay đo tác dụng của kiểm định trên chatbot thật.
 
-Bộ nhỏ và báo cáo cũ lưu ở `data/archive/company_rag_demo_v1_20261112/`.
+Bộ nhỏ và báo cáo cũ nằm tại `data/archive/company_rag_demo_v1_20261112/`
+trong bản sao `..\DATN_backup_20261203\data.zip`.
 Tài liệu profile nhỏ: [company_rag.md](company_rag.md).

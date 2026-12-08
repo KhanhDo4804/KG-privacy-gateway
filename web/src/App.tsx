@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Activity, ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, CircleHelp, Database, Download, Eye, FlaskConical, GitBranch, Info, Layers3, Link2, LoaderCircle, Network, Search, ShieldCheck, SlidersHorizontal, Users, X } from 'lucide-react';
 import Graph from './Graph';
-import CompanyInspection from './CompanyInspection';
+import TwoKeyCompany from './TwoKeyCompany';
 import { useIdentityPresentation } from './IdentityReveal';
 import { type AuditData, type AuditRow, type Catalog, type ExplorerData, decisions, displayLabel, getJson, number, percent, query, shortId } from './api';
 
@@ -136,7 +136,7 @@ function LegacyApp() {
         <div className="brand-mark"><Network size={28} strokeWidth={1.8} /></div><div><strong>Dữ liệu ẩn danh</strong></div>
       </a>
       <nav aria-label="Điều hướng chính">
-        <a className="nav-item" href="#/company" title="Kiểm định tài liệu công ty"><FilesIcon /><span>Kiểm định tài liệu</span></a>
+        <a className="nav-item" href="#/company"><FilesIcon /><span>Công ty Minh Hòa</span></a>
         <button className={route.view === 'audit' ? 'nav-item active' : 'nav-item'} aria-current={route.view === 'audit' ? 'page' : undefined} aria-label="Kiểm tra rủi ro" title="Kiểm tra rủi ro" onClick={() => navigate({ view: 'audit' })}>
           <ShieldCheck size={19} /><span>Kiểm tra rủi ro</span>
         </button>
@@ -191,6 +191,7 @@ function LegacyApp() {
           <div className="reading-note"><Info size={17} /><p>{presentation.identity
             ? 'Đang xem đáp án từ mapping gốc. Điểm số và dự đoán của phương pháp giữ nguyên.'
             : 'Ứng viên là dự đoán, chưa phải danh tính được xác nhận.'}</p></div>
+          {route.dataset === 'fb15k_237' && <p className="reading-note">Trong FB15k-237, IND_ là mã người của bài báo.</p>}
 
           {route.view === 'audit' ? <>
             <section className="metric-grid" aria-label="Thống kê kiểm tra">
@@ -345,5 +346,5 @@ export default function App() {
     window.addEventListener('popstate', update);
     return () => { window.removeEventListener('hashchange', update); window.removeEventListener('popstate', update); };
   }, []);
-  return company ? <CompanyInspection /> : <LegacyApp />;
+  return company ? <TwoKeyCompany /> : <LegacyApp />;
 }

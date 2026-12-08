@@ -4,13 +4,15 @@ import { type ExplorerData, type GraphNode, displayLabel } from './api';
 import { createGraph2D } from './Graph2D';
 import { selectGraph, type GraphScene } from './graphScene';
 
-interface Props { data: ExplorerData; onCandidate: (id: string) => void }
-const roleLabel: Record<string, string> = { masked: 'Mã ẩn danh', candidate: 'Ứng viên', anchor: 'Kết nối chung', sensitive: 'Thông tin nhạy cảm', context: 'Ngữ cảnh' };
+interface Props { data: ExplorerData; onCandidate: (id: string) => void; twoKey?: boolean }
+const defaultLabels: Record<string, string> = { masked: 'Mã ẩn danh', candidate: 'Ứng viên', anchor: 'Kết nối chung', sensitive: 'Thông tin nhạy cảm', context: 'Ngữ cảnh', public: 'Hồ sơ công khai' };
 
-export default function Graph({ data, onCandidate }: Props) {
+export default function Graph({ data, onCandidate, twoKey = false }: Props) {
+  const roleLabel = twoKey ? {...defaultLabels, candidate: 'Node tên', context: 'Thực thể'} : defaultLabels;
+  const legendRoles = twoKey ? ['masked', 'candidate', 'context', 'public'] : ['masked', 'candidate', 'anchor', 'sensitive'];
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<GraphScene | null>(null);
-  const [mode, setMode] = useState<'3d' | '2d'>('3d');
+  const [mode, setMode] = useState<'3d' | '2d'>(twoKey ? '2d' : '3d');
   const [edgeLabels, setEdgeLabels] = useState(true);
   const [evidenceOnly, setEvidenceOnly] = useState(false);
   const [picked, setPicked] = useState<GraphNode | null>(null);
@@ -36,7 +38,7 @@ export default function Graph({ data, onCandidate }: Props) {
       labels: edgeLabels,
       onNodeClick(node: GraphNode) {
         if (!active) return;
-        if (node.role === 'candidate' && node.id !== graph.selectedCandidate) onCandidateRef.current(node.id);
+        if (!twoKey && node.role === 'candidate' && node.id !== graph.selectedCandidate) onCandidateRef.current(node.id);
         else setPicked(node);
       },
       onError: fallback,
@@ -63,7 +65,7 @@ export default function Graph({ data, onCandidate }: Props) {
       if (scene.current === instance) scene.current = null;
       instance?.dispose();
     };
-  }, [graph, mode, edgeLabels]);
+  }, [graph, mode, edgeLabels, twoKey]);
 
   function switchMode(next: '3d' | '2d') {
     if (next === mode) return;
@@ -79,7 +81,7 @@ export default function Graph({ data, onCandidate }: Props) {
       <button className="icon-button" disabled={!ready} onClick={() => scene.current?.download()} title="Tải ảnh PNG" aria-label="Tải ảnh PNG"><Download size={17} /></button>
     </div></div>
     <div className="graph-options"><label><input type="checkbox" checked={edgeLabels} onChange={event => setEdgeLabels(event.target.checked)} /> Tên quan hệ</label>
-      <label><input type="checkbox" checked={evidenceOnly} onChange={event => setEvidenceOnly(event.target.checked)} /> Chỉ kết nối chính</label>
+      {!twoKey && <label><input type="checkbox" checked={evidenceOnly} onChange={event => setEvidenceOnly(event.target.checked)} /> Chỉ kết nối chính</label>}
       <span>{graph.nodes.length} nút · {graph.edges.length} cạnh</span></div>
     {notice && <p className="graph-status" role="status">{notice}</p>}
     <div className={`graph-canvas-wrap ${mode === '3d' ? 'graph-space' : ''}`}>
@@ -92,7 +94,7 @@ export default function Graph({ data, onCandidate }: Props) {
       {picked && <div className="node-inspector"><span className={`legend-dot ${picked.role}`} /><div><small>{roleLabel[picked.role]}</small><strong title={picked.id}>{displayLabel(picked.label || picked.id)}</strong></div>
         <button className="close-small" aria-label="Đóng thông tin nút" onClick={() => setPicked(null)}>×</button></div>}
     </div>
-    <div className="graph-legend">{['masked', 'candidate', 'anchor', 'sensitive'].map(role => <span key={role}><i className={`legend-dot ${role}`} />{roleLabel[role]}</span>)}{graph.edges.some(edge => edge.misfiled) && <span><i className="legend-line" />Quan hệ đã chuyển</span>}</div>
+    <div className="graph-legend">{legendRoles.map(role => <span key={role}><i className={`legend-dot ${role}`} />{roleLabel[role]}</span>)}{graph.edges.some(edge => edge.misfiled) && <span><i className="legend-line" />{twoKey ? 'Quan hệ thường trên ANO_' : 'Quan hệ đã chuyển'}</span>}</div>
     {data.graph_counts.truncated && <p className="graph-note">Đang hiển thị một phần đồ thị.</p>}
   </section>;
 }

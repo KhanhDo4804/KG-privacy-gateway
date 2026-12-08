@@ -60,59 +60,32 @@ def fb_mapping(root: Path, public: Path) -> tuple[dict, dict]:
     return names, answers
 
 
-def company_mapping(root: Path, dataset: str, public: Path) -> tuple[dict, dict]:
-    from company_x.generator import verify_source
-
-    source = root / "data/private" / dataset
-    verify_source(source)
-    manifest = read(source / "graph_manifest.json")
-    require(manifest["demo_manifest_sha256"] == sha((public / "manifest.json").read_bytes()))
-    require(manifest["source_manifest_sha256"] == sha((source / "manifest.json").read_bytes()))
-    for name in ("evaluation/answer_keys.jsonl", "vault/release_aliases.jsonl"):
-        require(manifest["private_files"][name]["sha256"] == sha((source / name).read_bytes()))
-    source_names = {}
-    for table, kind, key, field in (("employees", "employee", "employee_id", "full_name"),
-                                   ("customer_contacts", "contact", "contact_id", "full_name"),
-                                   ("customers", "customer", "customer_id", "organization_name")):
-        for row in rows(source / f"source/{table}.jsonl"):
-            source_names[kind, row[key]] = row[field]
-    names = {row["identified_key"]: source_names[row["entity_type"], row["source_id"]]
-             for row in rows(source / "vault/release_aliases.jsonl")
-             if (row["entity_type"], row["source_id"]) in source_names}
-    answers = {row["masked_key"]: row["identified_key"] for row in rows(source / "evaluation/answer_keys.jsonl")}
-    return names, answers
-
-
 def prepare(root: Path = ROOT) -> dict:
-    datasets = {}
-    counts = {}
-    for dataset, spec in DATASET_SPECS.items():
-        public = root / spec["relative"]
-        if not (public / "manifest.json").is_file():
+    dataset = "fb15k_237"
+    spec = DATASET_SPECS[dataset]
+    public = root / spec["relative"]
+    manifest = public / "manifest.json"
+    require(manifest.is_file(), "Chưa có dữ liệu để chuẩn bị danh tính.")
+    names, answers = fb_mapping(root, public)
+    snapshots = {}
+    for corpus in spec["corpora"]:
+        folder = public / "corpora" / corpus
+        if not (folder / "attacks.jsonl").is_file():
             continue
-        names, answers = (fb_mapping(root, public) if dataset == "fb15k_237"
-                          else company_mapping(root, dataset, public))
-        snapshots = {}
-        for corpus in spec["corpora"]:
-            folder = public / "corpora" / corpus
-            if not (folder / "attacks.jsonl").is_file():
-                continue
-            subjects = read(folder / "subjects.json")
-            subjects = {item if isinstance(item, str) else item["masked_key"] for item in subjects}
-            entities = {row["id"] for row in rows(folder / "entities.jsonl")}
-            require(subjects == set(answers))
-            require(set(answers.values()) <= entities)
-            snapshots[corpus] = sha((folder / "triples.tsv").read_bytes())
-        datasets[dataset] = {"names": names, "answers": answers, "snapshots": snapshots,
-                             "manifest_sha256": sha((public / "manifest.json").read_bytes())}
-        counts[dataset] = {"names": len(names), "subjects": len(answers), "corpora": len(snapshots)}
-    require(bool(datasets), "Chưa có dữ liệu để chuẩn bị danh tính.")
+        subjects = read(folder / "subjects.json")
+        subjects = {item if isinstance(item, str) else item["masked_key"] for item in subjects}
+        entities = {row["id"] for row in rows(folder / "entities.jsonl")}
+        require(subjects == set(answers))
+        require(set(answers.values()) <= entities)
+        snapshots[corpus] = sha((folder / "triples.tsv").read_bytes())
+    datasets = {dataset: {"names": names, "answers": answers, "snapshots": snapshots,
+                          "manifest_sha256": sha(manifest.read_bytes())}}
     output = root / "data/private/presentation/identities.json"
     output.parent.mkdir(parents=True, exist_ok=True)
     temporary = output.with_suffix(".tmp")
     temporary.write_text(json.dumps({"version": 1, "datasets": datasets}, ensure_ascii=False), encoding="utf-8")
     temporary.replace(output)
-    return counts
+    return {dataset: {"names": len(names), "subjects": len(answers), "corpora": len(snapshots)}}
 
 
 class IdentityReveal:

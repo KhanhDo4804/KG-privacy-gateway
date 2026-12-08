@@ -58,8 +58,10 @@ Freebase hoặc Wikidata vào vault.
 
 Alias theo phiên được sinh bằng nguồn ngẫu nhiên mật mã, ổn định trong cùng
 phiên/thực thể/trường và khác nhau giữa hai trường. Alias hết hạn hoặc được hỏi
-từ phiên khác không khôi phục ra giá trị. Đây là nền lưu trữ cho Gateway; luồng
-Gateway gửi và khôi phục câu trả lời LLM vẫn là công việc riêng.
+từ phiên khác không khôi phục ra giá trị. Gateway dùng alias này để khôi phục
+trường liên hệ của phiên nội bộ. Tài liệu tổng hợp nằm ở `knowledge.snapshots`,
+với trỏ phiên bản hiện hành theo seed trong `knowledge.active_snapshots`.
+[Chatbot Minh Hòa v3](company_chat_v3.md).
 
 ## Quyền truy cập
 
@@ -67,9 +69,9 @@ Gateway gửi và khôi phục câu trả lời LLM vẫn là công việc riên
 |---|---|
 | `datn_admin` | Khởi tạo schema, migration và import |
 | `mach_audit` | Đọc dữ liệu công khai của app; thêm audit event |
-| `mach_vault` | Đọc/ghi vault và alias theo phiên; thêm audit event |
+| `mach_vault` | Đọc/ghi vault và alias theo phiên, đọc kho tri thức, thêm audit event |
 
-Ứng dụng Audit không được đọc schema vault và không được sửa/xóa audit log.
+Ứng dụng Audit chỉ có quyền trong schema app. Quyền ghi kho tri thức dành cho tài khoản quản trị.
 Các truy vấn dùng tham số. API không nhận SQL, Cypher hoặc đường dẫn dữ liệu tùy ý.
 Khi chọn backend database mà database lỗi, ứng dụng báo lỗi kết nối; không âm
 thầm chuyển về file làm người dùng tưởng đang xem database.
@@ -105,10 +107,44 @@ Chạy từ thư mục gốc của dự án. Lần đầu chuẩn bị dịch v�
 .\.venv\Scripts\python.exe -m audit_storage status
 ```
 
-`all` gồm Công ty X bản gốc, workflow v2 và FB15k-237: tổng cộng 17 corpus.
-Importer dùng bản phát hành hiện có, giữ nguyên hai khóa, quan hệ, tập ứng viên
-và kết quả đã cache. Public snapshot chỉ được kích hoạt sau khi import hoàn tất
-và đối chiếu thành công. Mỗi corpus vẫn được chọn riêng trên giao diện.
+Ở Phase 0, lựa chọn `all` gồm năm corpus FB15k-237. Importer dùng bản phát hành
+hiện có, giữ nguyên hai khóa, quan hệ, tập ứng viên và kết quả đã cache. Public
+snapshot chỉ được kích hoạt sau khi import hoàn tất và đối chiếu thành công.
+Mỗi corpus vẫn được chọn riêng trên giao diện.
+
+Kiểm kê snapshot Company X bằng `python -m audit_storage purge-company-x`.
+Sau khi kiểm tra bản sao lưu và số lượng trong bản kiểm kê, thêm `--confirm`
+để xóa các snapshot thuộc hai dataset Company X cũ. Lệnh chỉ xử lý snapshot và
+cache phụ thuộc của chúng. Nhật ký kiểm toán và vault tiếp tục được lưu offline.
+
+## Nạp dữ liệu Công ty Minh Hòa v3
+
+PostgreSQL dùng database cục bộ `datn_v3` cho dữ liệu nguồn và dữ liệu đánh giá
+của Minh Hòa. `datn_demo` tiếp tục chứa dữ liệu dùng để đối chiếu FB15k-237.
+Database v3 lưu metadata phiên bản ở `release.versions`, khóa đồ thị ở
+`release.graphs` và `public_web.graphs`, nhãn và ngưỡng mô phỏng của policy ở
+`policy.versions`. Bảng `evaluation.identity_map`, `evaluation.public_identity`
+và `evaluation.move_events` chỉ cấp cho tài khoản quản trị dùng offline. Tài
+khoản web `mach_audit` bị chặn kết nối `datn_v3` trong Phase 1.
+
+Neo4j giữ từng bản R(x) và P(e) với một `graph_key` riêng có gắn SHA-256 của
+manifest. Khi hợp hai đồ thị, dùng ID chuẩn để nhận ra thực thể chung. Tên hồ
+sơ hư cấu chỉ xuất hiện trong P(e). Cả hai nhóm snapshot đều dùng dữ liệu đầu
+vào đã qua xác minh và được xuất sang Neo4j bằng danh sách trường công khai.
+
+Sau khi sinh dữ liệu và khởi động hai database, chạy từ thư mục gốc.
+
+```powershell
+.\.venv\Scripts\python.exe -m company_rag.v3_storage import --data data/private/company_v3/4242
+.\.venv\Scripts\python.exe -m company_rag.v3_storage verify --data data/private/company_v3/4242
+.\.venv\Scripts\python.exe -m company_rag.v3_storage import --data data/private/company_v3/7
+.\.venv\Scripts\python.exe -m company_rag.v3_storage verify --data data/private/company_v3/7
+```
+
+Lệnh nạp tạo database v3 khi cần và dùng tài khoản quản trị đã cấu hình trong
+`.env.storage`. Cả hai lệnh kiểm tra lại khả năng tái lập, nội dung bảng và nội
+dung snapshot. PostgreSQL ghi nhận phiên bản sau khi kiểm tra xong Neo4j. Có thể
+chạy lại với cùng đầu vào để tiếp tục một lần nạp bị gián đoạn.
 
 Những lần sau, khởi động hai database và ứng dụng:
 
@@ -177,7 +213,7 @@ Phiên triển khai đã chạy thành công 9 kiểm tra cấu hình/đầu và
 tích hợp với PostgreSQL/Neo4j thật. Kiểm tra tích hợp sử dụng fixture nhỏ có số
 đếm và điểm RA tính được độc lập; không dựa vào việc tăng điểm nhận dạng của demo.
 
-Đã đối chiếu đủ 17 corpus với các bản phát hành gốc, gồm 100.015 node,
+Đợt kiểm tra lưu trữ trước Phase 0 đối chiếu 17 corpus với các bản phát hành gốc, gồm 100.015 node,
 1.583.562 dòng cạnh và 17.780 bản ghi dự đoán theo subject/corpus. Cả 800 bản ghi
 vault mã hóa và 1.386 alias theo release vẫn giữ nguyên sau một vòng tắt–bật.
 Neo4j được dừng qua shutdown hook của đúng JVM thuộc dự án; không dừng các tiến
