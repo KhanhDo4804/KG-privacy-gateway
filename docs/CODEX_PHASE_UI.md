@@ -6,7 +6,7 @@ Ngày 08/12/2026. **File chỉ đọc**: không chỉnh sửa file này. Ghi nh�
 Đây là **thay đổi yêu cầu từ người dùng** về giao diện. Không đổi dữ liệu, kết quả hay cách chấm của
 FB15k-237 (`fb15k_demo/`, `data/demo/corpora/`). Mọi số trên màn hình phải đến từ chính code chấm hiện có.
 
-Làm **lần lượt UI0 → UI5, dừng chờ xác nhận sau mỗi Phase con**.
+Làm **lần lượt UI0 → UI0b → UI1 → … → UI5, dừng chờ xác nhận sau mỗi Phase con**. Xem mục 8 (bổ sung sau UI0).
 
 ## 1. Quyết định đã chốt với người dùng
 
@@ -127,8 +127,19 @@ giảm N; ghi số đo vào báo cáo.
 ### 3.5 Chọn ca
 
 Giữ 3 ca của `data/demo/cases.json` (corpus `05`). Thêm 3 ca corpus `15` theo quy tắc cố định ghi trong
-manifest: 2 ca Resource Allocation dự đoán đúng với relative margin cao nhất, 1 ca Resource Allocation hòa
-điểm ở top-1. Ghi rõ trên giao diện: "Ca chọn có chủ đích để minh họa, không phải mẫu đại diện".
+manifest. Ghi rõ trên giao diện: "Ca chọn có chủ đích để minh họa, không phải mẫu đại diện".
+
+**Sửa ngày 08/12/2026 (sau UI1):** quy tắc chọn **không được dùng đáp án**. Bản trước ghi "dự đoán đúng";
+nếu manifest công khai ghi một ca được chọn vì RA đoán đúng thì dự đoán RA công khai của ca đó trở thành
+đáp án, tức là lộ đáp án qua API. Quy tắc mới, chỉ dùng `attacks.jsonl` công khai:
+
+- Chỉ xét ca có 15–60 ứng viên có điểm dương theo Common Neighbors và mã đích có 5–12 láng giềng, để đồ thị
+  đủ nội dung mà vẫn đọc được.
+- 2 ca Resource Allocation có dự đoán duy nhất với relative margin cao nhất.
+- 1 ca Resource Allocation hòa điểm ở top-1 có nhiều ứng viên có điểm nhất.
+- Hòa thì lấy mã nhỏ hơn theo thứ tự từ điển.
+
+Ca đó đúng hay sai chỉ biết qua nút "Hiện đáp án" (endpoint trình chiếu cục bộ).
 
 ## 4. API (FastAPI, `audit_demo/`)
 
@@ -148,8 +159,8 @@ web mới; các route `/audit`, `/explorer`, `/company` hiện trang "Màn này 
   Giữ `web/build.py` và cách build hiện tại.
 - **Bộ phát trace** là hàm thuần (reducer): trạng thái tại bước `i` được dựng lại từ `steps[0..i]`, nên
   bước lùi và kéo scrubber luôn đúng. Từ trạng thái sinh ra props cho Reagraph (`actives`, `selections`,
-  `fill`/`size` của node và cạnh). Đổi màu, kích thước **không được chạy lại layout** (vị trí node đứng yên
-  khi animation chạy). Nếu Reagraph không tách được hai việc này, báo lại ở UI0 trước khi làm tiếp.
+  `fill`/`size` của node và cạnh). Khi đổi màu, kích thước: **vị trí node không được đổi** và mỗi lần
+  cập nhật một bước animation ≤ 50 ms trên đồ thị cỡ thật. Cách làm đã chốt sau UI0 ở mục 8.
 - Bảng xếp hạng: điểm tích lũy của các ứng viên hiển thị; ở bước cuối phải khớp `final.ranking`.
 - Chuyển 2D/3D giữ ca và bước đang xem.
 
@@ -174,3 +185,65 @@ Ngưỡng hiệu năng trên máy demo: xoay 3D ≥ 30 FPS; layout ban đầu b�
   frontend hoặc test fixture công khai.
 - Không tự tính lại thuật toán bằng JavaScript; frontend chỉ phát lại trace.
 - Score và margin không phải xác suất; giao diện không được gọi chúng là "xác suất".
+
+## 8. Bổ sung sau UI0 (08/12/2026)
+
+UI0 cho thấy Reagraph 4.32.0 dựng lại force layout (200 vòng) mỗi khi mảng `nodes` đổi, kể cả chỉ đổi
+`fill`; tọa độ cuối giống hệt nhưng tốn khoảng 25 ms trên 32 node. Từ nay:
+
+- **Bố cục tính một lần rồi cố định.** Mỗi đồ thị (vùng lân cận một ca, mẫu toàn cảnh) có tọa độ 2D và 3D
+  tính một lần, lưu theo hash dữ liệu. Khi hiển thị dùng `layoutType="custom"` với
+  `layoutOverrides.getNodePosition` trả về tọa độ đã lưu. Đổi màu, kích thước chỉ còn là tra tọa độ.
+- **Nếu cách trên vẫn trượt** (vị trí đổi hoặc > 50 ms mỗi bước): chuyển sang giữ nguyên mảng `nodes` và
+  vẽ node bằng mesh tùy biến đọc trạng thái animation từ store riêng.
+- **UI0b** chèn trước UI1: thử hai cách trên theo thứ tự, đo riêng `fill` và `size` trên đồ thị 32 node và
+  khoảng 150 node, rồi mới chạy benchmark toàn cảnh 1.000 / 2.500 / 5.000 node với tọa độ cố định. Đo trong
+  cửa sổ Chrome thật (không headless), trên cả GPU Intel Iris Xe và NVIDIA RTX A2000. Thời gian tính tọa độ
+  ban đầu ghi riêng với FPS khi xoay.
+
+### 8.1 Quyết định sau UI0b (08/12/2026)
+
+Theo `reports/ui/phase_UI0b.md`:
+
+- **Animation dùng cách B**: mảng `nodes`/`edges` giữ nguyên tham chiếu suốt phiên xem một ca; màu, kích
+  thước đọc từ store riêng; tọa độ cố định qua `layoutType="custom"`. Cách A và force-directed bị loại
+  (A vượt 50 ms trên 150 node; force-directed 150–210 ms và đổi tọa độ khi đổi kích thước).
+- **Toàn cảnh 1.000 node** với tọa độ tính sẵn (khoảng 34 FPS trên cả Iris Xe và RTX A2000). FPS gần như
+  không đổi giữa hai GPU, nên giới hạn nằm ở CPU và số lượng mesh, không phải GPU. Không tăng số node nếu
+  chưa có phép đo mới.
+- **Cạnh chưa được kiểm tra.** UI0b mới đo đổi màu, kích thước của node. Việc đầu tiên của UI3 (trước khi
+  dựng màn hình): thử làm sáng cạnh mà không dựng lại graph, theo thứ tự (1) props `actives`/`selections`
+  của Reagraph trên ID cạnh, (2) lớp phủ three.js vẽ cạnh đang sáng bằng tọa độ cố định. Đo trên vùng 150
+  node, đổi đồng thời 1, 20 và 100 cạnh; ngưỡng như node. Nếu cả hai trượt thì dừng và báo.
+- **Một bước trace đổi nhiều node và cạnh cùng lúc** (ví dụ anchor phổ biến nối nhiều ứng viên): mọi thay
+  đổi của một bước phải được gom vào cùng một khung hình. UI4 đo lại với trace thật: bước lớn nhất của mỗi
+  ca ≤ 50 ms.
+- UI5 đo lại toàn cảnh ở chế độ toàn màn hình trên máy chiếu hoặc màn hình 1920 × 1080, có bật nhãn khi di chuột.
+
+### 8.2 Thu hẹp phạm vi sau UI1 (08/12/2026)
+
+Các phần sau **bỏ khỏi Phase UI**. Mục này thay cho các chỗ tương ứng ở mục 2, 3.1, 3.3, 4 và 6:
+
+- Không có tùy chọn `--target` cho mã bất kỳ. Chỉ sinh trace cho tập ca cố định ở mục 3.5.
+- Không có bundle private ở mục 3.3 và không có endpoint `POST /api/paper-flow/publisher-view`.
+- Bước 2–3 chỉ dùng dữ liệu công khai: các cạnh quanh `MASK_` qua từng corpus (trường `evolution`). Không có
+  cảnh cạnh "bay" từ node `IND_` thật sang `MASK_`.
+- Nút "Hiện đáp án" ở bước 6 gọi **endpoint đã có** `POST /api/explorer/reveal` (chỉ trình chiếu cục bộ),
+  không sửa endpoint đó và không thêm đường đọc đáp án mới.
+
+Phần còn lại của trace (đóng góp theo cặp anchor–ứng viên, khối lượng PPR theo node, vùng hiển thị) chỉ là
+các tổng trung gian của chính phép tính mà `baselines.py` đã chạy cho cả 2.836 hồ sơ, tính trên dữ liệu
+công khai và **không dùng đáp án**. Nó không thêm khả năng tấn công nào so với `attacks.jsonl` hiện có, chỉ
+cho phép vẽ lại phép tính từng bước cho sáu ca minh họa.
+
+### 8.3 Bước 6 khi đáp án nằm ngoài vùng hiển thị (08/12/2026, sau UI2)
+
+UI2 cho thấy ở 2/6 ca (`ra_margin_1`, `ra_margin_2`), mã trong `identified` của reveal không thuộc vùng
+hiển thị. Không mở rộng vùng hiển thị và không thêm node theo đáp án. Bước 6 xử lý như sau:
+
+- Nếu mã đúng có trong đồ thị: tô node đó và đánh dấu trên bảng xếp hạng của từng thuật toán.
+- Nếu không: bảng kết quả ghi "Ứng viên đúng nằm ngoài vùng đang hiển thị: không nằm trong các ứng viên có
+  anchor chung được hiển thị, cũng không thuộc top-30 PPR". Kèm một dòng giải thích: điểm cao và margin lớn
+  không phải xác suất đúng; thuật toán có thể rất chắc chắn mà vẫn sai.
+- Giao diện không tự kết luận lý do cụ thể (ví dụ "không có anchor chung") nếu chưa kiểm tra được bằng dữ
+  liệu công khai trong trace.
