@@ -163,9 +163,11 @@ def create_app(service: AuditService | None = None, web_dir: Path | str | None =
         return JSONResponse(revealed, headers={"Cache-Control": "no-store", "Pragma": "no-cache"})
 
     from .v3 import create_v3_router
+    from .paper_flow import create_paper_flow_router
     from .two_key import create_two_key_router
     app.include_router(create_v3_router(service, ensure_local_presentation))
     app.include_router(create_two_key_router(service, ensure_local_presentation))
+    app.include_router(create_paper_flow_router(service.root))
 
     @app.get("/api/{unknown:path}")
     def unknown_api(unknown: str):

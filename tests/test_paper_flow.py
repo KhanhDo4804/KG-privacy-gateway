@@ -32,8 +32,27 @@ class PaperFlowTests(unittest.TestCase):
     def setUpClass(cls):
         directory = tempfile.TemporaryDirectory()
         cls.addClassCleanup(directory.cleanup)
-        cls.output = Path(directory.name) / "first"
+        cls.root = Path(directory.name)
+        cls.output = cls.root / "data/demo/paper_flow"
         cls.manifest = build_paper_flow(cls.output)
+
+    def test_six_http_traces_match_the_verified_public_artifacts(self):
+        from fastapi.testclient import TestClient
+        from audit_demo.app import create_app
+        from audit_demo.service import AuditService
+
+        with TestClient(create_app(AuditService(root=self.root))) as client:
+            listing = client.get("/api/paper-flow/cases")
+            self.assertEqual(listing.status_code, 200)
+            self.assertEqual(listing.json()["cases"], self.manifest["cases"])
+            for entry in listing.json()["cases"]:
+                response = client.get("/api/paper-flow/trace", params={k: entry[k] for k in ("corpus", "target")})
+                self.assertEqual(response.status_code, 200)
+                data = response.json()
+                self.assertFalse({"identified", "answers", "truth", "hit", "move_events"}.intersection(strings(data)))
+                layout = data["subgraph"]["layout"]
+                self.assertEqual(layout.pop("positions"), read_json(self.output / layout["file"]))
+                self.assertEqual(data, read_json(self.output / entry["file"]))
 
     def test_generation_is_byte_reproducible(self):
         second = self.output.with_name("second")
