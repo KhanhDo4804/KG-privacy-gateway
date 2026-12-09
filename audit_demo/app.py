@@ -177,6 +177,7 @@ def create_app(service: AuditService | None = None, web_dir: Path | str | None =
         app.mount("/assets", StaticFiles(directory=build / "assets"), name="assets")
 
     @app.get("/")
+    @app.get("/paper")
     @app.get("/audit")
     @app.get("/explorer")
     @app.get("/company")

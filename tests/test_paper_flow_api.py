@@ -37,6 +37,16 @@ class PaperFlowHTTP(unittest.TestCase):
         pin = patch("audit_demo.paper_flow.MANIFEST_SHA256", manifest["sha256"])
         pin.start()
         self.addCleanup(pin.stop)
+        self.summary = root / "data/demo/corpora/05/summary.json"
+        self.summary.parent.mkdir(parents=True)
+        self.summary.write_bytes(json.dumps({"subjects": 8, "scoring": "strict", "cache_sha256": "x" * 64,
+                                             "methods": {"resource_allocation": {"hits": 1, "rho": 0.125,
+                                                                                 "mrr": 0.2}}}).encode())
+        summaries = patch.dict("audit_demo.paper_flow.SUMMARY_SHA256",
+                               {"05": hashlib.sha256(self.summary.read_bytes()).hexdigest(), "15": "0" * 64},
+                               clear=True)
+        summaries.start()
+        self.addCleanup(summaries.stop)
         app = create_app(service=AuditService(root=root))
         self.client = TestClient(app)
         self.addCleanup(self.client.close)
@@ -73,6 +83,18 @@ class PaperFlowHTTP(unittest.TestCase):
                         self.assertEqual(response.status_code, 503)
                         self.assertNotIn(str(self.folder), response.json()["detail"])
                 path.write_bytes(raw)
+
+    def test_corpus_metrics_are_pinned_and_limited_to_release_corpora(self):
+        body = self.get("metrics", corpus="05").json()
+        self.assertEqual(body["methods"], {"resource_allocation": {"rho": 0.125, "hits": 1, "subjects": 8}})
+        self.assertNotIn("cache_sha256", json.dumps(body))
+        # "15" có mã ghim nhưng không có ca nào trong manifest; "../05" không có mã ghim.
+        for corpus in ("15", "../05", "00"):
+            self.assertEqual(self.get("metrics", corpus=corpus).status_code, 404)
+        self.summary.write_bytes(b"{}")
+        response = self.get("metrics", corpus="05")
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn(str(self.summary.parent), response.json()["detail"])
 
     def test_remote_reveal_remains_forbidden(self):
         response = self.remote.post("/api/explorer/reveal", json={

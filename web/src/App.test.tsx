@@ -1,374 +1,201 @@
-/** Interaction checks for the actual Audit/Explorer component tree.
- * Only the graph canvas is replaced: these are DOM tests, not visual QA.
- */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import App from './App';
-import { type AuditData, type AuditRow, type Catalog, type ExplorerData } from './api';
-
-vi.mock('./Graph', () => ({
-  default: ({ data, onCandidate }: { data: ExplorerData; onCandidate: (id: string) => void }) => (
-    <section aria-label="Graph bằng chứng đã nạp">
-      <span data-testid="graph-selected-candidate">{data.selected_candidate}</span>
-      <span data-testid="graph-subject-label">{data.graph.nodes.find(node => node.id === data.subject.id)?.label}</span>
-      <button onClick={() => onCandidate(data.methods[0].ranking[1].candidate)}>Chọn ứng viên từ graph</button>
-    </section>
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import App from "./App";
+vi.mock("reagraph", () => ({
+  darkTheme: { canvas: {}, edge: {}, arrow: {} },
+  GraphCanvas: ({ cameraMode }: { cameraMode: string }) => (
+    <div data-testid="canvas">{cameraMode}</div>
   ),
 }));
-
-const DATASET = 'company_x_workflow_v2';
-const T1 = 'EMP_M_1111111111111111';
-const T2 = 'EMP_M_2222222222222222';
-const T3 = 'EMP_M_3333333333333333';
-const A = 'EMP_I_AAAAAAAAAAAAAAAA';
-const B = 'EMP_I_BBBBBBBBBBBBBBBB';
-const FB_TARGET = 'MASK_4444444444444444';
-const FB_A = 'IND_CCCCCCCCCCCCCCCC';
-const FB_B = 'IND_DDDDDDDDDDDDDDDD';
-const X = 'PRJ_5555555555555555';
-const Z = 'VAL_6666666666666666';
-const sensitive = [{ id: 'monthly_salary', label: 'Lương tháng' }];
-
-const catalog: Catalog = {
-  default_dataset: DATASET,
-  datasets: [
-    { id: DATASET, label: 'Công ty X · Workflow', description: '200 nhân viên · Có ngữ cảnh hoạt động',
-      corpora: [{ id: '00', label: '0% · Không lỗi' }, { id: '15', label: '15% · Ngẫu nhiên' },
-        { id: 'systematic_project', label: 'Lỗi có hệ thống · Dự án' }],
-      subject_types: [{ id: 'employee', label: 'Nhân viên' }, { id: 'contract', label: 'Hợp đồng' }] },
-    { id: 'fb15k_237', label: 'FB15k-237', description: 'Corpus paper · Mã giả cho người',
-      corpora: [{ id: '05', label: '5% · Ngẫu nhiên' }, { id: '15', label: '15% · Ngẫu nhiên' }],
-      subject_types: [{ id: 'person', label: 'Person' }] },
-  ],
-  methods: [
-    { id: 'resource_allocation', label: 'Resource Allocation', kind: 'attack' },
-    { id: 'ppr_pagerank', label: 'Personalized PageRank', kind: 'attack' },
-    { id: 'random_global', label: 'Random Global', kind: 'control' },
-  ],
-};
-
-function context(url: URL, subjectType?: string) {
-  const dataset = url.searchParams.get('dataset') || DATASET;
-  return { dataset, corpus: url.searchParams.get('corpus') || '15',
-    method: url.searchParams.get('method') || 'resource_allocation',
-    subject_type: subjectType || url.searchParams.get('subject_type') || 'employee',
-    graph_hash: 'a'.repeat(64), llm_status: 'pending', candidate_count: dataset === 'fb15k_237' ? 4699 : 200 };
-}
-
-function auditData(url: URL): AuditData {
-  const ctx = context(url);
-  const isFB = ctx.dataset === 'fb15k_237';
-  const rows: AuditRow[] = [
-    { target: isFB ? FB_TARGET : T1, subject_type: ctx.subject_type, decision: 'predicted', prediction: isFB ? FB_A : A,
-      score: .75, score_margin: .5, relative_margin: 2 / 3, top_ties: 1, degree: 3,
-      common_anchor_count: 2, sensitive_relations: sensitive },
-    { target: T2, subject_type: ctx.subject_type, decision: 'tie', prediction: null, score: .25,
-      score_margin: 0, relative_margin: 0, top_ties: 2, degree: 2,
-      common_anchor_count: 0, sensitive_relations: sensitive },
-    { target: T3, subject_type: ctx.subject_type, decision: 'no_signal', prediction: null, score: 0,
-      score_margin: 0, relative_margin: 0, top_ties: 200, degree: 1,
-      common_anchor_count: 0, sensitive_relations: sensitive },
+const cases = [
+  { id: "high_margin_1", corpus: "05", target: "MASK_A" },
+  { id: "ra_margin_1", corpus: "15", target: "MASK_B" },
+];
+function graph(target: string) {
+  const nodes = [
+    { id: target, kind: "masked_person" },
+    { id: "A", kind: "entity" },
+    { id: "IND_B", kind: "person" },
   ];
-  const search = (url.searchParams.get('q') || '').toLowerCase();
-  const decision = url.searchParams.get('decision') || 'all';
-  const correctness = url.searchParams.get('correctness') || 'all';
-  const filtered = rows.filter(row => (!search || `${row.target} ${row.prediction || ''}`.toLowerCase().includes(search))
-    && (decision === 'all' || row.decision === decision)
-    && (correctness === 'all' || correctness === 'correct' && row.prediction !== null));
-  return {
-    context: ctx, metrics: { subjects: 3, answered: 1, abstained: 2, coverage: 1 / 3,
-      rho: 1 / 3, precision: 1, hits: 1, median_margin: 0 },
-    total: filtered.length, page: 1, page_size: 15, total_pages: 1, rows: filtered,
-    facets: { sensitive_relations: sensitive },
-  };
+  const p = Object.fromEntries(
+    nodes.map((n, i) => [n.id, { x: i, y: 1, z: 1 }]),
+  );
+  return { nodes, edges: [], layout: { positions: { "2": p, "3": p } } };
 }
-
-function explorerData(url: URL): ExplorerData {
-  const ctx = context(url, url.searchParams.get('dataset') === 'fb15k_237' ? 'person' : 'employee');
-  const target = url.searchParams.get('target') || T1;
-  const first = ctx.dataset === 'fb15k_237' ? FB_A : A;
-  const second = ctx.dataset === 'fb15k_237' ? FB_B : B;
-  const selected = url.searchParams.get('candidate') || first;
-  return {
-    context: ctx, subject: { id: target, type: ctx.subject_type, degree: 3, sensitive_relations: sensitive },
-    selected_method: ctx.method, selected_candidate: selected,
-    methods: catalog.methods.map(method => ({ ...method, prediction: first, decision: 'predicted',
-      ranking: [{ candidate: first, score: .75 }, { candidate: second, score: .25 }],
-      score_margin: .5, relative_margin: 2 / 3, top_ties: 1 })),
-    evidence: {
-      anchors: [{ id: X, label: 'Dự án chung', degree: 4, contribution: .25 }],
-      paths: [{ nodes: [target, X, selected], edges: ['edge_t_x', 'edge_a_x'] }],
-      sensitive_facts: [{ relation: 'monthly_salary', label: 'Lương tháng', value: Z, value_label: 'Money:VND:20000000' }],
-      formula: 'RA(u,v) = Σ 1 / degree(anchor)', explanation: 'Graph chỉ thể hiện các fact của corpus; không xác nhận danh tính.' },
-    graph: { nodes: [{ id: target, label: target, type: ctx.subject_type, role: 'masked' },
-      { id: selected, label: selected, type: ctx.subject_type, role: 'candidate', rank: selected === first ? 1 : 2 },
-      { id: X, label: 'Dự án chung', type: 'project', role: 'anchor' }],
-      edges: [{ id: 'edge_t_x', source: target, target: X, relation: 'works_on_project',
-        label: 'tham gia dự án', sensitive: false, misfiled: true },
-      { id: 'edge_a_x', source: selected, target: X, relation: 'leads_project',
-        label: 'dẫn dắt dự án', sensitive: false, misfiled: false }] },
-    graph_counts: { shown_nodes: 3, shown_edges: 2, truncated: false },
-    llm: { status: 'pending', message: 'Chưa có cache derivation LLM cho ca này.' },
-    curation: { annotated: true, note: 'Cạnh MOVE tô đỏ là chú thích trình diễn chuẩn bị offline.' },
-  };
-}
-
-let requests: URL[];
-let auditFailures: number;
-let revealFailures: number;
-let revealDelay: Promise<void> | undefined;
-let revealRequests: RequestInit[];
-const originalShowModal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');
-
-beforeAll(() => {
-  // jsdom has no native dialog rendering; preserve the browser's open semantics.
-  Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
-    configurable: true, value() { this.setAttribute('open', ''); },
-  });
-});
-afterAll(() => {
-  if (originalShowModal) Object.defineProperty(HTMLDialogElement.prototype, 'showModal', originalShowModal);
-  else Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
-});
 beforeEach(() => {
-  window.history.replaceState({}, '', '/#/audit');
-  requests = [];
-  auditFailures = 0;
-  revealFailures = 0;
-  revealDelay = undefined;
-  revealRequests = [];
-  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(String(input), 'http://localhost');
-    requests.push(url);
-    let data: unknown;
-    let status = 200;
-    if (url.pathname === '/api/datasets') data = catalog;
-    else if (url.pathname === '/api/audit') {
-      if (auditFailures > 0) { auditFailures--; status = 409; data = { detail: 'Cache chưa sẵn sàng.' }; }
-      else data = auditData(url);
-    } else if (url.pathname === '/api/explorer') data = explorerData(url);
-    else if (url.pathname === '/api/explorer/reveal') {
-      revealRequests.push(init!);
-      if (revealDelay) await revealDelay;
-      const values = JSON.parse(String(init?.body));
-      const source = new URL('http://localhost/api/explorer');
-      Object.entries(values).forEach(([key, value]) => { if (value) source.searchParams.set(key, String(value)); });
-      const view = explorerData(source);
-      const first = view.methods[0].prediction!;
-      const second = view.methods[0].ranking[1].candidate;
-      data = { context: view.context, target: view.subject.id, identified: first, name: 'Nguyễn Minh An',
-        labels: { [view.subject.id]: 'Nguyễn Minh An', [first]: 'Nguyễn Minh An', [second]: 'Trần Bình' },
-        prediction: first, prediction_correct: true, selected_candidate: view.selected_candidate,
-        selected_correct: view.selected_candidate === first, synthetic: true };
-      if (revealFailures > 0) { revealFailures--; status = 409; data = { detail: 'Chưa có mapping trình diễn.' }; }
-    }
-    else throw new Error(`Unexpected API path in component test: ${url.pathname}`);
-    return { ok: status < 400, status, json: async () => structuredClone(data) } as Response;
-  }));
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    value: () => ({
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+    }),
+  });
+  window.history.replaceState({}, "", "/paper");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      const u = new URL(url, location.origin);
+      const target = u.searchParams.get("target") || "MASK_A";
+      const base = [{ id: "e1", source: target, target: "A", relation: "r" }];
+      if (u.pathname === "/api/paper-flow/metrics")
+        return {
+          ok: true,
+          json: async () => ({
+            corpus: u.searchParams.get("corpus"),
+            subjects: 8,
+            methods: Object.fromEntries(
+              [
+                "common_neighbors",
+                "jaccard",
+                "adamic_adar",
+                "resource_allocation",
+                "weighted_anchor",
+                "relation_path",
+                "ppr_pagerank",
+                "random_global",
+                "random_2hop",
+              ].map((m) => [m, { rho: 0.125, hits: 1, subjects: 8 }]),
+            ),
+          }),
+        };
+      if (u.pathname === "/api/audit") throw Error("bước 6 không được gọi /api/audit");
+      if (u.pathname === "/api/explorer/reveal")
+        return {
+          ok: true,
+          json: async () => ({
+            identified: "IND_B",
+            name: "Người B",
+            labels: { IND_B: "Người B" },
+          }),
+        };
+      const data = u.pathname.endsWith("cases")
+        ? { cases }
+        : u.pathname.endsWith("overview")
+          ? graph("MASK_A")
+          : {
+              target,
+              corpus: u.searchParams.get("corpus"),
+              subgraph: graph(target),
+              display: { candidates: ["IND_B"], ppr_candidates: [] },
+              methods: {
+                resource_allocation: {
+                  steps: [
+                    {
+                      anchor: "A",
+                      weight: 0.5,
+                      contributions: [{ candidate: "IND_B", delta: 0.5 }],
+                      hidden: { count: 0, total: 0 },
+                    },
+                  ],
+                  final: {
+                    prediction: "IND_B",
+                    ranking: [{ candidate: "IND_B", score: 0.5 }],
+                    score_margin: 0.5,
+                    relative_margin: 1,
+                    top_ties: 1,
+                  },
+                },
+              },
+              evolution: {
+                "00": base,
+                "05": base,
+                "10": base,
+                "15": [
+                  ...base,
+                  {
+                    id: "e2",
+                    source: target,
+                    target: "IND_B",
+                    relation: "added",
+                  },
+                ],
+                "15_nested": base,
+              },
+            };
+      return { ok: true, json: async () => data };
+    }),
+  );
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
-
-function lastRequest(path: string) {
-  return requests.filter(item => item.pathname === path).at(-1);
-}
-
-async function loadedAudit() {
-  render(<App />);
-  await screen.findByTitle(T1);
-}
-
-describe('Audit and Explorer interactions', () => {
-  it('filters prediction correctness, includes it in CSV, and resets it with the other filters', async () => {
-    const user = userEvent.setup();
-    await loadedAudit();
-    await user.click(screen.getByRole('button', { name: 'Bộ lọc' }));
-    const selector = screen.getByLabelText('Kết quả dự đoán');
-    await user.selectOptions(selector, 'correct');
-    await waitFor(() => {
-      expect(lastRequest('/api/audit')?.searchParams.get('correctness')).toBe('correct');
-      expect(screen.getByRole('table').querySelectorAll('tbody tr')).toHaveLength(1);
-    });
-    expect(new URL(screen.getByRole('link', { name: 'Xuất CSV' }).getAttribute('href')!, 'http://localhost').searchParams.get('correctness')).toBe('correct');
-    expect(screen.getByRole('region', { name: 'Thống kê kiểm tra' }).textContent).toContain('Tổng đối tượng3');
-    await user.selectOptions(selector, 'incorrect');
-    await screen.findByRole('heading', { name: 'Không có đối tượng phù hợp' });
-    expect(lastRequest('/api/audit')?.searchParams.get('correctness')).toBe('incorrect');
-    await user.selectOptions(selector, 'all');
-    await screen.findByTitle(T1);
-    await user.selectOptions(selector, 'correct');
-    await waitFor(() => expect(screen.getByRole('table').querySelectorAll('tbody tr')).toHaveLength(1));
-    await user.click(screen.getByRole('button', { name: 'Đặt lại bộ lọc' }));
-    await waitFor(() => expect(screen.getByRole('table').querySelectorAll('tbody tr')).toHaveLength(3));
-    expect((selector as HTMLSelectElement).value).toBe('all');
-  });
-
-  it('reveals names only on request and restores anonymous labels when hidden', async () => {
-    const user = userEvent.setup();
-    await loadedAudit();
-    await user.click(screen.getByTitle(T1));
-    await screen.findByRole('heading', { name: 'Ứng viên' });
-    expect(revealRequests).toHaveLength(0);
-    expect(screen.getByTestId('graph-subject-label').textContent).toBe(T1);
-    await user.click(screen.getByRole('button', { name: 'Hiện danh tính thật' }));
-    await screen.findByText('Dự đoán đúng');
-    expect(screen.getByTestId('graph-subject-label').textContent).toBe('Nguyễn Minh An (ẩn danh)');
-    expect(revealRequests).toHaveLength(1);
-    expect(revealRequests[0].method).toBe('POST');
-    expect(revealRequests[0].cache).toBe('no-store');
-    expect(JSON.parse(String(revealRequests[0].body))).toMatchObject({ dataset: DATASET, target: T1, method: 'resource_allocation' });
-    await user.click(screen.getByRole('button', { name: 'Ẩn danh tính thật' }));
-    expect(screen.getByTestId('graph-subject-label').textContent).toBe(T1);
-    expect(screen.queryByText('Dự đoán đúng')).toBeNull();
-    expect(screen.queryByText('Nguyễn Minh An')).toBeNull();
-  });
-
-  it('discards a delayed identity response after changing method', async () => {
-    const user = userEvent.setup();
-    let finish!: () => void;
-    revealDelay = new Promise(resolve => { finish = resolve; });
-    await loadedAudit();
-    await user.click(screen.getByTitle(T1));
-    await screen.findByRole('heading', { name: 'Ứng viên' });
-    await user.click(screen.getByRole('button', { name: 'Hiện danh tính thật' }));
-    await user.selectOptions(screen.getByLabelText('PHƯƠNG PHÁP'), 'ppr_pagerank');
-    await screen.findByRole('heading', { name: 'Ứng viên' });
-    finish();
-    await waitFor(() => expect(lastRequest('/api/explorer')?.searchParams.get('method')).toBe('ppr_pagerank'));
-    expect(screen.getByTestId('graph-subject-label').textContent).toBe(T1);
-    expect(screen.queryByText('Dự đoán đúng')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Hiện danh tính thật' })).not.toBeNull();
-  });
-
-  it('reports a missing mapping and retries without inventing names', async () => {
-    const user = userEvent.setup();
-    revealFailures = 1;
-    await loadedAudit();
-    await user.click(screen.getByTitle(T1));
-    await screen.findByRole('heading', { name: 'Ứng viên' });
-    await user.click(screen.getByRole('button', { name: 'Hiện danh tính thật' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('Chưa có mapping trình diễn.');
-    expect(screen.getByTestId('graph-subject-label').textContent).toBe(T1);
-    await user.click(screen.getByRole('button', { name: 'Hiện danh tính thật' }));
-    await screen.findByText('Dự đoán đúng');
-    expect(revealRequests).toHaveLength(2);
-  });
-
-  it('loads the public catalog, aggregate metrics and three distinct audit decisions', async () => {
-    await loadedAudit();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Kiểm tra rủi ro');
-    expect((screen.getByLabelText('BỘ DỮ LIỆU') as HTMLSelectElement).value).toBe(DATASET);
-    expect(screen.getByRole('table').querySelectorAll('tbody tr')).toHaveLength(3);
-    expect(within(screen.getByRole('table')).getByText('Có dự đoán')).not.toBeNull();
-    expect(within(screen.getByRole('table')).getByText('Hòa điểm')).not.toBeNull();
-    expect(within(screen.getByRole('table')).getByText('Không có tín hiệu')).not.toBeNull();
-    const metrics = screen.getByRole('region', { name: 'Thống kê kiểm tra' });
-    expect(metrics.textContent).toContain('Tổng đối tượng3');
-    expect(metrics.textContent).toContain('Có dự đoán1');
-    expect(metrics.textContent).toContain('Chưa xác định2');
-    expect(metrics.textContent).toContain('Tỷ lệ nối đúng');
-    expect(metrics.textContent).toContain('33,3%');
-    expect(lastRequest('/api/audit')?.searchParams.get('subject_type')).toBe('employee');
-    expect((screen.getByLabelText('NHÓM ĐỐI TƯỢNG') as HTMLSelectElement).value).toBe('employee');
-    expect(screen.getAllByText('Ứng viên là dự đoán, chưa phải danh tính được xác nhận.')).toHaveLength(1);
-  });
-
-  it('applies debounced search and status filters to both audit results and the CSV URL', async () => {
-    const user = userEvent.setup();
-    await loadedAudit();
-    await user.type(screen.getByLabelText('Tìm mã ẩn danh hoặc ứng viên'), '222222');
-    await user.selectOptions(screen.getByLabelText('Lọc trạng thái'), 'tie');
-    await waitFor(() => {
-      const params = lastRequest('/api/audit')?.searchParams;
-      expect(params?.get('q')).toBe('222222');
-      expect(params?.get('decision')).toBe('tie');
-      expect(screen.getByRole('table').querySelectorAll('tbody tr')).toHaveLength(1);
-    });
-    expect(screen.getByTitle(T2)).not.toBeNull();
-    const csv = screen.getByRole('link', { name: 'Xuất CSV' });
-    const url = new URL(csv.getAttribute('href')!, 'http://localhost');
-    expect(url.pathname).toBe('/api/audit/export.csv');
-    expect(url.searchParams.get('q')).toBe('222222');
-    expect(url.searchParams.get('decision')).toBe('tie');
-    expect(url.searchParams.get('dataset')).toBe(DATASET);
-    expect(url.searchParams.has('page')).toBe(false);
-  });
-
-  it('opens a subject, switches candidates and methods, and returns to the audit list', async () => {
-    const user = userEvent.setup();
-    await loadedAudit();
-    await user.click(screen.getByTitle(T1));
-    await screen.findByRole('heading', { name: 'Ứng viên' });
-    expect(window.location.hash).toContain('/explorer?');
-    expect(lastRequest('/api/explorer')?.searchParams.get('target')).toBe(T1);
-    expect(screen.getByTestId('graph-selected-candidate').textContent).toBe(A);
-    const ranking = screen.getByTitle(B).closest('button');
-    expect(ranking).not.toBeNull();
-    await user.click(ranking!);
-    await waitFor(() => {
-      expect(lastRequest('/api/explorer')?.searchParams.get('candidate')).toBe(B);
-      expect(screen.getByTestId('graph-selected-candidate').textContent).toBe(B);
-    });
-    expect(screen.queryByRole('tab', { name: /LLM/ })).toBeNull();
-    await user.click(screen.getByRole('tab', { name: 'So sánh phương pháp' }));
-    await user.click(screen.getByRole('button', { name: 'Personalized PageRank' }));
-    await waitFor(() => {
-      expect(lastRequest('/api/explorer')?.searchParams.get('method')).toBe('ppr_pagerank');
-      expect((screen.getByLabelText('PHƯƠNG PHÁP') as HTMLSelectElement).value).toBe('ppr_pagerank');
-    });
-    await user.click(screen.getByRole('button', { name: 'Quay lại danh sách' }));
-    await screen.findByRole('table');
-    expect(lastRequest('/api/audit')?.searchParams.get('method')).toBe('ppr_pagerank');
-    expect(window.location.hash).toContain('/audit?');
-  });
-
-  it('keeps the dataset, corpus, method and subject type consistent when an FB subject opens from the table', async () => {
-    const user = userEvent.setup();
-    await loadedAudit();
-    await user.selectOptions(screen.getByLabelText('BỘ DỮ LIỆU'), 'fb15k_237');
-    await screen.findByTitle(FB_TARGET);
-    await user.selectOptions(screen.getByLabelText('MỨC LỖI'), '05');
-    await screen.findByTitle(FB_TARGET);
-    await user.selectOptions(screen.getByLabelText('PHƯƠNG PHÁP'), 'ppr_pagerank');
-    await waitFor(() => expect(lastRequest('/api/audit')?.searchParams.get('method')).toBe('ppr_pagerank'));
-    await user.click(await screen.findByTitle(FB_TARGET));
-    await screen.findByRole('heading', { name: 'Ứng viên' });
-    const params = lastRequest('/api/explorer')!.searchParams;
-    expect(params.get('dataset')).toBe('fb15k_237');
-    expect(params.get('corpus')).toBe('05');
-    expect(params.get('method')).toBe('ppr_pagerank');
-    expect(params.get('target')).toBe(FB_TARGET);
-    expect((screen.getByLabelText('BỘ DỮ LIỆU') as HTMLSelectElement).value).toBe('fb15k_237');
-    expect((screen.getByLabelText('MỨC LỖI') as HTMLSelectElement).value).toBe('05');
-    expect((screen.getByLabelText('PHƯƠNG PHÁP') as HTMLSelectElement).value).toBe('ppr_pagerank');
-    expect(window.location.hash).toContain('subject_type=person');
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
-
-  it('can reset an empty search back to the complete audit table', async () => {
-    const user = userEvent.setup();
-    await loadedAudit();
-    const input = screen.getByLabelText('Tìm mã ẩn danh hoặc ứng viên');
-    await user.type(input, 'does-not-exist');
-    await screen.findByRole('heading', { name: 'Không có đối tượng phù hợp' });
-    await user.click(screen.getByRole('button', { name: 'Đặt lại bộ lọc' }));
-    await screen.findByTitle(T1);
-    expect((input as HTMLInputElement).value).toBe('');
-    expect(screen.getByRole('table').querySelectorAll('tbody tr')).toHaveLength(3);
-    expect(lastRequest('/api/audit')?.searchParams.has('q')).toBe(false);
-    expect(lastRequest('/api/audit')?.searchParams.get('decision')).toBe('all');
-  });
-
-  it('retries a failed public-cache request without replacing it with fabricated results', async () => {
-    const user = userEvent.setup();
-    auditFailures = 1;
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+describe("Luồng bài báo", () => {
+  it("giữ ca, corpus và bước khi đổi chiều, cho phép đi lùi và đổi ca", async () => {
     render(<App />);
-    const error = await screen.findByRole('alert');
-    expect(error.textContent).toContain('Cache chưa sẵn sàng.');
-    expect(screen.queryByTitle(T1)).toBeNull();
-    await user.click(within(error).getByRole('button', { name: 'Thử lại' }));
-    await screen.findByTitle(T1);
-    expect(screen.queryByRole('alert')).toBeNull();
-    expect(requests.filter(item => item.pathname === '/api/audit')).toHaveLength(2);
+    await screen.findByTestId("canvas");
+    expect(screen.getByText(/mẫu 1.000 node/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Bước tiếp theo"));
+    await screen.findByTestId("canvas");
+    expect(screen.getByText("MASK_A")).toBeTruthy();
+    fireEvent.click(screen.getByText("Bước tiếp theo"));
+    fireEvent.change(screen.getByRole("slider"), { target: { value: "3" } });
+    expect(
+      screen.getByText("Cạnh hiển thị").nextElementSibling?.textContent,
+    ).toBe("2");
+    fireEvent.click(screen.getByText("2D"));
+    expect(screen.getByTestId("canvas").textContent).toBe("pan");
+    expect((screen.getByRole("slider") as HTMLInputElement).value).toBe("3");
+    expect(
+      (screen.getByLabelText("Ca minh họa") as HTMLSelectElement).value,
+    ).toBe("05/MASK_A");
+    fireEvent.click(screen.getByText("Bước tiếp theo"));
+    fireEvent.change(screen.getByLabelText("Chọn corpus"), {
+      target: { value: "15" },
+    });
+    await waitFor(() => expect(screen.getByText("MASK_B")).toBeTruthy());
+    await screen.findByTestId("canvas");
+    expect(screen.getByTestId("canvas").textContent).toBe("pan");
+    fireEvent.click(screen.getByText("Quay lại"));
+    expect(screen.getByRole("slider")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Ca minh họa"), {
+      target: { value: "05/MASK_A" },
+    });
+    await screen.findByText("MASK_A");
   });
+  it("phát lại thuật toán từng bước và đối chiếu đáp án ở bước kết quả", async () => {
+    render(<App />);
+    await screen.findByTestId("canvas");
+    for (let i = 0; i < 4; i++) fireEvent.click(screen.getByText("Bước tiếp theo"));
+    await screen.findByLabelText("Thuật toán");
+    const slider = screen.getByRole("slider") as HTMLInputElement;
+    expect(slider.value).toBe("0");
+    expect(screen.getByText("Chưa có ứng viên nào có điểm dương.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Tiến một bước" }));
+    expect((screen.getByRole("slider") as HTMLInputElement).value).toBe("1");
+    expect(screen.getByText("Anchor: A")).toBeTruthy();
+    expect(screen.getByText("Dự đoán: IND_B")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Về đầu" }));
+    expect((screen.getByRole("slider") as HTMLInputElement).value).toBe("0");
+    fireEvent.click(screen.getByText("Bước tiếp theo"));
+    await waitFor(() => expect(screen.getAllByText("12,5%").length).toBeGreaterThan(0));
+    expect(screen.getAllByRole("row")).toHaveLength(10);
+    fireEvent.click(screen.getByRole("button", { name: /Hiện đáp án/ }));
+    await screen.findByText("Mã đích là Người B");
+    expect(screen.getByText("Đúng")).toBeTruthy();
+    expect(screen.queryByText(/nằm ngoài vùng đang hiển thị/)).toBeNull();
+    expect(screen.queryByText("Bước tiếp theo")).toBeNull();
+  });
+  it.each(["/", "/audit", "/explorer", "/company"])(
+    "giữ trang chuyển tiếp %s",
+    (path) => {
+      window.history.replaceState({}, "", path);
+      render(<App />);
+      expect(
+        screen.getByRole("heading", { name: "Màn này đang được làm lại" }),
+      ).toBeTruthy();
+      expect(
+        screen
+          .getByRole("link", { name: /Mở Luồng bài báo/ })
+          .getAttribute("href"),
+      ).toBe("/paper");
+    },
+  );
 });
