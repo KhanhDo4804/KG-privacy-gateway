@@ -63,12 +63,21 @@ def due_diligence_queries(plan: dict) -> list[dict]:
     return [query for query in plan["utility"]["queries"] if query["id"] not in EXCLUDED_QUERIES]
 
 
-def scoped_utility(release: dict, data: dict, identities: list[dict], scope: set[str]) -> dict:
-    """Utility for the buyer: facts inside the agreed fields and the due-diligence queries only."""
-    employees = data["source.json"]["employees"]
-    every_fact = {fact for employee in employees for fact in ordinary_facts(employee)}
+def source_facts(source: dict) -> tuple[set, set]:
+    """Every ordinary and every sensitive fact of the source employees, keyed by employee id."""
+    employees = source["employees"]
+    return ({fact for employee in employees for fact in ordinary_facts(employee)},
+            {fact for employee in employees for fact in sensitive_facts(employee)})
+
+
+def scoped_utility(release: dict, data: dict, identities: list[dict], scope: set[str],
+                   facts: tuple[set, set] | None = None) -> dict:
+    """Utility for the buyer: facts inside the agreed fields and the due-diligence queries only.
+
+    `facts` (ordinary, sensitive) replaces the source when the original KG comes from Gateway files."""
+    every_fact, sensitive = facts if facts is not None else source_facts(data["source.json"])
     ordinary = {fact for fact in every_fact if fact[1] in scope}
-    original = every_fact | {fact for employee in employees for fact in sensitive_facts(employee)}
+    original = every_fact | sensitive
     lookup = {row["masked_key"]: row["employee_id"] for row in identities}
     observed = {tuple(fact) for fact in release["triples"]}
     decoded = {(lookup.get(head, head), relation, lookup.get(tail, tail)) for head, relation, tail in observed
@@ -130,15 +139,19 @@ def summarize(cell: dict, usefulness: dict, thresholds: dict, control: float) ->
 class Evaluator:
     """Scores any release built from the L2 census against one public KG."""
 
-    def __init__(self, data: dict, seed: int):
+    def __init__(self, data: dict, seed: int, *, identities: list[dict] | None = None,
+                 facts: tuple[set, set] | None = None):
+        """`identities` and `facts` replace the source when the release and original KG come from Gateway files;
+        `data` then needs only the plan, the policy and the public KG side."""
         self.data, self.seed = data, seed
-        self.identities = identity_rows(data["source.json"], seed)
+        self.identities = identities if identities is not None else identity_rows(data["source.json"], seed)
+        self.facts = facts if facts is not None else source_facts(data["source.json"])
         self.policy = data["policy/policy.json"]
         self.thresholds = self.policy["release_gate"]
         self.scope = set(scope_relations(data))
 
     def __call__(self, release: dict, exposure: str, label: str) -> dict:
-        usefulness = scoped_utility(release, self.data, self.identities, self.scope)
+        usefulness = scoped_utility(release, self.data, self.identities, self.scope, self.facts)
         metrics, _ = assess(release, self.data[f"public_web/{exposure}.json"], seed=self.seed, level=label,
                             exposure=exposure, ks=(RULE_K,), policy=self.policy, release_ids=self.identities,
                             public_ids=self.data["evaluation/public_identity.json"], utility_result={})

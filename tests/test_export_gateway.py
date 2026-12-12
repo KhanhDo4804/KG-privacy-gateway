@@ -1,0 +1,203 @@
+"""Gateway input files: format, no names, byte-for-byte reproducibility and the round-trip check."""
+import csv
+from hashlib import sha256
+import io
+import json
+from pathlib import Path
+import shutil
+import tempfile
+import unittest
+
+from company_rag.two_key_dataset import destination_for
+from company_rag.v3_dataset import DEFAULT_OUTPUT as V3_1_OUTPUT
+
+from risk_engine import export_gateway as gateway
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SEED = 4242
+HAS_V3_2 = (destination_for(SEED, "standard") / "manifest.json").is_file()
+HAS_V3_1 = (V3_1_OUTPUT / str(SEED) / "manifest.json").is_file()
+NEEDS_DATA = unittest.skipUnless(HAS_V3_1 and HAS_V3_2, "Cần bộ dữ liệu Minh Hòa v3.1 và v3.2 seed 4242 trên máy")
+
+
+def lines(content: bytes) -> list[str]:
+    text = content.decode("utf-8")
+    assert text.endswith("\n") and "\r" not in text
+    return text.split("\n")[:-1]
+
+
+class Relabel(unittest.TestCase):
+    def test_moves_ordinary_facts_to_the_named_key_and_keeps_sensitive_ones(self):
+        release = {"nodes": [], "triples": [["ANO_1", "has_skill", "SKILL_A"], ["ANO_1", "salary_band", "SALARY_1"],
+                                             ["NV0001", "has_skill", "SKILL_B"], ["SKILL_A", "skill_in_group", "SG_1"]]}
+        fixed = gateway.relabel(release, {"ANO_1": "NV0001"}, {"has_skill"})
+        self.assertEqual(fixed["triples"], [("ANO_1", "salary_band", "SALARY_1"), ("NV0001", "has_skill", "SKILL_A"),
+                                            ("NV0001", "has_skill", "SKILL_B"), ("SKILL_A", "skill_in_group", "SG_1")])
+
+    def test_tsv_rejects_tabs_and_empty_values(self):
+        with self.assertRaises(ValueError):
+            gateway.tsv_bytes([("ANO_1", "has_skill", "A\tB")])
+        with self.assertRaises(ValueError):
+            gateway.tsv_bytes([("ANO_1", "has_skill", "")])
+
+    def test_relation_with_two_tail_types_is_refused(self):
+        types = {"ANO_1": "employee", "A": "skill", "B": "skill_group"}
+        with self.assertRaises(ValueError):
+            gateway.relation_table([("ANO_1", "has_skill", "A"), ("ANO_1", "has_skill", "B")], types,
+                                   {"has_skill": "thuong"}, set())
+
+
+@NEEDS_DATA
+class Bundles(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.bundles = {kind: gateway.bundle(SEED, kind) for kind in gateway.KINDS}
+        source = json.loads((V3_1_OUTPUT / str(SEED) / "source.json").read_bytes())
+        cls.names = sorted({row["full_name"] for row in source["employees"]}, key=len, reverse=True)
+        cls.source_ids = {row["id"] for row in source["employees"]}
+
+    def test_format_of_the_four_files(self):
+        for kind, files in self.bundles.items():
+            with self.subTest(kind=kind):
+                self.assertEqual(set(files), {*gateway.FILES, gateway.MANIFEST})
+                relations = list(csv.reader(io.StringIO(files["quan_he.csv"].decode("utf-8"), newline="")))
+                self.assertEqual(tuple(relations[0]), gateway.HEADER)
+                labels = {row[0]: row[1] for row in relations[1:]}
+                self.assertTrue(set(labels.values()) <= {"thuong", "nhay_cam", "danh_muc"})
+                self.assertTrue(all(row[2] in ("co", "khong") and row[3] and row[4] for row in relations[1:]))
+                for name in ("ban_nhap.tsv", "kg_goc.tsv"):
+                    rows = [line.split("\t") for line in lines(files[name])]
+                    self.assertTrue(all(len(row) == 3 and all(row) for row in rows), name)
+                    self.assertEqual(rows, sorted(rows), name)
+                    self.assertEqual(len(rows), len({tuple(row) for row in rows}), name)
+                    self.assertTrue({row[1] for row in rows} <= labels.keys(), name)
+                mapping = [line.split("\t") for line in lines(files["anh_xa.tsv"])]
+                self.assertEqual(len(mapping), 600)
+                self.assertTrue(all(len(row) == 2 and row[0].startswith("ANO_") and row[1].startswith("NV")
+                                    for row in mapping))
+                self.assertEqual(len({row[0] for row in mapping}), 600)
+                self.assertEqual(len({row[1] for row in mapping}), 600)
+                manifest = json.loads(files[gateway.MANIFEST])
+                for name in gateway.FILES:
+                    self.assertEqual(manifest["files"][name]["sha256"], sha256(files[name]).hexdigest())
+
+    def test_no_name_source_id_profile_or_email_in_any_file(self):
+        for kind, files in self.bundles.items():
+            for name, content in files.items():
+                text = content.decode("utf-8")
+                with self.subTest(kind=kind, file=name):
+                    self.assertNotIn("SRC_", text)
+                    self.assertNotIn("PUB_", text)
+                    self.assertNotIn("@", text)
+                    self.assertFalse([person for person in self.names if person in text])
+
+    def test_full_mask_draft_has_only_masked_people_and_sensitive_facts_stay_on_masked_keys(self):
+        files = self.bundles["che_het"]
+        rows = [line.split("\t") for line in lines(files["ban_nhap.tsv"])]
+        self.assertFalse([row for row in rows if row[0].startswith("NV") or row[2].startswith("NV")])
+        two_key = [line.split("\t") for line in lines(self.bundles["nhay_cam"]["ban_nhap.tsv"])]
+        sensitive = {"has_disability_status", "has_medical_condition", "receives_treatment", "salary_band"}
+        self.assertTrue(all(row[0].startswith("ANO_") for row in two_key if row[1] in sensitive))
+
+    def test_employee_codes_follow_the_named_key_order(self):
+        source = json.loads((V3_1_OUTPUT / str(SEED) / "source.json").read_bytes())
+        codes = gateway.employee_codes(source, SEED)
+        self.assertEqual(set(codes), self.source_ids)
+        self.assertEqual(sorted(codes.values()), [f"NV{index:04d}" for index in range(1, 601)])
+
+    def test_same_bytes_when_built_again(self):
+        for kind in gateway.KINDS:
+            with self.subTest(kind=kind):
+                self.assertEqual(gateway.bundle(SEED, kind), self.bundles[kind])
+
+    def test_export_writes_the_bundle_and_a_second_export_changes_nothing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            first = gateway.export(SEED, "che_het", out=Path(folder))
+            second = gateway.export(SEED, "che_het", out=Path(folder))
+            self.assertFalse(first["unchanged"])
+            self.assertTrue(second["unchanged"])
+            written = Path(folder) / str(SEED) / "che_het"
+            self.assertEqual({path.name: path.read_bytes() for path in written.iterdir()}, self.bundles["che_het"])
+
+    def test_export_refuses_public_data_folder(self):
+        with self.assertRaises(ValueError):
+            gateway.export(SEED, "che_het", out=ROOT / "data" / "public" / "gateway_demo")
+
+
+@NEEDS_DATA
+class ReadBack(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder)
+        self.path = Path(gateway.export(SEED, "nhay_cam", out=self.folder)["folder"])
+
+    def rewrite(self, name, transform):
+        content = transform((self.path / name).read_bytes())
+        (self.path / name).write_bytes(content)
+        manifest = json.loads((self.path / gateway.MANIFEST).read_bytes())
+        manifest["files"][name]["sha256"] = sha256(content).hexdigest()
+        (self.path / gateway.MANIFEST).write_bytes(json.dumps(manifest).encode("utf-8"))
+
+    def test_changed_file_without_new_manifest_is_refused(self):
+        (self.path / "ban_nhap.tsv").write_bytes((self.path / "ban_nhap.tsv").read_bytes() + b"ANO_00001\thas_skill\tX\n")
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            gateway.read_inputs(self.path)
+
+    def test_unknown_relation_is_refused(self):
+        self.rewrite("ban_nhap.tsv", lambda content: content + b"ANO_00001\tlikes\tX\n")
+        with self.assertRaisesRegex(ValueError, "likes"):
+            gateway.read_inputs(self.path)
+
+    def test_masked_key_missing_from_mapping_is_refused(self):
+        self.rewrite("ban_nhap.tsv", lambda content: content + b"ANO_99999\thas_skill\tSKILL_X\n")
+        with self.assertRaisesRegex(ValueError, "ANO_99999"):
+            gateway.read_inputs(self.path)
+
+    def test_row_with_two_columns_is_refused(self):
+        self.rewrite("kg_goc.tsv", lambda content: content + b"NV0001\thas_skill\n")
+        with self.assertRaisesRegex(ValueError, "3 cột"):
+            gateway.read_inputs(self.path)
+
+    def test_mapping_row_with_a_name_column_is_refused(self):
+        self.rewrite("anh_xa.tsv", lambda content: content.replace(b"\n", b"\tTen\n", 1))
+        with self.assertRaisesRegex(ValueError, "anh_xa"):
+            gateway.read_inputs(self.path)
+
+
+@NEEDS_DATA
+class RoundTrip(unittest.TestCase):
+    """Score the files read back and compare with the stored M3 results and Fix ladder (seed 4242)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = Path(tempfile.mkdtemp())
+        cls.results = {kind: gateway.check(Path(gateway.export(SEED, kind, out=cls.folder)["folder"]))
+                       for kind in gateway.KINDS}
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.folder)
+
+    def test_two_key_draft_and_fix_match_stored_results(self):
+        result = self.results["nhay_cam"]
+        self.assertEqual(result["matches"], {"before": True, "fix": True, "release": True, "fix_equals_00": True})
+        self.assertFalse(result["before"]["passed"])
+        self.assertEqual(result["before"]["violations"], 54)
+        self.assertTrue(result["fix"]["passed"])
+        self.assertEqual(result["fix"]["violations"], 0)
+
+    def test_full_mask_ladder_matches_stored_report_and_percent_gate(self):
+        result = self.results["che_het"]
+        self.assertEqual(result["matches"], {"cells": True, "steps": True, "percent_gate": True})
+        self.assertEqual((result["stop"], result["result"]), ("generalize", "pass"))
+        self.assertEqual(result["cells"]["original"]["mid"]["hits"], 196)
+        self.assertEqual(result["cells"]["generalize"]["mid"]["hits"], 25)
+
+    def test_timings_are_recorded(self):
+        self.assertTrue({"doc_4_file", "kiem_dinh", "fix"} <= self.results["nhay_cam"]["seconds"].keys())
+        self.assertTrue({"doc_4_file", "kiem_dinh", "fix_buoc_1", "fix_buoc_2"} <= self.results["che_het"]["seconds"].keys())
+
+
+if __name__ == "__main__":
+    unittest.main()
