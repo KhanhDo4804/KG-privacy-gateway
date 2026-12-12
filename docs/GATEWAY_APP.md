@@ -92,9 +92,11 @@ Chỉ có hai trạng thái: **Đạt** / **Chưa đạt**. Không có ngưỡng
   áp dụng như sau: **Đạt thì nhân viên tự xuất**; Bảo vệ dữ liệu (Steward) chỉ duyệt **ngoại lệ** cho bản
   Chưa đạt. Lý do: duyệt là bước của quy trình (ai được cho phát hành), không phải một điều kiện chấm.
   Nó không thêm hay bớt gì vào phép đo, nên không nằm trong cổng Đạt / Chưa đạt.
-- **Chưa có số thì không kết luận:** sau Fix, bản che hết hiện trạng thái **Chưa có kết quả**, ghi chú "Fix
-  cho bản che hết chưa chạy trên dữ liệu thật", và khóa nút Xuất. Khi có số từ `reports/v3/phase_FM.md` mới
-  xét Đạt / Chưa đạt theo cổng ở trên (`gateAfterFix` trong `web/src/gateway/data.ts`).
+- **Chưa có số thì không kết luận:** khi Fix chưa chạy trên dữ liệu thật, màn hình hiện **Chưa có kết quả**
+  và khóa nút Xuất (`gateAfterFix: "pending"` trong `web/src/gateway/data.ts`).
+- **Bản che hết đã có số** từ `reports/v3/phase_FM.md` (12/12/2026). Thang Fix hai bước **Chưa đạt** ở cả hai
+  seed, vì PPR vẫn đúng 22/600, nhiều hơn kỳ vọng ngẫu nhiên khoảng 8. Cổng nhân viên hiện Chưa đạt
+  (`"fail"`).
 - **Tham chiếu khi trình bày, không thuộc cổng:** ngưỡng 0,09 của EMA Policy 0070 và Health Canada (xác
   suất tái định danh trung bình khi công bố báo cáo lâm sàng). Số của Gateway là cận dưới của rủi ro.
 

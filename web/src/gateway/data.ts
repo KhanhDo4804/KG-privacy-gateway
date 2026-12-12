@@ -1,5 +1,5 @@
 // Dữ liệu trình diễn cho giao diện Gateway khi chưa nối API.
-// Số liệu nghiên cứu lấy từ báo cáo Phase N, UI7 và README (seed 4242).
+// Số liệu nghiên cứu lấy từ báo cáo Phase N, UI7, FM và README (seed 4242).
 // Tên người, các lần kiểm định và điểm từng người là dữ liệu minh họa.
 
 export type DataType = "two" | "full";
@@ -12,9 +12,11 @@ export interface FixStep { label: string; value: string; note: string }
 export type GateStatus = "pass" | "fail" | "pending";
 
 export interface CheckResult {
-  /** Bản che hết để "pending" cho đến khi có số từ reports/v3/phase_FM.md, rồi xét theo RELEASE_GATES.full. */
+  /** Xét theo RELEASE_GATES của loại dữ liệu; "pending" khi chưa có số thật. Bản che hết: reports/v3/phase_FM.md. */
   gateAfterFix: GateStatus;
   pendingNote?: string;
+  /** Gợi ý hiện sau Fix khi bản vẫn Chưa đạt. */
+  failHint?: string;
   pctBefore: string;
   pctAfter: string;
   countBefore: string;
@@ -95,13 +97,14 @@ export const CHECKS: Record<DataType, CheckResult> = {
     explainAfter:
       "Sau Fix, mọi thông tin thường đã về đúng node có tên. Không còn mã ẩn danh nào bị nối với người thật bằng 9 phương pháp. Bản đã sửa đạt ngưỡng, bạn có thể xuất.",
   },
+  // Số sau Fix: reports/v3/phase_FM.md, seed 4242, KG công khai mức vừa. Thang Fix không đạt cổng che hết.
   full: {
-    gateAfterFix: "pending",
-    pendingNote: "Fix cho bản che hết chưa chạy trên dữ liệu thật",
+    gateAfterFix: "fail",
+    failHint: "Có thể bớt trường gửi đi, chuyển sang dữ liệu chỉ che nhạy cảm, hoặc gửi yêu cầu ngoại lệ.",
     pctBefore: "32,7%",
-    pctAfter: "Chưa có số",
+    pctAfter: "3,7%",
     countBefore: "196 trên 600 nhân viên",
-    countAfter: "Fix cho bản che hết chưa chạy trên dữ liệu thật",
+    countAfter: "22 trên 600 nhân viên · đoán ngẫu nhiên ≈ 8",
     rows: [
       { code: "ANO_00145", attrs: "Kỹ năng hiếm, năm vào làm, chức danh", cause: "Tổ hợp giá trị trùng với một hồ sơ trong KG công khai" },
       { code: "ANO_00512", attrs: "Chức danh, dự án", cause: "Tổ hợp giá trị trùng với một hồ sơ trong KG công khai" },
@@ -119,9 +122,10 @@ export const CHECKS: Record<DataType, CheckResult> = {
       { name: "Dự án", share: 19, count: "57 người" },
     ],
     fixSteps: [
-      { label: "Bước 1 · Tổng quát hóa", value: "Chưa có số", note: "Kỹ năng → nhóm kỹ năng, xã → tỉnh, năm → khoảng 3 năm" },
-      { label: "Bước 2 · Lược bỏ giá trị hiếm", value: "Chưa có số", note: "Bỏ giá trị chỉ 1–2 hồ sơ công khai có" },
-      { label: "Truy vấn nghiệp vụ còn trả lời", value: "Chưa có số", note: "Lấy từ reports/v3/phase_FM.md khi có" },
+      { label: "Bước 1 · Tổng quát hóa", value: "4,2%", note: "25 người · kỹ năng → nhóm kỹ năng, nhóm → phòng ban, năm → khoảng 3 năm" },
+      { label: "Bước 2 · Lược bỏ giá trị hiếm", value: "3,7%", note: "22 người · bỏ giá trị chỉ 1–2 hồ sơ công khai có" },
+      { label: "Truy vấn nghiệp vụ", value: "6 đúng · 3 gộp · 0 mất", note: "Ba truy vấn theo kỹ năng và năm vào làm trả lời ở mức gộp" },
+      { label: "Giữ nguyên giá trị chi tiết", value: "47%", note: "Phần còn lại đã được gộp lên mức chung hơn hoặc lược bỏ" },
     ],
     fixHint: "Fix tổng quát hóa trước, chưa đủ thì lược bỏ giá trị hiếm.",
     explainBefore:

@@ -86,13 +86,20 @@ Chưa nối API: mọi số lấy từ `data.ts`.
     `plan_v3_2.json`.
 - **Minh họa:** tên người, 8 lần kiểm định trên dashboard, điểm 9 phương pháp của từng người ở
   `/admin/run`, đồ thị KG công khai thu nhỏ.
-- **Chưa có số** (hiện `[ ]`): % lộ sau bước 1 / bước 2 và số truy vấn còn trả lời được của bản che hết
-  sau Fix.
+  - Che hết sau Fix theo thang (Phase FM, [`reports/v3/phase_FM.md`](../v3/phase_FM.md), mức vừa):
+    - người bị nhận ra 32,7% → 3,7% (196 → 22/600); đoán ngẫu nhiên hai bước ≈ 8;
+    - bước 1 còn 4,2% (25 người), bước 2 còn 3,7% (22 người);
+    - truy vấn 6 đúng, 3 gộp, 0 mất; giữ nguyên giá trị chi tiết 47%.
 - **Ngưỡng đã chốt** ngày 12/12/2026: chỉ Đạt / Chưa đạt, dùng lại các cổng đặt trước khi chấm, không có
   ngưỡng % (`docs/GATEWAY_APP.md` mục 6). Các ô `[X]%` đã thay bằng điều kiện theo từng loại dữ liệu
   (`RELEASE_GATES` trong `data.ts`). Đạt thì nhân viên tự xuất; Steward chỉ duyệt ngoại lệ.
-- **Bản che hết sau Fix** hiện "Chưa có kết quả" và khóa nút Xuất (`gateAfterFix: "pending"`), cho đến khi
-  có số từ `reports/v3/phase_FM.md`.
+- **Bản che hết sau Fix** (cập nhật 12/12/2026 theo Phase FM) hiện **Chưa đạt** (`gateAfterFix: "fail"`):
+  - phương pháp mạnh nhất (PPR) vẫn đúng 22 người, nhiều hơn kỳ vọng đoán ngẫu nhiên khoảng 8;
+  - nút Xuất vẫn khóa; có nút Gửi yêu cầu ngoại lệ;
+  - hiện gợi ý: "Có thể bớt trường gửi đi, chuyển sang dữ liệu chỉ che nhạy cảm, hoặc gửi yêu cầu ngoại lệ."
+
+  Trước đó, khi chưa có số, màn hình hiện "Chưa có kết quả" (`"pending"`). Trạng thái này vẫn còn trong code
+  cho các trường hợp chưa chạy.
 
 ## Kiểm tra
 
@@ -115,11 +122,12 @@ Sửa backend Python thì phải tắt và chạy lại `python -m audit_demo` (
 
 ## Việc tiếp theo
 
-1. Chạy Fix theo thang cho bản che hết trên dữ liệu thật để có số sau bước 1 / bước 2. Không đạt thì ghi
-   Chưa đạt, không nới ngưỡng.
-2. Lệnh xuất 4 file từ Minh Hòa (`ban_nhap.tsv`, `kg_goc.tsv`, `anh_xa.tsv`, `quan_he.csv`).
-3. API cho cổng nhân viên: kiểm định (kiểm tra file, 9 phương pháp, trả số tổng hợp và mã `ANO_`), Fix, xuất.
+1. Lệnh xuất 4 file từ Minh Hòa (`ban_nhap.tsv`, `kg_goc.tsv`, `anh_xa.tsv`, `quan_he.csv`).
+2. API cho cổng nhân viên: kiểm định (kiểm tra file, 9 phương pháp, trả số tổng hợp và mã `ANO_`), Fix, xuất.
    Tên thật không bao giờ trả về cổng nhân viên.
-4. API cho cổng admin: lưu lần kiểm định vào PostgreSQL, chi tiết người bị lộ (chỉ admin, ghi nhật ký),
+3. API cho cổng admin: lưu lần kiểm định vào PostgreSQL, chi tiết người bị lộ (chỉ admin, ghi nhật ký),
    lưu chính sách, duyệt ngoại lệ.
-5. Test vitest cho các màn mới.
+4. Test vitest cho các màn mới.
+
+Đã xong: Fix theo thang cho bản che hết (Phase FM, 12/12/2026). Kết quả **Chưa đạt** ở cả hai seed, không nới
+ngưỡng. Thang có chức danh là thí nghiệm mới, phải đặt trước (`phase_FM.md`, mục Hướng phát triển).

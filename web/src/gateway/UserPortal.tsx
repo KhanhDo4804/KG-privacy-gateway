@@ -168,7 +168,7 @@ export default function UserPortal() {
             {fixed && (
               <div className="gw-card" style={{ borderColor: passed ? "#BBF7D0" : "#E2E8F0" }}>
                 <h2 className="gw-h2" style={{ fontSize: 18 }}>Kết quả sau Fix</h2>
-                <div className="gw-grid gw-grid-3" style={{ gap: 14 }}>
+                <div className={`gw-grid ${result.fixSteps.length === 4 ? "gw-grid-4" : "gw-grid-3"}`} style={{ gap: 14 }}>
                   {result.fixSteps.map((step) => (
                     <div key={step.label} className="gw-stat">
                       <span className="gw-small" style={{ color: "#475569" }}>{step.label}</span>
@@ -224,7 +224,7 @@ export default function UserPortal() {
                   <button type="button" className="gw-btn-sec" disabled><Lock size={16} />Xuất bản đã sửa</button>
                   <button type="button" className="gw-btn-sec" onClick={() => { setStage("idle"); setExported(false); }}>Kiểm định lại</button>
                   {!pending && <button type="button" className="gw-btn-sec" onClick={() => setSent(true)}>Gửi yêu cầu ngoại lệ</button>}
-                  <span className="gw-small">{pending ? result.pendingNote : "Bản sau Fix chưa đạt cổng phát hành."}</span>
+                  <span className="gw-small" style={{ fontSize: 14 }}>{pending ? result.pendingNote : result.failHint ?? "Bản sau Fix chưa đạt cổng phát hành."}</span>
                 </>
               ) : (
                 <>
