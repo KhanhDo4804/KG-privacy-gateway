@@ -470,6 +470,7 @@ def admin_side(seed: int) -> dict:
                  "pub_id": row["pub_id"]} for row in data["evaluation/public_identity.json"]]
     return {"plan.json": data["plan.json"], "policy/policy.json": data["policy/policy.json"],
             "evaluation/public_identity.json": identity,
+            "public_web/entity_aliases.json": data["public_web/entity_aliases.json"],
             **{f"public_web/{exposure}.json": data[f"public_web/{exposure}.json"] for exposure in ATTACK_EXPOSURES}}
 
 

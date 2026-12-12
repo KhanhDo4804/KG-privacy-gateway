@@ -28,6 +28,10 @@ Backend (`audit_demo/`, `risk_engine/`, `company_rag/`) giữ nguyên để làm
 - Answer key, `move_events`, bảng ánh xạ, bảng gộp hồ sơ công khai, đường vi phạm theo từng người,
   vault và `data/private/` chỉ dùng offline. Không đưa ra API web thông thường, cache công khai,
   CSV xuất ra hay prompt LLM.
+  - Ngoại lệ duy nhất cho bảng ánh xạ, người dùng đồng ý ngày 12/12/2026: `GET /api/gateway/admin/runs/{id}/people/{ano}`
+    trả bằng chứng của một mã `ANO_` (giá trị chung, ứng viên top-5 kèm điểm, ứng viên đúng, bảng 9 phương pháp) bằng
+    mã NV, không có họ tên, không có `PUB_`/`SRC_`. Chỉ vai trò admin (user nhận 404), mỗi lần xem ghi một dòng
+    nhật ký, `Cache-Control: no-store`, không có chức năng xuất CSV. Mọi API khác vẫn không trả mã NV.
 - Không chỉnh bộ sinh hay ngưỡng theo kết quả chấm. Không tạo kết quả LLM giả; chưa chạy thì ghi
   `pending`.
   - Ngoại lệ duy nhất, ngày 12/12/2026, sau khi đã xem kết quả: cổng bản che hết đổi sang ngưỡng %
@@ -49,12 +53,14 @@ Backend (`audit_demo/`, `risk_engine/`, `company_rag/`) giữ nguyên để làm
 - Code ở `web/src/gateway/`: React + `gateway.css` (mọi lớp có tiền tố `gw-`), không dùng Mantine.
   `Root.tsx` định tuyến; đường dẫn khác vẫn do `App.tsx` cũ xử lý. Cổng bài báo giữ Mantine + Reagraph.
 - Cổng nhân viên đã nối API thật (`audit_demo/gateway.py`, `risk_engine/gateway_audit.py`, `web/src/gateway/api.ts`).
-  Cổng admin chưa nối: số trên màn admin vẫn lấy từ `web/src/gateway/data.ts`. Khi nối API, giữ nguyên giao diện
-  đã duyệt (bản mẫu: https://claude.ai/artifact/Hbk6ztQjmcnSMzWnskkygs).
+  Mọi màn admin (Dashboard, Chi tiết kiểm định, Nhật ký, Chính sách, KG công khai) và ngoại lệ đã nối API
+  (`/api/gateway/admin/*`, chỉ vai trò admin). Chính sách đã duyệt ở `data/private/gateway_policy/`, có số phiên bản;
+  `data.ts` chỉ còn phần mô tả tĩnh. Giữ giao diện đã duyệt (bản mẫu: https://claude.ai/artifact/Hbk6ztQjmcnSMzWnskkygs).
 - API Gateway không bao giờ trả nội dung `anh_xa.tsv`, `kg_goc.tsv`, mã NV ứng với `ANO_`, hồ sơ `PUB_`, đường vi
-  phạm hay đáp án. Ngưỡng và KG công khai lấy ở máy chủ, client không gửi.
-- Cổng nhân viên chỉ hiện mã `ANO_`, không bao giờ hiện tên thật. Tên thật, đồ thị bằng chứng và
-  "Hiện đáp án cục bộ" chỉ ở cổng admin, chạy cục bộ và ghi nhật ký.
+  phạm hay đáp án, trừ endpoint chi tiết người của admin ở dòng ngoại lệ trên. Ngưỡng và KG công khai lấy ở máy
+  chủ, client không gửi.
+- Cổng nhân viên chỉ hiện mã `ANO_`, không bao giờ hiện tên thật. Đồ thị bằng chứng và "Hiện đáp án cục bộ" chỉ ở
+  cổng admin, hiện bằng mã NV (không có họ tên), mỗi lần xem ghi nhật ký.
 - Gateway không tự che dữ liệu: nhận bản nháp do pipeline của công ty xuất ra (4 file, xem
   `docs/GATEWAY_APP.md` mục 4), đo, đề xuất Fix; Bảo vệ dữ liệu duyệt.
 - Đồ thị: Cytoscape.js cho đồ thị bằng chứng (bố cục cố định ba cột), Sigma.js + graphology cho KG lớn,

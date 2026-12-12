@@ -1,7 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunResult } from "./api";
-import { PEOPLE } from "./data";
 import { installMemoryStorage } from "./testStorage";
 import UserPortal from "./UserPortal";
 
@@ -29,7 +28,7 @@ const FULL_FIX_STRICT = {
   ...FULL_FIX, passed: false, result: "Chưa đạt", reasons: ["Cận trên khoảng tin cậy 95% là 5,5%, vượt ngưỡng 5,0%."],
 } as unknown as RunResult;
 
-type Handler = (init?: RequestInit) => { status: number; body: unknown };
+type Handler = (init?: RequestInit) => { status: number; body: unknown; headers?: Record<string, string> };
 
 function serve(routes: Record<string, Handler>) {
   const calls: { path: string; init?: RequestInit }[] = [];
@@ -37,9 +36,9 @@ function serve(routes: Record<string, Handler>) {
     const path = String(input);
     calls.push({ path, init });
     const handler = routes[path];
-    const { status, body } = handler ? handler(init) : { status: 404, body: { detail: "Không có" } };
+    const { status, body, headers = {} } = handler ? handler(init) : { status: 404, body: { detail: "Không có" } };
     const payload = body instanceof Blob ? body : JSON.stringify(body);
-    return new Response(payload, { status, headers: { "Content-Type": body instanceof Blob ? "text/tab-separated-values" : "application/json" } });
+    return new Response(payload, { status, headers: { "Content-Type": body instanceof Blob ? "text/tab-separated-values" : "application/json", ...headers } });
   });
   vi.stubGlobal("fetch", fetchMock);
   return calls;
@@ -115,25 +114,71 @@ describe("Cổng nhân viên nối API", () => {
 
     const text = document.body.textContent ?? "";
     expect(text).not.toMatch(/NV\d{4}|PUB_|SRC_/);
-    for (const person of PEOPLE) expect(text).not.toContain(person.name);
     expect(screen.queryByRole("textbox", { name: /Ngưỡng/ })).toBeNull();
   });
 
-  it("sau Fix vẫn Chưa đạt thì khóa nút Xuất và gợi ý ngoại lệ", async () => {
-    serve({
+  it("bản chỉ che nhạy cảm: tách số vi phạm (lý do Chưa đạt) khỏi số mã bị nối đúng", async () => {
+    const two = {
+      run_id: "run-two", kind: "nhay_cam", stage: "audit", passed: false, result: "Chưa đạt",
+      reasons: ["Còn 448 vi phạm luật một node trung gian (phải là 0)."],
+      metrics: { violations: 448, schema_flags: 1959, strongest: "ppr_pagerank", hits: 61, subjects: 600, rate: 61 / 600,
+        wilson_95: [0.08, 0.128], retained_ordinary_fraction: 0.879, median_relative_error: 0.071 },
+      exposed: EXPOSED, exposed_count: 61, seconds: 1,
+    };
+    serve({ "/api/gateway/me": ok(ACCOUNT), "/api/gateway/audit": ok(two) });
+    render(<UserPortal />);
+    await chooseFiles();
+    fireEvent.click(screen.getByRole("button", { name: "Kiểm định dữ liệu" }));
+    expect(await screen.findByText(/61 mã bị phương pháp mạnh nhất nối đúng, trên 600 nhân viên/)).toBeTruthy();
+    expect(screen.getByText(/Quy tắc phát hành \(lý do Chưa đạt\)/)).toBeTruthy();
+    expect(screen.getByText(/448 vi phạm luật một node trung gian · 1\.959 cờ schema G/)).toBeTruthy();
+    expect(screen.getByText(/61 mã bị phương pháp mạnh nhất \(Personalized PageRank\) nối đúng người/)).toBeTruthy();
+  });
+
+  it("sau Fix vẫn Chưa đạt: khóa Xuất, gửi ngoại lệ, được duyệt thì xuất theo ngoại lệ", async () => {
+    const pending = { status: "pending", reason: "Đối tác cần gấp cho kiểm toán quý", requested_at: "2026-12-12T10:00:00+00:00",
+      account: ACCOUNT.email, decided_at: null, decided_by: null, note: null };
+    const approved = { ...pending, status: "approved", decided_at: "2026-12-12T10:05:00+00:00", decided_by: "hoa.nguyen@minhhoa.test",
+      note: "Chỉ gửi cho đối tác A" };
+    const calls = serve({
       "/api/gateway/me": ok(ACCOUNT),
+      "/api/gateway/policy": ok({ version: 2, threshold: 0.05, threshold_max: 0.09, updated_at: null, updated_by: null, relations: { nhay_cam: [], che_het: [] } }),
       "/api/gateway/audit": ok(FULL_AUDIT),
       "/api/gateway/runs/run-full/fix": ok(FULL_FIX_STRICT),
+      "/api/gateway/runs/run-full/exception": (init) => ({ status: 200, body: init?.method === "POST" ? pending : approved }),
+      "/api/gateway/runs/run-full/export": () => ({ status: 200, body: new Blob(["# XUẤT THEO NGOẠI LỆ\n"]),
+        headers: { "Content-Disposition": 'attachment; filename="ban_nhap_da_sua_ngoai_le.tsv"' } }),
     });
     render(<UserPortal />);
     await chooseFiles();
     fireEvent.click(screen.getByRole("button", { name: /Dữ liệu che hết/ }));
     fireEvent.click(screen.getByRole("button", { name: "Kiểm định dữ liệu" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Fix" }));
+    // Trước Fix không có nút ngoại lệ: phải Fix trước.
+    expect(await screen.findByRole("button", { name: "Fix" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Gửi yêu cầu ngoại lệ" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Fix" }));
     expect(await screen.findByText(/vượt ngưỡng 5,0%/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Xuất bản đã sửa" })).toHaveProperty("disabled", true);
     expect(screen.getByText(/Có thể bớt trường gửi đi/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Gửi yêu cầu ngoại lệ" })).toBeTruthy();
+
+    const send = screen.getByRole("button", { name: "Gửi yêu cầu ngoại lệ" });
+    expect(send).toHaveProperty("disabled", true);
+    fireEvent.change(screen.getByLabelText(/Vì sao cần gửi bản này/), { target: { value: "Đối tác cần gấp cho kiểm toán quý" } });
+    fireEvent.click(send);
+    expect(await screen.findByText("Đang chờ Bảo vệ dữ liệu duyệt")).toBeTruthy();
+    const post = calls.find((call) => call.path === "/api/gateway/runs/run-full/exception" && call.init?.method === "POST")!;
+    expect(JSON.parse(String(post.init!.body))).toEqual({ reason: "Đối tác cần gấp cho kiểm toán quý" });
+    expect(screen.getByRole("button", { name: "Xuất bản đã sửa" })).toHaveProperty("disabled", true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Kiểm tra trạng thái" }));
+    expect(await screen.findByText("Đã được duyệt")).toBeTruthy();
+    expect(screen.getByText(/Chỉ gửi cho đối tác A/)).toBeTruthy();
+    const download = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      expect(this.download).toBe("ban_nhap_da_sua_ngoai_le.tsv");
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Xuất theo ngoại lệ" }));
+    expect(await screen.findByText(/Đã xuất ban_nhap_da_sua_ngoai_le.tsv \(theo ngoại lệ\)/)).toBeTruthy();
+    expect(download).toHaveBeenCalledTimes(1);
   });
 
   it("hiện lỗi chính sách kèm bảng quan hệ khác với bản đã duyệt", async () => {

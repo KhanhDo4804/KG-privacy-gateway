@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  ApiError, FILE_FIELDS, audit, exportRun, fix, logout, me, type FileField, type Kind, type RunResult,
+  ApiError, FILE_FIELDS, audit, exceptionStatus, exportRun, fix, getPolicy, logout, me, requestException,
+  type ExceptionView, type FileField, type Kind, type Policy, type RunResult,
 } from "./api";
 import type { DataType } from "./data";
-import { METHOD_LABELS, intervalOf, pct, readFullThreshold, releaseGates } from "./gates";
+import { FULL_THRESHOLD_DEFAULT, METHOD_LABELS, intervalOf, pct, releaseGates } from "./gates";
 import { Logo, initials, saveAccount, signOut, type Account } from "./Logo";
 import PolicyView from "./PolicyView";
 
@@ -14,7 +15,7 @@ const FIX_HINT: Record<DataType, string> = {
 };
 const FAIL_HINT = "Có thể bớt trường gửi đi, chuyển sang dữ liệu chỉ che nhạy cảm, hoặc gửi yêu cầu ngoại lệ.";
 
-type Busy = "" | "audit" | "fix" | "export";
+type Busy = "" | "audit" | "fix" | "export" | "exception";
 
 const Check = () => (
   <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -39,6 +40,7 @@ function FileSlot({ label, name, accept, onPick }: { label: string; name: string
   );
 }
 
+const num = (value: number) => value.toLocaleString("vi-VN");
 const percentOrDash = (value: number | null | undefined) => (value === null || value === undefined ? "–" : pct(value));
 
 function ErrorBanner({ error }: { error: ApiError }) {
@@ -61,6 +63,58 @@ function ErrorBanner({ error }: { error: ApiError }) {
   );
 }
 
+const EXCEPTION_TEXT: Record<ExceptionView["status"], { chip: string; text: string }> = {
+  pending: { chip: "gw-chip warn", text: "Đang chờ Bảo vệ dữ liệu duyệt" },
+  approved: { chip: "gw-chip ok", text: "Đã được duyệt" },
+  rejected: { chip: "gw-chip bad", text: "Bị từ chối" },
+};
+const at = (iso: string | null) => (iso ? new Date(iso).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" }) : "");
+
+function ExceptionPanel({ exception, busy, onSend, onCheck }: {
+  exception: ExceptionView | null; busy: boolean; onSend: (reason: string) => void; onCheck: () => void;
+}) {
+  const [reason, setReason] = useState("");
+  const canSend = !exception || exception.status === "rejected";
+  const enough = reason.trim().length >= 10;
+  return (
+    <div className="gw-card" aria-label="Yêu cầu ngoại lệ" role="region" style={{ gap: 12 }}>
+      <div className="gw-row" style={{ alignItems: "baseline", gap: 10 }}>
+        <h2 className="gw-h2" style={{ fontSize: 18 }}>Yêu cầu ngoại lệ</h2>
+        {exception && <span className={EXCEPTION_TEXT[exception.status].chip}>{EXCEPTION_TEXT[exception.status].text}</span>}
+      </div>
+      {exception && (
+        <div className="gw-stack" style={{ gap: 4, fontSize: 14 }}>
+          <span><span className="gw-muted">Lý do đã gửi ({at(exception.requested_at)}):</span> {exception.reason}</span>
+          {exception.status !== "pending" && (
+            <span><span className="gw-muted">Bảo vệ dữ liệu ({at(exception.decided_at)}):</span> {exception.note || "Không ghi chú."}</span>
+          )}
+          {exception.status === "approved" && (
+            <span className="gw-small">Bản xuất theo ngoại lệ có tên ban_nhap_da_sua_ngoai_le.tsv và dòng đầu ghi rõ bản này chưa đạt cổng phát hành.</span>
+          )}
+        </div>
+      )}
+      {exception?.status === "pending" && (
+        <div className="gw-row">
+          <button type="button" className="gw-btn-sec" onClick={onCheck} disabled={busy}>Kiểm tra trạng thái</button>
+        </div>
+      )}
+      {canSend && (
+        <div className="gw-field">
+          <label htmlFor="gw-exception-reason">{exception ? "Gửi lại với lý do mới" : "Vì sao cần gửi bản này dù chưa đạt? (ít nhất 10 ký tự)"}</label>
+          <textarea id="gw-exception-reason" className="gw-input" rows={3} maxLength={1000} style={{ height: "auto", padding: "10px 12px" }}
+            value={reason} onChange={(event) => setReason(event.target.value)} />
+          <div className="gw-row">
+            <button type="button" className="gw-btn-sec" disabled={!enough || busy} onClick={() => onSend(reason.trim())}>
+              {busy ? "Đang gửi…" : "Gửi yêu cầu ngoại lệ"}
+            </button>
+            <span className="gw-small">Bảo vệ dữ liệu xem kết quả kiểm định và quyết định; mọi bước đều ghi vào nhật ký.</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function UserPortal() {
   const [account, setAccount] = useState<Account | null>(null);
   const [type, setType] = useState<DataType>("two");
@@ -69,18 +123,23 @@ export default function UserPortal() {
   const [error, setError] = useState<ApiError | null>(null);
   const [audited, setAudited] = useState<RunResult | null>(null);
   const [fixed, setFixed] = useState<RunResult | null>(null);
-  const [sent, setSent] = useState(false);
-  const [exported, setExported] = useState(false);
+  const [exception, setException] = useState<ExceptionView | null>(null);
+  const [exported, setExported] = useState("");
+  const [policy, setPolicy] = useState<Policy | null>(null);
   const [showPolicy, setShowPolicy] = useState(false);
 
   useEffect(() => {
     let live = true;
-    me().then((value) => { if (live) { setAccount(value); saveAccount(value); } })
-      .catch(() => { if (live) window.location.assign("/login"); });
+    me().then((value) => {
+      if (!live) return;
+      setAccount(value);
+      saveAccount(value);
+      getPolicy().then((current) => { if (live) setPolicy(current); }).catch(() => { /* ngưỡng lấy từ kết quả kiểm định */ });
+    }).catch(() => { if (live) window.location.assign("/login"); });
     return () => { live = false; };
   }, []);
 
-  const reset = () => { setAudited(null); setFixed(null); setError(null); setSent(false); setExported(false); };
+  const reset = () => { setAudited(null); setFixed(null); setError(null); setException(null); setExported(""); };
   const pickType = (next: DataType) => { setType(next); reset(); };
   const pickFile = (field: FileField) => (file: File) => { setFiles((current) => ({ ...current, [field]: file })); reset(); };
   const ready = FILE_FIELDS.every(({ field }) => files[field]) && !busy;
@@ -104,13 +163,21 @@ export default function UserPortal() {
   const startFix = () => run("fix", async () => { if (audited) setFixed(await fix(audited.run_id)); });
   const startExport = () => run("export", async () => {
     if (!audited) return;
-    const blob = await exportRun(audited.run_id);
+    const { blob, name } = await exportRun(audited.run_id);
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = "ban_nhap_da_sua.tsv";
+    link.download = name;
     link.click();
     URL.revokeObjectURL(link.href);
-    setExported(true);
+    setExported(name);
+  });
+  const sendException = (reason: string) => run("exception", async () => {
+    if (audited) setException(await requestException(audited.run_id, reason));
+  });
+  const checkException = () => run("exception", async () => {
+    if (!audited) return;
+    const current = await exceptionStatus(audited.run_id);
+    setException(current.status ? current as ExceptionView : null);
   });
   const signOutNow = async () => {
     try { await logout(); } catch { /* vẫn rời trang */ }
@@ -120,7 +187,7 @@ export default function UserPortal() {
 
   const shown = fixed ?? audited;
   const metrics = shown?.metrics;
-  const threshold = audited?.kind === "che_het" ? audited.metrics.threshold : readFullThreshold();
+  const threshold = audited?.kind === "che_het" ? audited.metrics.threshold : policy?.threshold ?? FULL_THRESHOLD_DEFAULT;
   const gates = releaseGates(threshold);
   const passed = Boolean(shown?.passed);
   const gateChip = passed ? { cls: "gw-chip ok", text: "Đạt" } : { cls: "gw-chip bad", text: "Chưa đạt" };
@@ -186,7 +253,7 @@ export default function UserPortal() {
             ))}
           </div>
           <span className="gw-small">quan_he.csv phải khớp chính sách quan hệ Bảo vệ dữ liệu đã duyệt cho loại dữ liệu này.</span>
-          {showPolicy && <PolicyView id="gw-policy" onClose={() => setShowPolicy(false)} />}
+          {showPolicy && <PolicyView id="gw-policy" kind={KIND[type]} onClose={() => setShowPolicy(false)} />}
           <div className="gw-row">
             <button type="button" className="gw-btn gw-btn-lg" disabled={!ready} onClick={startAudit}>
               {busy === "audit" ? "Đang kiểm định…" : "Kiểm định dữ liệu"}
@@ -232,7 +299,9 @@ export default function UserPortal() {
               <div className="gw-card" style={{ gap: 6, padding: 20 }}>
                 <span className="gw-small" style={{ fontWeight: 600, color: "#475569" }}>{full ? "Tỉ lệ đoán đúng" : "Người có thể bị nhận ra"}</span>
                 <span style={{ fontSize: 40, lineHeight: 1.1, fontWeight: 700, letterSpacing: "-0.02em", color: pctColor }}>{pct(metrics.rate)}</span>
-                <span className="gw-muted" style={{ fontSize: 14 }}>{metrics.hits} trên {metrics.subjects} nhân viên · {METHOD_LABELS[metrics.strongest] ?? metrics.strongest}</span>
+                <span className="gw-muted" style={{ fontSize: 14 }}>
+                  {metrics.hits} mã bị phương pháp mạnh nhất nối đúng, trên {metrics.subjects} nhân viên · {METHOD_LABELS[metrics.strongest] ?? metrics.strongest}
+                </span>
                 {full ? (
                   <>
                     <span className="gw-small" style={{ fontSize: 14, color: "#334155" }}>Khoảng tin cậy 95%: {intervalOf(metrics.wilson_95[0], metrics.wilson_95[1])}</span>
@@ -240,14 +309,17 @@ export default function UserPortal() {
                     <span className="gw-small">Truy vấn: {metrics.queries.exact} đúng · {metrics.queries.coarse} gộp · {metrics.queries.lost} mất</span>
                   </>
                 ) : (
-                  <span className="gw-small" style={{ fontSize: 14, color: "#334155" }}>
-                    {metrics.violations} vi phạm · {metrics.schema_flags} cờ schema G · giữ {pct(metrics.retained_ordinary_fraction)} fact thường · sai số trung vị {percentOrDash(metrics.median_relative_error)}
+                  <>
+                  <span className="gw-small" style={{ fontSize: 14, color: "#334155", borderTop: "1px solid #E2E8F0", paddingTop: 8, marginTop: 4 }}>
+                    <b style={{ fontWeight: 600 }}>Quy tắc phát hành{metrics.violations > 0 || metrics.schema_flags > 0 ? " (lý do Chưa đạt)" : ""}:</b>{" "}
+                    {num(metrics.violations)} vi phạm luật một node trung gian · {num(metrics.schema_flags)} cờ schema G ·
+                    giữ {pct(metrics.retained_ordinary_fraction)} fact thường · sai số trung vị {percentOrDash(metrics.median_relative_error)}
                   </span>
+                  <span className="gw-small">Vi phạm đếm mã ANO_ có chung node trung gian với đúng người; khác với số mã bị nối đúng ở trên.</span>
+                  </>
                 )}
               </div>
             </div>
-
-            {sent && !passed && <div role="status" className="gw-banner info">Đã gửi yêu cầu ngoại lệ. Bộ phận Bảo vệ dữ liệu sẽ xem xét và phản hồi trong cổng này.</div>}
 
             {fixed?.steps && (
               <div className="gw-card" style={{ borderColor: passed ? "#BBF7D0" : "#E2E8F0" }}>
@@ -258,7 +330,7 @@ export default function UserPortal() {
                       <span className="gw-small" style={{ color: "#475569" }}>{step.label}</span>
                       <span style={{ fontSize: 20, fontWeight: 700 }}>{pct(step.metrics.rate)}</span>
                       <span className="gw-small">
-                        {step.metrics.hits} người · {full ? `cận trên ${pct(step.metrics.wilson_95[1])}` : `${step.metrics.violations} vi phạm`} · {step.changed.toLocaleString("vi-VN")} cạnh đã đổi · {step.passed ? "Đạt" : "Chưa đạt"}
+                        {step.metrics.hits} mã nối đúng · {full ? `cận trên ${pct(step.metrics.wilson_95[1])}` : `${num(step.metrics.violations)} vi phạm`} · {step.changed.toLocaleString("vi-VN")} cạnh đã đổi · {step.passed ? "Đạt" : "Chưa đạt"}
                       </span>
                     </div>
                   ))}
@@ -281,7 +353,7 @@ export default function UserPortal() {
             <div className="gw-card">
               <div className="gw-row" style={{ alignItems: "baseline", gap: 8 }}>
                 <h2 className="gw-h2" style={{ fontSize: 18 }}>{fixed ? "Mã từng bị nhận ra trước Fix" : "Mã có thể bị nhận ra"}</h2>
-                <span className="gw-small">{audited.exposed_count} mã bị phương pháp mạnh nhất nối đúng người{fixed ? ` · sau Fix còn ${fixed.exposed_count}` : ""}. Chỉ hiện mã ẩn danh; tên thật chỉ Bảo vệ dữ liệu xem được.</span>
+                <span className="gw-small">{audited.exposed_count} mã bị phương pháp mạnh nhất ({METHOD_LABELS[audited.metrics.strongest] ?? audited.metrics.strongest}) nối đúng người{fixed ? ` · sau Fix còn ${fixed.exposed_count}` : ""}. Chỉ hiện mã ẩn danh; tên thật chỉ Bảo vệ dữ liệu xem được.</span>
               </div>
               {audited.exposed.length > 0 ? (
                 <ul aria-label="Mã ẩn danh bị nhận ra" className="gw-row" style={{ listStyle: "none", margin: 0, padding: 0, gap: 6, maxHeight: 180, overflowY: "auto" }}>
@@ -295,24 +367,32 @@ export default function UserPortal() {
                 <>
                   <button type="button" className="gw-btn" onClick={startExport} disabled={busy !== ""}>{busy === "export" ? "Đang xuất…" : "Xuất bản đã sửa"}</button>
                   <button type="button" className="gw-btn-sec" onClick={reset}>Kiểm định lại</button>
-                  {exported && <span role="status" style={{ fontSize: 14, color: "#15803D", fontWeight: 500 }}>Đã xuất ban_nhap_da_sua.tsv và ghi vào nhật ký</span>}
+                  {exported && <span role="status" style={{ fontSize: 14, color: "#15803D", fontWeight: 500 }}>Đã xuất {exported} và ghi vào nhật ký</span>}
+                </>
+              ) : fixed && exception?.status === "approved" ? (
+                <>
+                  <button type="button" className="gw-btn" onClick={startExport} disabled={busy !== ""}>{busy === "export" ? "Đang xuất…" : "Xuất theo ngoại lệ"}</button>
+                  <button type="button" className="gw-btn-sec" onClick={reset}>Kiểm định lại</button>
+                  {exported && <span role="status" style={{ fontSize: 14, color: "#B45309", fontWeight: 500 }}>Đã xuất {exported} (theo ngoại lệ) và ghi vào nhật ký</span>}
                 </>
               ) : fixed ? (
                 <>
                   <button type="button" className="gw-btn-sec" disabled><Lock size={16} />Xuất bản đã sửa</button>
                   <button type="button" className="gw-btn-sec" onClick={reset}>Kiểm định lại</button>
-                  <button type="button" className="gw-btn-sec" onClick={() => setSent(true)}>Gửi yêu cầu ngoại lệ</button>
                   <span className="gw-small" style={{ fontSize: 14 }}>{FAIL_HINT}</span>
                 </>
               ) : (
                 <>
                   <button type="button" className="gw-btn" style={{ padding: "0 28px" }} onClick={startFix} disabled={busy !== ""}>{busy === "fix" ? "Đang Fix…" : "Fix"}</button>
-                  <button type="button" className="gw-btn-sec" onClick={() => setSent(true)}>Gửi yêu cầu ngoại lệ</button>
                   <button type="button" className="gw-btn-sec" disabled><Lock size={16} />Xuất bản đã sửa</button>
                   <span className="gw-small">{FIX_HINT[type]}</span>
                 </>
               )}
             </div>
+
+            {fixed && !passed && (
+              <ExceptionPanel exception={exception} busy={busy === "exception"} onSend={sendException} onCheck={checkException} />
+            )}
           </section>
         )}
       </main>

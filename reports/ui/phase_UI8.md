@@ -77,7 +77,8 @@ Giữ lại: toàn bộ backend, `reports/v3/` (kết quả nghiên cứu, có P
 
 ## Dữ liệu trên màn hình
 
-Cổng nhân viên lấy số từ API (mục "API màn nhân viên"). Cổng admin chưa nối API: mọi số lấy từ `data.ts` và `gates.ts`.
+Từ phần API admin (B), mọi màn đều lấy số từ API. `data.ts` chỉ còn phần mô tả tĩnh: tên hiển thị của quan hệ, quy tắc Fix,
+mô hình kênh và nhiễu của KG công khai. Danh sách dưới đây là các số nghiên cứu mà màn hình phải khớp.
 
 - **Số nghiên cứu thật** (seed 4242):
   - Hai khóa v3.3 corpus 15 (Phase N): PPR nối đúng 61/600 (10,17%), 448 vi phạm, 84 fact nhạy cảm
@@ -91,8 +92,6 @@ Cổng nhân viên lấy số từ API (mục "API màn nhân viên"). Cổng ad
     - truy vấn 6 đúng, 3 gộp, 0 mất sau Fix; giữ nguyên giá trị chi tiết 49% sau bước 1, 47% sau bước 2.
   - KG công khai: 1.648 / 2.091 / 2.504 hồ sơ ở mức thấp/vừa/cao (báo cáo UI7). Mô hình kênh và nhiễu lấy từ
     `plan_v3_2.json`.
-- **Minh họa:** tên người, 8 lần kiểm định trên dashboard, điểm 9 phương pháp của từng người ở
-  `/admin/run`, đồ thị KG công khai thu nhỏ.
 
 ## Cổng phát hành
 
@@ -112,8 +111,7 @@ Cổng nhân viên lấy số từ API (mục "API màn nhân viên"). Cổng ad
   - Trạng thái "Chưa có kết quả" (`pending`) đã bỏ, vì cả hai loại dữ liệu đều đã có số.
 - **Admin:**
   - `/admin/policy` có ô chỉnh ngưỡng bản che hết: chỉ nhận giá trị > 0 và ≤ 9%, kèm dòng nguồn EMA / Health
-    Canada. Lưu thì ghi vào nhật ký. Bản mẫu lưu ngưỡng và nhật ký trong `localStorage` của trình duyệt, chưa
-    có API chính sách.
+    Canada. Từ phần B, ngưỡng lưu ở máy chủ (`policy.json`), mỗi lần đổi tăng phiên bản chính sách và ghi nhật ký.
   - `/admin` và `/admin/run` có bảng thang Fix bản che hết: kết quả theo cổng mới, kèm cổng cũ làm số tham khảo.
 
 ## Bộ file demo
@@ -333,7 +331,7 @@ Hai ngoại lệ:
 - Cookie không có cờ `Secure` vì bản demo chạy http cục bộ. Khi chạy https thì đặt `cookie_secure: true` trong
   `gateway_config.json`. Chưa có giới hạn số lần đăng nhập sai.
 - Vite đã có proxy `/api` sang 8080 từ trước, không cần sửa.
-- **Khoảng trống:** màn admin `/admin/policy` vẫn lưu ngưỡng trong `localStorage`, còn máy chủ đọc `policy.json`. Đổi
+- **Khoảng trống (đã xử lý ở phần B):** màn admin `/admin/policy` vẫn lưu ngưỡng trong `localStorage`, còn máy chủ đọc `policy.json`. Đổi
   ngưỡng trên màn admin chưa ảnh hưởng tới API. Việc này thuộc phần API admin.
 
 ### Chạy thử trên trình duyệt
@@ -351,6 +349,237 @@ chọn 4 file của bộ demo seed 4242, Kiểm định, Fix, Xuất. Thời gia
 - Lúc đang chạy, nút hiện "Đang kiểm định…" và bị khóa.
 - Trang không chứa `NV\d{4}`, `PUB_` hay `SRC_` ở cả hai bộ.
 - Hai lần kiểm định này được lưu trong `data/private/gateway_runs/`.
+
+## API admin (A)
+
+Ngày 12/12/2026. Lưu trữ vẫn là file trong `data/private/`, chưa dùng PostgreSQL. Cách chấm, ngưỡng và thang Fix không
+đổi: điểm từng người được tính lại bằng đúng hàm của lần kiểm định (`predict_subject`, cùng đồ thị, seed và nhãn đối chứng).
+
+### Code
+
+| File | Vai trò |
+|---|---|
+| `audit_demo/gateway.py` | Nhật ký JSONL, các endpoint `/api/gateway/admin/*`, bộ nhớ đệm 4 chỉ mục chấm (theo lần chạy và bước) |
+| `risk_engine/gateway_people.py` | Bằng chứng của một mã `ANO_`: giá trị chung, top-5 của phương pháp mạnh nhất, ứng viên đúng, bảng 9 phương pháp |
+| `risk_engine/gateway_audit.py` | Kết quả lưu thêm điểm tổng 9 phương pháp và cổng cũ (chỉ trong `run.json`, không trả cho nhân viên) |
+| `web/src/gateway/AdminDashboard.tsx`, `AdminRun.tsx`, `AdminLog.tsx`, `EvidenceGraph.tsx`, `FullMaskGateTable.tsx`, `AdminLayout.tsx`, `adminFormat.ts` | Màn admin gọi API |
+
+`data.ts` bỏ các lần kiểm định, người và điểm mẫu; chỉ còn dữ liệu của trang Chính sách và KG công khai.
+
+### Nhật ký
+
+`data/private/gateway_log.jsonl`, chỉ ghi thêm, mỗi dòng một JSON: `at`, `account`, `role`, `action`, `run_id` và vài trường
+mô tả (`kind`, `result`, `steps`, `target` là mã `ANO_`, `stage`, `error`).
+- Hành động: `login`, `login_failed`, `logout`, `audit`, `audit_rejected` (lỗi chính sách hoặc định dạng), `fix`, `export`,
+  `view_person`.
+- Không ghi mã NV, `PUB_`, `SRC_`, nội dung file hay đáp án. Test quét cả file nhật ký.
+
+### Endpoint
+
+Mọi endpoint dưới `/api/gateway/admin/` cần phiên của vai trò admin. Tài khoản user nhận 404 "Không tìm thấy.", chưa đăng
+nhập nhận 401. Phản hồi có `Cache-Control: no-store`.
+
+| Endpoint | Trả về |
+|---|---|
+| `GET /admin/summary` | Số lần chạy, số tài khoản, theo loại dữ liệu: Đạt / Chưa đạt (kết quả cuối, sau Fix nếu đã Fix), số đã Fix, đã xuất, đếm theo trạng thái; 8 lần chạy gần nhất; ngưỡng và KG công khai đang dùng |
+| `GET /admin/runs` | Mọi lần chạy của mọi tài khoản: người gửi, loại, trạng thái, số của cổng trước và sau Fix, số lần xuất |
+| `GET /admin/runs/{id}` | Thêm: lý do Chưa đạt, mọi số của cổng, điểm tổng 9 phương pháp (đúng, tỉ lệ, Wilson, MRR) trước và sau Fix, các bước Fix, danh sách mã `ANO_` bị nối đúng, kích thước file |
+| `GET /admin/runs/{id}/people/{ano}?stage=audit\|fix` | Bằng chứng một mã (mục dưới) |
+| `GET /admin/log?offset=&limit=` | Nhật ký, mới nhất trước; `limit` từ 1 đến 200 |
+| `GET /admin/reference/full-mask-ladder` | `reports/v3/full_mask_gate_percent.json` nguyên văn, kèm ghi chú "số tính sẵn của bộ demo, chỉ để tham khảo" |
+
+### Chi tiết từng người (ngoại lệ)
+
+`GET /admin/runs/{id}/people/{ano}` là ngoại lệ duy nhất cho quy tắc "bảng ánh xạ không đưa ra API web". Bạn đã đồng ý; dòng
+ngoại lệ nằm trong `AGENTS.md` ngay dưới quy tắc gốc và trong `docs/GATEWAY_APP.md` mục 5.
+- Chỉ vai trò admin. Mỗi lần xem thành công ghi đúng một dòng `view_person`. Mã không có trong lần chạy trả 404, không ghi.
+- Ứng viên chỉ hiện bằng mã NV. Bản che hết hiện "Hồ sơ công khai của NV…" hoặc "Người ngoài công ty", không có `PUB_`,
+  `SRC_` hay họ tên. Không có chức năng xuất CSV.
+- Nội dung:
+  - đồ thị: mã `ANO_`, fact nhạy cảm của mã đó, tối đa 12 giá trị chung với các ứng viên được hiện, top-5 của phương pháp
+    mạnh nhất kèm điểm và hạng, đánh dấu ứng viên đúng; nếu ứng viên đúng ngoài top-5 thì thêm vào kèm hạng thật;
+  - bảng 9 phương pháp: ứng viên top-1 (hoặc hòa điểm và số ứng viên hòa), điểm, độ chênh với top-2, hạng của ứng viên đúng
+    (1 + số ứng viên điểm cao hơn, kèm số hòa), đúng hay sai. Hai phương pháp ngẫu nhiên hiện cỡ quần thể bốc thăm.
+- Kiểm tra khớp: với mọi mã trong danh sách bị lộ của cả hai bộ demo, top-1 của phương pháp mạnh nhất là đúng người
+  (61/61, 196/196). Sau Fix bản che hết, đếm lại trên 600 mã ra đúng 25.
+- Thời gian: dựng chỉ mục 0,05 giây (chỉ che nhạy cảm) đến 0,2 giây (che hết); mỗi người 1–4 ms.
+
+### Giao diện
+
+- `/admin`: ô số, thanh theo loại dữ liệu và trạng thái, ngưỡng đang áp dụng, 8 lần chạy gần nhất (liên kết tới chi tiết),
+  bảng thang Fix tham khảo ở ba mức KG công khai, 8 dòng nhật ký mới nhất.
+- `/admin/run`: không có `id` thì hiện danh sách lần chạy để chọn; có `?id=` thì hiện:
+  - số của cổng trước hoặc sau Fix (nút chuyển);
+  - danh sách mã bị nối đúng, có ô tìm;
+  - bấm một mã mới tải bằng chứng, không tự tải khi mở trang, để mỗi dòng nhật ký ứng với một lần bấm;
+  - đồ thị Cytoscape ba cột; đáp án (dấu ✓, hạng của ứng viên đúng, cột Đúng người) ẩn tới khi bấm "Hiện đáp án cục bộ";
+  - bảng điểm tổng 9 phương pháp; bảng thang Fix tham khảo nếu là bản che hết.
+- `/admin/log`: bảng nhật ký, 50 dòng mỗi trang.
+- `AdminLayout` lấy vai trò từ `GET /me`: chưa đăng nhập về `/login`, tài khoản user về `/user`. Đăng xuất gọi API.
+- Màn nhân viên (sửa nhỏ): bản chỉ che nhạy cảm tách hai con số. "61 mã bị phương pháp mạnh nhất nối đúng" ở ô % và danh
+  sách mã; "Quy tắc phát hành (lý do Chưa đạt): 448 vi phạm luật một node trung gian · 1.959 cờ schema G …" thành dòng riêng,
+  kèm câu giải thích hai số khác nhau.
+
+### Chỗ phải tự quyết
+
+- **Đáp án ẩn trên màn tới khi bấm**, dù API đã trả: giữ đúng hành vi "Hiện đáp án cục bộ" của bản mẫu. Nhật ký ghi theo lần
+  tải, không theo lần bấm hiện.
+- **Ứng viên của bản che hết là hồ sơ công khai**, nên hiện "Hồ sơ công khai của NV…" thay cho `PUB_`. Hồ sơ của người ngoài
+  ghi "Người ngoài công ty".
+- **Giá trị chung giới hạn 12**, xếp theo số ứng viên cùng nối rồi bậc tăng dần; còn lại ghi "còn N giá trị khác".
+- **Trang chi tiết đọc file đã lưu của lần chạy**, với cài đặt của chính lần đó (seed, mức, ngưỡng), không theo cài đặt hiện tại.
+  Bản sau Fix được dựng lại bằng đúng các bước đã chạy.
+- **Nút "Tải ảnh đồ thị" (PNG) vẫn giữ** như bản mẫu đã duyệt. Ảnh có mã NV; nút này chạy trong trình duyệt nên không ghi nhật
+  ký riêng. Đề bài chỉ cấm xuất CSV; nếu muốn chặt hơn thì bỏ nút này.
+- **Ngoại lệ chờ duyệt** chưa có API ở phần A nên bỏ khỏi dashboard. Phần B đã thêm lại.
+- **Điểm tổng 9 phương pháp** chỉ có ở lần chạy mới; lần chạy cũ (trước phần A) hiện thiếu bảng này.
+
+### Chạy thử trên trình duyệt
+
+Edge 159 headless qua DevTools Protocol, bản build, máy chủ cổng 8080. Lan Trần kiểm định và Fix bộ demo seed 4242 (cả hai
+loại), rồi Hoa Nguyễn mở từng lần chạy từ dashboard và bấm mã bị lộ đầu tiên.
+
+| Bước | Chỉ che nhạy cảm v3.3 | Che hết |
+|---|---:|---:|
+| Nhân viên: kiểm định / Fix | 1,57 s / 0,89 s | 4,93 s / 2,68 s |
+| Admin: mở chi tiết lần chạy | 0,09 s | 0,09 s |
+| Admin: bấm một mã đến khi có đồ thị | 0,18 s (`ANO_00022`) | 0,42 s (`ANO_00003`) |
+
+- Dashboard hiện đúng 61/600 → 0/600 và 196/600 → 25/600. Bảng thang Fix ở mức vừa: "thang dừng ở đây" ở bước 1.
+- `ANO_00022`: PPR chọn đúng NV0028 (hạng 1); Jaccard chọn sai, hạng của người đúng là 32. `ANO_00003`: Jaccard, Adamic–Adar,
+  Resource Allocation và PPR chọn đúng; Common Neighbors hòa 3 ứng viên.
+- Nhật ký có đủ các dòng đăng nhập, kiểm định, Fix và hai dòng "xem chi tiết người" ứng với hai lần bấm.
+- Thời gian kiểm định trên trình duyệt chậm hơn lần đo trước (0,96 s và 3,34 s) vì máy chạy song song việc khác.
+
+## API admin (B)
+
+Ngày 12/12/2026. Chính sách, ngoại lệ và KG công khai nối API; lưu trữ vẫn là file trong `data/private/`. Cách chấm, ngưỡng
+mặc định và thang Fix không đổi.
+
+### Code
+
+| File | Vai trò |
+|---|---|
+| `audit_demo/gateway_policy.py` | `PolicyStore`: đọc và ghi chính sách đã duyệt (`policy.json` và `quan_he.csv` của từng loại), số phiên bản, kiểm tra thay đổi |
+| `audit_demo/gateway.py` | Endpoint chính sách, ngoại lệ, KG công khai; lần kiểm định lưu phiên bản chính sách; xuất theo ngoại lệ |
+| `risk_engine/gateway_public_kg.py` | Tổng số và đồ thị con của KG công khai, không có liên kết tới công ty |
+| `risk_engine/export_gateway.py` | Phần admin giữ trả thêm `public_web/entity_aliases.json`, chỉ để đếm hồ sơ theo kênh |
+| `web/src/gateway/AdminPolicy.tsx`, `PolicyView.tsx` | Màn chính sách (admin sửa) và khung chính sách (nhân viên chỉ xem) |
+| `web/src/gateway/ExceptionReview.tsx`, `AdminDashboard.tsx`, `AdminRun.tsx`, `UserPortal.tsx` | Gửi, xem và duyệt ngoại lệ |
+| `web/src/gateway/AdminPublicKG.tsx`, `PublicKgGraph.tsx` | KG công khai, vẽ bằng Sigma |
+
+`gates.ts` bỏ các hàm lưu ngưỡng và nhật ký trong `localStorage`. `data.ts` bỏ bảng quan hệ mẫu, nhật ký mẫu và đồ thị KG mẫu.
+
+### Chính sách
+
+| Endpoint | Ai | Việc |
+|---|---|---|
+| `GET /policy` | mọi phiên | Phiên bản, ngưỡng, ai sửa lần cuối và lúc nào, bảng quan hệ của hai loại (đủ 5 cột) |
+| `GET /policy/{kind}/quan_he.csv` | mọi phiên | `quan_he.csv` hiện hành, để pipeline và nhân viên lấy bản mới sau khi chính sách đổi |
+| `GET /admin/policy` | admin | Như trên, thêm giá trị được sửa của từng cột và 20 lần đổi gần nhất (từ nhật ký) |
+| `PUT /admin/policy` `{version, threshold?, relations?}` | admin | Ghi thay đổi, trả danh sách cũ → mới |
+
+- Ngưỡng chỉ nhận 0 < t ≤ 0,09. Mọi giá trị khác trả 422.
+- Bảng quan hệ chỉ sửa được `loai` và `nguoi_ngoai_biet`. Sửa `kieu_dau`, `kieu_duoi`, `chieu_xuoi` hay tên quan hệ đều trả 422.
+- `version` là phiên bản admin đang sửa. Nếu chính sách đã đổi trong lúc đó, máy chủ trả 409.
+- Mỗi lần lưu có thay đổi thì tăng phiên bản thêm 1 và ghi một dòng `policy_change` (`version_from`, `version_to`, danh sách
+  "cũ → mới"). Lưu mà không đổi gì thì giữ phiên bản và không ghi nhật ký.
+- File được ghi qua file tạm rồi đổi tên. `quan_he.csv` ghi lại đúng định dạng của lệnh xuất, nên chỉ ô bị sửa thay đổi. Đã
+  kiểm tra: đọc rồi ghi lại hai bản đã duyệt ra đúng từng byte.
+- Mỗi lần kiểm định lưu `policy_version`. Fix trả 409 nếu phiên bản đã khác ("Chính sách đã đổi từ phiên bản X sang Y từ lúc kiểm
+  định, hãy kiểm định lại.").
+- Màn admin: ô ngưỡng; bảng quan hệ theo loại dữ liệu (thường, nhạy cảm, danh mục), có ô chọn cho hai cột sửa được; khung
+  "thay đổi chưa lưu"; nút "Lưu thành v{n+1}"; lịch sử thay đổi; tải `quan_he.csv`.
+- Màn nhân viên: "Xem chính sách" đọc `GET /policy` theo loại dữ liệu đang chọn, không có ô sửa nào. Ngưỡng ghi trên màn lấy
+  từ kết quả kiểm định hoặc từ chính sách hiện hành.
+
+### Ngoại lệ
+
+| Endpoint | Ai | Việc |
+|---|---|---|
+| `POST /runs/{id}/exception` `{reason}` | nhân viên của lần chạy | Gửi yêu cầu. Chỉ khi sau Fix vẫn Chưa đạt; lý do 10–1.000 ký tự |
+| `GET /runs/{id}/exception` | nhân viên của lần chạy | Trạng thái, ghi chú của Bảo vệ dữ liệu |
+| `GET /admin/exceptions` | admin | Mọi yêu cầu, đang chờ trước |
+| `POST /admin/exceptions/{id}` `{decision: approve\|reject, note}` | admin | Duyệt hoặc từ chối, kèm ghi chú |
+
+- Trạng thái lần chạy thêm `exception_pending`, `exception_approved`, `exception_rejected`. Tổng hợp dashboard có số ngoại lệ đang chờ.
+- Được duyệt thì `GET /runs/{id}/export` cho tải dù sau Fix Chưa đạt. Khi đó:
+  - file tên `ban_nhap_da_sua_ngoai_le.tsv`;
+  - dòng đầu là `# XUẤT THEO NGOẠI LỆ: bản này CHƯA ĐẠT cổng phát hành. Lần kiểm định <run_id>, duyệt bởi <email> lúc <thời điểm>.`;
+  - lần xuất lưu `exception: true` trong `run.json` và nhật ký.
+- Nhật ký: `exception_request`, `exception_approve`, `exception_reject` (kèm ghi chú, cắt ở 300 ký tự), `export` (kèm tên file
+  và `exception`).
+- Giao diện:
+  - nhân viên chỉ thấy khung "Yêu cầu ngoại lệ" sau khi Fix mà vẫn Chưa đạt. Trước Fix không còn nút gửi ngoại lệ;
+  - nhân viên có nút "Kiểm tra trạng thái"; khi được duyệt, nút chính đổi thành "Xuất theo ngoại lệ";
+  - dashboard có mục "Ngoại lệ chờ duyệt" (ô ghi chú, nút Duyệt / Từ chối) và các yêu cầu đã quyết gần đây;
+  - trang chi tiết lần chạy có cùng khối duyệt và ghi phiên bản chính sách của lần chạy.
+
+### KG công khai
+
+`GET /admin/public-kg?exposure=low|mid|high&focus=<node>&limit=10..300` (chỉ admin; mặc định mức của máy chủ, 150 node).
+
+- `totals`: số node, cạnh, hồ sơ; node theo kiểu; cạnh theo quan hệ; hồ sơ và fact theo kênh công khai; số hồ sơ ở ba mức
+  (1.648 / 2.091 / 2.504, khớp báo cáo UI7).
+- `suggestions`: 20 giá trị chung nối nhiều nhất, để chọn node trung tâm.
+- `subgraph`: đồ thị con quanh node trung tâm, mặc định là giá trị nối nhiều nhất (Hà Nội).
+  - Vòng 1 là các hàng xóm nối nhiều nhất, tối đa 1/3 số node.
+  - Phần còn lại là vòng 2: các node mà vòng 1 cùng nối, xếp theo số lần được nối chung.
+  - Mức vừa, quanh Hà Nội: 150 node, 541 cạnh (49 hồ sơ, 101 giá trị).
+- Không có bảng định danh hồ sơ công khai, bảng gộp hồ sơ, mã NV hay `SRC_`. Hồ sơ chỉ hiện bằng mã `PUB_`, không hiện tên
+  ghi trên hồ sơ. `focus` không có trong KG trả 404.
+- Màn `/admin/public-kg`: nút ba mức, 4 ô số, ô chọn node trung tâm, đồ thị Sigma (bấm một node để xem bậc và chuyển
+  sang xem quanh node đó), ba bảng đếm, bảng mô hình kênh và nhiễu (mô tả theo `plan_v3_2.json`).
+
+### Chỗ phải tự quyết
+
+- **Fix trả 409 khi phiên bản chính sách khác, kể cả khi chỉ đổi ngưỡng.** Lần kiểm định đã chấm theo ngưỡng cũ, nên kết quả
+  "Đạt / Chưa đạt" trên màn không còn đúng.
+- **`loai` của quan hệ chiều ngược đi theo chiều xuôi**, vì bộ đọc `quan_he.csv` bắt buộc hai chiều cùng loại. Màn admin không
+  có ô chọn loại ở dòng chiều ngược; máy chủ tự sửa theo và ghi cả hai dòng vào danh sách thay đổi.
+- **Đổi `nguoi_ngoai_biet` chưa làm đổi KG công khai.** KG công khai của bản demo đã dựng sẵn theo mô hình kênh. Cột này chỉ là
+  chính sách ghi lại, và file tải lên phải khớp. Màn admin có ghi chú điều này.
+- **Đổi `loai` chỉ đổi một phần cách chấm.** Tập quan hệ nhạy cảm và thường lấy theo chính sách. Còn bước 1 và bước 2 của thang
+  Fix bản che hết dùng quy tắc cố định trong code (`PARENT_EDGES`, `REGULAR_RELATIONS`). Phần "Cách Fix" trên màn chính sách
+  vì vậy chỉ để đọc, và hiện đúng quy tắc của code: kỹ năng → nhóm kỹ năng, nhóm → phòng ban, quê quán và nơi sinh → tỉnh, năm
+  → khoảng 3 năm. Bản mẫu cũ ghi "Chức danh → Cấp bậc", "Thành phố → Vùng", và có ô bật tắt từng bước, ô ngưỡng hiếm; code không
+  làm như vậy.
+- **Mức KG công khai** vẫn đặt trong `gateway_config.json`, không sửa trên màn (đề bài không yêu cầu). Màn chỉ ghi mức đang dùng.
+- **Bản xuất theo ngoại lệ có tên riêng và một dòng chú thích `#` ở đầu**, nên file không còn là TSV thuần. Chọn vậy để file
+  tự nói nó là ngoại lệ, kể cả khi bị đổi tên.
+- **Bị từ chối thì gửi lại được**, với lý do mới. Yêu cầu cũ chuyển vào `exception_history` trong `run.json`.
+- **Nhật ký không ghi lý do của nhân viên**, chỉ ghi hành động. Ghi chú của admin được ghi (tối đa 300 ký tự), vì đó là căn cứ
+  duyệt. Lý do đầy đủ nằm trong `run.json`.
+- **Thêm `GET /policy/{kind}/quan_he.csv`**, để sau khi chính sách đổi, nhân viên tải được file khớp chính sách mới.
+- **Bỏ hai nút "Tải phiên bản mới" và "Lịch sử phiên bản"** ở trang KG công khai của bản mẫu, vì không có API nào làm việc đó.
+- **Đồ thị con hai vòng** thay cho tìm theo chiều rộng thuần. Với Hà Nội (893 hàng xóm), tìm theo chiều rộng chỉ cho một hình
+  sao 150 node, 149 cạnh, không thấy hồ sơ nào nối hai giá trị.
+
+### Chạy thử trên trình duyệt
+
+Edge 159 headless qua DevTools Protocol, bản build, máy chủ cổng 8080. Hai ngữ cảnh trình duyệt có cookie riêng: Hoa Nguyễn
+(admin) và Lan Trần (nhân viên), để màn của nhân viên giữ nguyên trong lúc admin duyệt. Bộ demo che hết seed 4242.
+
+| Bước | Kết quả | Thời gian |
+|---|---|---:|
+| Admin đặt ngưỡng 6% | "Đã lưu chính sách v2", "Ngưỡng bản che hết 9,0% → 6,0%" | lưu 0,05 s |
+| Nhân viên kiểm định / Fix | Bước 1: 25/600, cận trên 6,1%, **Chưa đạt**. Bước 2: 22/600 (3,7%), 2,4–5,5%, 192 cạnh bỏ, **Đạt**; truy vấn 6/3/0; giữ 47% giá trị chi tiết | 4,8 s / 4,3 s |
+| Nhân viên xuất | `ban_nhap_da_sua.tsv`, 345.107 B, 9.207 dòng | |
+| Admin đặt 5% (v3), nhân viên kiểm định và Fix lại | Bước 2 cận trên 5,5%, **Chưa đạt** ("vượt ngưỡng 5,0%"); nút Xuất khóa | 4,4 s / 4,0 s |
+| Nhân viên gửi ngoại lệ | "Đang chờ Bảo vệ dữ liệu duyệt" | 0,04 s |
+| Admin mở dashboard, duyệt kèm ghi chú | Mục "Ngoại lệ chờ duyệt" hiện yêu cầu; sau khi duyệt: "Không có yêu cầu nào đang chờ." | 0,19 s / 0,04 s |
+| Nhân viên kiểm tra trạng thái, xuất theo ngoại lệ | `ban_nhap_da_sua_ngoai_le.tsv`, 345.304 B, dòng đầu `# XUẤT THEO NGOẠI LỆ: bản này CHƯA ĐẠT cổng phát hành…` | |
+| Admin trả ngưỡng về 9% | v4; lịch sử có ba dòng v1 → v2 → v3 → v4 | |
+| KG công khai | Mức vừa: 2.091 hồ sơ, 2.407 node, 13.239 cạnh; đổi sang mức cao 2.504 hồ sơ; quanh Python 150 node, 634 cạnh | tải 0,33 s |
+
+- Số của thang ở ngưỡng 6% khớp `reports/v3/full_mask_gate_percent.json`, nay chạy trực tiếp: bước 1 cận trên 6,08% > 6%, bước 2
+  5,49% ≤ 6%.
+- Nhật ký có đủ các dòng: đổi chính sách (ba lần), kiểm định, Fix, gửi ngoại lệ, duyệt ngoại lệ kèm ghi chú, xuất (tên file
+  ngoại lệ).
+- Trang của nhân viên không chứa `NV\d{4}`, `PUB_`, `SRC_`. Trang KG công khai không chứa `NV\d{4}`, `SRC_`.
+- **Chính sách thật đã đổi phiên bản:** lần chạy thử ghi vào `data/private/gateway_policy/policy.json`. Ngưỡng đã trả về 9%,
+  `quan_he.csv` không đổi (SHA-256 như cũ), nhưng phiên bản nay là 4. Các lần kiểm định làm trước đó (chính sách v1) phải kiểm
+  định lại mới Fix được. Bốn lần chạy thử và các dòng nhật ký vẫn nằm trong `data/private/`.
 
 ## Kiểm tra
 
@@ -385,7 +614,27 @@ chọn 4 file của bộ demo seed 4242, Kiểm định, Fix, Xuất. Thời gia
   - `web/src/gateway/UserPortal.test.tsx`, 5 test với fetch giả: chuyển về `/login` khi chưa đăng nhập; luồng kiểm định → Fix
     → xuất, không gửi ngưỡng; sau Fix Chưa đạt thì khóa Xuất; lỗi chính sách có bảng; lỗi định dạng và trạng thái đang chạy.
   - Toàn bộ Python: 218 test, OK (11 bỏ qua), 115 giây. `web/build.py --test`: 38 test vitest OK, build OK.
-- Chưa có: test vitest cho các màn admin.
+- API admin (A):
+  - `tests/test_gateway_admin.py`, 12 test: user nhận 404 ở mọi endpoint admin, chưa đăng nhập 401; đăng nhập và đăng xuất ghi
+    nhật ký; nhật ký phân trang; số tham khảo đúng file báo cáo; tổng hợp và danh sách lần chạy; điểm tổng 9 phương pháp; bằng
+    chứng đánh dấu đúng người bằng mã NV, phản hồi `no-store`; mỗi lần admin xem là đúng một dòng nhật ký; mã lạ trả 404 và
+    không ghi; nhật ký và các endpoint admin khác không chứa mã NV, `PUB_`, `SRC_`; phản hồi của nhân viên không có điểm tổng.
+  - Vitest: `AdminScreens.test.tsx` (5 test: chuyển tài khoản user về `/user`, dashboard, chi tiết lần chạy với bấm mã và hiện
+    đáp án, nhật ký phân trang, đổi số tham khảo thành thang) và thêm 1 test màn nhân viên cho hai con số tách riêng.
+  - Toàn bộ Python: 230 test, OK (11 bỏ qua). `web/build.py --test`: 44 test vitest OK, build OK.
+- API admin (B):
+  - `tests/test_gateway_policy.py`, 8 test:
+    - nhân viên xem được chính sách nhưng `PUT` và mọi endpoint admin trả 404; yêu cầu từ trang khác bị chặn;
+    - đổi ngưỡng tăng phiên bản và ghi nhật ký cũ → mới; ngưỡng ngoài (0; 9%] và cột chỉ để xem bị từ chối; phiên bản cũ trả 409;
+    - sửa `loai` của chiều xuôi thì chiều ngược đi theo;
+    - ngưỡng 6%: thang chạy hai bước, bước 1 Chưa đạt, bước 2 Đạt với 22/600, lần chạy lưu phiên bản 2;
+    - Fix trả 409 sau khi chính sách đổi; `quan_he.csv` cũ bị từ chối kèm bảng khác biệt;
+    - ngoại lệ: chỉ gửi được sau Fix Chưa đạt; từ chối, gửi lại, duyệt; bản xuất có tên và dòng đầu ngoại lệ; mỗi bước một dòng nhật ký;
+    - KG công khai: số hồ sơ ba mức đúng báo cáo UI7, đồ thị con không quá `limit`, không có mã NV, `SRC_`, `employee_id`, `pub_id`.
+  - Vitest: `AdminPolicyKg.test.tsx` (5 test: lưu chính sách gửi đúng thay đổi và không dùng `localStorage`, chiều ngược theo
+    chiều xuôi, nhân viên chỉ xem, duyệt ngoại lệ trên dashboard, KG công khai đổi mức và node trung tâm); test màn nhân viên thêm
+    luồng gửi ngoại lệ → được duyệt → xuất theo ngoại lệ; `gates.test.tsx` bỏ hai test `localStorage`, thêm test ngưỡng hợp lệ.
+  - Toàn bộ Python: 238 test, OK (11 bỏ qua), 173 giây. Sau đó sửa cách cắt đồ thị con KG công khai và chạy lại `test_gateway_policy`: 8 test OK. `web/build.py --test`: 47 test vitest OK, build OK.
 
 ## Cách chạy
 
@@ -403,12 +652,14 @@ Sửa backend Python thì phải tắt và chạy lại `python -m audit_demo` (
 
 1. Đã chọn v3.3 làm bản hai khóa của bộ demo, khớp màn nhân viên và luồng bài báo. Việc còn lại: khi nối API,
    đọc `nhay_cam_v3_3`; v3.2 chỉ để tham khảo.
-2. API cho cổng admin: lưu lần kiểm định vào PostgreSQL, chi tiết người bị lộ (chỉ admin, ghi nhật ký),
-   lưu chính sách (thay `localStorage` bằng `policy.json` của máy chủ), duyệt ngoại lệ. Nút "Gửi yêu cầu ngoại lệ"
-   trên cổng nhân viên hiện chỉ đổi trạng thái trên màn, chưa gửi lên máy chủ.
-3. Test vitest cho các màn admin.
+2. Lưu lần kiểm định, chính sách và nhật ký vào PostgreSQL (hiện là file trong `data/private/`).
+3. Nếu muốn đổi `nguoi_ngoai_biet` có tác dụng thật: dựng lại KG công khai theo chính sách (phương án "kiến thức giả định của
+   kẻ tấn công" ở `docs/GATEWAY_APP.md` mục 3). Đây là thay đổi cách chấm, cần bạn quyết trước.
+4. Giới hạn số lần đăng nhập sai; cookie `Secure` khi chạy https.
 
 Đã xong (12/12/2026):
+- API admin phần A (dashboard, chi tiết lần chạy, chi tiết người, nhật ký) và phần B (chính sách, ngoại lệ, KG công khai), có
+  test Vitest cho các màn admin.
 - Fix theo thang cho bản che hết (Phase FM). Theo cổng đặt trước: **Chưa đạt** ở cả hai seed.
 - Cổng theo % cho bản che hết, chốt sau khi xem kết quả: bản sau bước 1 **Đạt** ở cả hai seed.
 - Thang có chức danh là thí nghiệm mới, phải đặt trước (`phase_FM.md`, mục Hướng phát triển).

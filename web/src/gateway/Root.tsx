@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import App from "../App";
 import AdminDashboard from "./AdminDashboard";
+import AdminLog from "./AdminLog";
 import AdminPolicy from "./AdminPolicy";
 import AdminPublicKG from "./AdminPublicKG";
 import AdminRun from "./AdminRun";
@@ -14,6 +15,7 @@ const PAGES: Record<string, ComponentType> = {
   "/user": UserPortal,
   "/admin": AdminDashboard,
   "/admin/run": AdminRun,
+  "/admin/log": AdminLog,
   "/admin/public-kg": AdminPublicKG,
   "/admin/policy": AdminPolicy,
 };

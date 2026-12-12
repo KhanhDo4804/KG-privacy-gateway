@@ -265,6 +265,7 @@ def create_app(service: AuditService | None = None, web_dir: Path | str | None =
     @app.get("/user")
     @app.get("/admin")
     @app.get("/admin/run")
+    @app.get("/admin/log")
     @app.get("/admin/public-kg")
     @app.get("/admin/policy")
     @app.get("/paper")

@@ -24,7 +24,7 @@ import time
 
 from company_rag.two_key_dataset import BaseRelease, plan_path
 from company_rag.v3_dataset import ROOT, json_bytes
-from fb15k_demo.baselines import STRUCTURAL
+from fb15k_demo.baselines import METHODS, STRUCTURAL
 
 from .deal import Evaluator, LEVEL
 from .export_gateway import (
@@ -93,6 +93,12 @@ def _pct(value: float) -> str:
     return f"{value * 100:.1f}".replace(".", ",") + "%"
 
 
+def _methods(rows: dict) -> dict:
+    """Aggregates of the nine methods, kept for the admin portal (the employee response leaves them out)."""
+    return {name: {key: rows[name].get(key) for key in ("hits", "answered", "rho", "wilson_95", "mrr")}
+            for name in METHODS}
+
+
 # Two-key draft --------------------------------------------------------------------------------------------------
 
 def two_key_case(inputs: GatewayInputs) -> Case:
@@ -139,7 +145,7 @@ def two_key_result(case: Case, graph: dict) -> dict:
                     "rate": methods[strongest]["rho"], "wilson_95": methods[strongest]["wilson_95"],
                     "retained_ordinary_fraction": utility["retained_ordinary_fraction"],
                     "median_relative_error": error, "checks": checks},
-        "exposed": exposed,
+        "exposed": exposed, "methods": _methods(methods),
     }
 
 
@@ -173,7 +179,9 @@ def full_result(evaluate: Evaluator, release: dict, settings: Settings, step: st
                     "rate": scored["rho"], "wilson_95": scored["wilson_95"], "threshold": settings.threshold,
                     "exposure": settings.exposure, "queries": scored["queries"],
                     "retained_ordinary_fraction": scored["retained_ordinary_fraction"]},
-        "exposed": exposed,
+        "exposed": exposed, "methods": _methods(summary["methods"]),
+        "reference_random_2hop": {"control_expected": summary["control_expected"],
+                                  "passed": summary["checks"]["exploitation"]},
     }
 
 
@@ -240,7 +248,7 @@ def init_policy(seed: int = 4242, two_key: str = "v3_3", out: Path | None = None
     content = {"nhay_cam/quan_he.csv": bundle(seed, "nhay_cam", version=two_key)["quan_he.csv"],
                "che_het/quan_he.csv": bundle(seed, "che_het")["quan_he.csv"]}
     content["policy.json"] = json_bytes({
-        "full_mask_threshold": PERCENT_THRESHOLD, "decided": "2026-12-12",
+        "full_mask_threshold": PERCENT_THRESHOLD, "decided": "2026-12-12", "version": 1,
         "source": {"nhay_cam": f"bộ demo {two_key} seed {seed}", "che_het": f"bộ demo che_het seed {seed}"},
         "quan_he_sha256": {name.split("/")[0]: sha256(value).hexdigest() for name, value in content.items()}})
     written = {}

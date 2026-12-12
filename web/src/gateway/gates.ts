@@ -7,18 +7,17 @@
 // ≤ ngưỡng, và không truy vấn nào bị mất. Mốc 9% lấy theo ngưỡng 0,09 của EMA Policy 0070 / Health Canada PRCI,
 // chỉ là mốc tham chiếu. Cổng cũ (so với kỳ vọng đoán ngẫu nhiên hai bước) giữ làm số tham khảo.
 
-import { LOG, type DataType } from "./data";
+import type { LadderReference } from "./api";
+import type { DataType } from "./data";
 
 export const FULL_THRESHOLD_DEFAULT = 0.09;
-const THRESHOLD_KEY = "gateway.fullThreshold";
-const LOG_KEY = "gateway.log";
 
 export const THRESHOLD_SOURCE =
   "Mốc 9% theo ngưỡng rủi ro 0,09 của EMA Policy 0070 và Health Canada PRCI khi công bố công khai dữ liệu lâm sàng, " +
   "tương đương mỗi người lẫn trong nhóm khoảng 11 người. EMA đo theo kích thước nhóm trùng thông tin; Gateway đo tỉ lệ " +
   "đoán đúng top-1 trên đồ thị. Hai cách đo khác nhau nên 9% chỉ là mốc tham chiếu, không phải chuẩn bắt buộc.";
 
-// ---------- Kiểu số liệu một bước của thang Fix bản che hết (số mẫu cho màn admin nằm ở data.ts) ----------
+// ---------- Kiểu số liệu một bước của thang Fix bản che hết (số tham khảo lấy từ API admin) ----------
 
 export type LadderStep = "original" | "generalize" | "rare_values";
 
@@ -45,47 +44,19 @@ export const intervalOf = (lower: number, upper: number) => `${pct(lower).slice(
 export const interval = (s: StepStats) => intervalOf(s.lower, s.upper);
 export const queriesText = (q: StepStats["queries"]) => `${q.exact} đúng · ${q.coarse} gộp · ${q.lost} mất`;
 
-// ---------- Ngưỡng đang áp dụng (bản mẫu: lưu trong trình duyệt, chưa có API chính sách) ----------
+// ---------- Ngưỡng ----------
+// Ngưỡng đang áp dụng nằm ở máy chủ (data/private/gateway_policy/policy.json), đọc qua GET /api/gateway/policy.
+// Chỉ Bảo vệ dữ liệu đổi được (PUT /api/gateway/admin/policy); máy chủ kiểm tra lại 0 < ngưỡng ≤ 9%.
 
 export function validThreshold(value: number): boolean {
   return Number.isFinite(value) && value > 0 && value <= FULL_THRESHOLD_DEFAULT;
-}
-
-export function readFullThreshold(): number {
-  try {
-    const value = Number(window.localStorage.getItem(THRESHOLD_KEY));
-    if (window.localStorage.getItem(THRESHOLD_KEY) !== null && validThreshold(value)) return value;
-  } catch { /* trình duyệt chặn lưu tạm */ }
-  return FULL_THRESHOLD_DEFAULT;
-}
-
-export interface LogEntry { time: string; text: string }
-
-export function readLog(): LogEntry[] {
-  let stored: LogEntry[] = [];
-  try { stored = JSON.parse(window.localStorage.getItem(LOG_KEY) ?? "[]") as LogEntry[]; } catch { stored = []; }
-  return [...stored, ...LOG];
-}
-
-/** Đổi ngưỡng bản che hết. Chỉ được đặt chặt hơn mốc 9%. Mỗi lần đổi ghi một dòng vào nhật ký. */
-export function saveFullThreshold(value: number, actor: string, now = new Date()): void {
-  if (!validThreshold(value)) throw new Error("Ngưỡng phải lớn hơn 0 và không vượt 9%.");
-  const before = readFullThreshold();
-  if (Math.abs(before - value) < 1e-12) return;
-  const time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-  const entry = { time, text: `${actor} đổi ngưỡng bản che hết ${pct(before)} → ${pct(value)}` };
-  try {
-    window.localStorage.setItem(THRESHOLD_KEY, String(value));
-    const stored = JSON.parse(window.localStorage.getItem(LOG_KEY) ?? "[]") as LogEntry[];
-    window.localStorage.setItem(LOG_KEY, JSON.stringify([entry, ...stored]));
-  } catch { /* trình duyệt chặn lưu tạm */ }
 }
 
 // ---------- Cổng ----------
 
 export interface ReleaseGate { label: string; conditions: string[]; short: string; note: string }
 
-export function releaseGates(threshold = readFullThreshold()): Record<DataType, ReleaseGate> {
+export function releaseGates(threshold: number): Record<DataType, ReleaseGate> {
   return {
     two: {
       label: "Chỉ che nhạy cảm",
@@ -121,8 +92,30 @@ export function fullMaskLadder(threshold: number, steps: StepStats[]) {
   return { original, fixes, stop, final: stop ?? fixes[fixes.length - 1] };
 }
 
-/** Tên hiển thị của 6 phương pháp cấu trúc của bài báo. */
+/** Tên hiển thị của 9 phương pháp của bài báo (6 cấu trúc, 3 đối chứng). */
 export const METHOD_LABELS: Record<string, string> = {
   common_neighbors: "Common Neighbors", jaccard: "Jaccard", adamic_adar: "Adamic–Adar",
   resource_allocation: "Resource Allocation", weighted_anchor: "Weighted Anchor", ppr_pagerank: "Personalized PageRank",
+  random_global: "Ngẫu nhiên toàn cục", random_2hop: "Ngẫu nhiên hai bước", relation_path: "Đường quan hệ",
 };
+
+export const LADDER_STEPS: { step: LadderStep; label: string }[] = [
+  { step: "original", label: "Gốc" },
+  { step: "generalize", label: "Sau bước 1 · tổng quát hóa" },
+  { step: "rare_values", label: "Sau bước 2 · lược bỏ giá trị hiếm" },
+];
+export const EXPOSURE_LABELS: Record<string, string> = { low: "Mức thấp", mid: "Mức vừa", high: "Mức cao" };
+
+/** Một cột của bảng thang Fix (một seed, một mức KG công khai) từ số tham khảo reports/v3/full_mask_gate_percent.json. */
+export function ladderSteps(reference: LadderReference["reference"], seed: string, exposure: string): StepStats[] {
+  const cells = reference.seeds[seed]?.cells;
+  if (!cells) return [];
+  return LADDER_STEPS.filter(({ step }) => cells[step]?.[exposure]).map(({ step, label }) => {
+    const cell = cells[step][exposure];
+    return {
+      step, label, strongest: METHOD_LABELS[cell.strongest] ?? cell.strongest, hits: cell.hits, total: cell.subjects,
+      lower: cell.wilson_95[0], upper: cell.wilson_95[1], control: cell.reference_random_2hop.control_expected,
+      oldGate: cell.reference_random_2hop.passed, queries: cell.queries, detail: cell.retained_ordinary_fraction,
+    };
+  });
+}

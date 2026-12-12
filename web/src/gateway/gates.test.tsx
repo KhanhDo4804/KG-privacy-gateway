@@ -1,14 +1,17 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import AdminPolicy from "./AdminPolicy";
-import { FULL_MASK_MID_4242 } from "./data";
-import {
-  FULL_THRESHOLD_DEFAULT, fullGatePasses, fullMaskLadder, readFullThreshold, readLog, saveFullThreshold, type StepStats,
-} from "./gates";
-import { installMemoryStorage } from "./testStorage";
+import { describe, expect, it } from "vitest";
+import { FULL_THRESHOLD_DEFAULT, fullGatePasses, fullMaskLadder, releaseGates, validThreshold, type StepStats } from "./gates";
 
-beforeEach(installMemoryStorage);
-afterEach(cleanup);
+// Số thật: thang Fix bản che hết, seed 4242, KG công khai mức vừa (reports/v3/full_mask_gate_percent.json).
+const FULL_MASK_MID_4242: StepStats[] = [
+  { step: "original", label: "Gốc", strongest: "Jaccard", hits: 196, total: 600, lower: 0.29034600761521895,
+    upper: 0.365192715402864, control: 0.50917, oldGate: false, queries: { exact: 9, coarse: 0, lost: 0 }, detail: 1 },
+  { step: "generalize", label: "Sau bước 1 · tổng quát hóa", strongest: "Personalized PageRank", hits: 25, total: 600,
+    lower: 0.02837972965493859, upper: 0.060785162940953735, control: 8.429672, oldGate: false,
+    queries: { exact: 6, coarse: 3, lost: 0 }, detail: 0.4916047972587093 },
+  { step: "rare_values", label: "Sau bước 2 · lược bỏ giá trị hiếm", strongest: "Personalized PageRank", hits: 22, total: 600,
+    lower: 0.024336895975690734, upper: 0.05489161363033859, control: 8.159146, oldGate: false,
+    queries: { exact: 6, coarse: 3, lost: 0 }, detail: 0.47481439177612794 },
+];
 
 const [original, generalize, rareValues] = FULL_MASK_MID_4242;
 
@@ -38,36 +41,12 @@ describe("Cổng bản che hết theo %", () => {
     expect(fullGatePasses(original, 0.09)).toBe(false);
   });
 
-  it("chỉ cho đặt ngưỡng chặt hơn 9% và ghi nhật ký khi đổi", () => {
-    expect(() => saveFullThreshold(0.1, "Hoa Nguyễn")).toThrow();
-    expect(() => saveFullThreshold(0, "Hoa Nguyễn")).toThrow();
-    saveFullThreshold(0.07, "Hoa Nguyễn", new Date(2026, 11, 12, 9, 5));
-    expect(readFullThreshold()).toBe(0.07);
-    expect(readLog()[0]).toEqual({ time: "09:05", text: "Hoa Nguyễn đổi ngưỡng bản che hết 9,0% → 7,0%" });
-    saveFullThreshold(0.07, "Hoa Nguyễn");
-    expect(readLog().filter((entry) => entry.text.includes("đổi ngưỡng"))).toHaveLength(1);
-  });
-
-  it("bỏ qua ngưỡng lưu sai và dùng 9%", () => {
-    window.localStorage.setItem("gateway.fullThreshold", "0.5");
-    expect(readFullThreshold()).toBe(0.09);
-  });
-});
-
-describe("Chính sách · ngưỡng bản che hết", () => {
-  it("không cho lưu ngưỡng lỏng hơn 9%, lưu ngưỡng chặt hơn và ghi nhật ký", () => {
-    render(<AdminPolicy />);
-    const input = screen.getByLabelText(/Ngưỡng cận trên/);
-    expect((input as HTMLInputElement).value).toBe("9");
-    expect(screen.getByText(/EMA Policy 0070 và Health Canada PRCI/)).toBeTruthy();
-
-    fireEvent.change(input, { target: { value: "12" } });
-    expect(screen.getByRole("alert").textContent).toContain("không vượt 9%");
-    expect(screen.getByRole("button", { name: "Lưu thành v4" })).toHaveProperty("disabled", true);
-
-    fireEvent.change(input, { target: { value: "7,5" } });
-    fireEvent.click(screen.getByRole("button", { name: "Lưu thành v4" }));
-    expect(readFullThreshold()).toBe(0.075);
-    expect(readLog()[0].text).toBe("Hoa Nguyễn đổi ngưỡng bản che hết 9,0% → 7,5%");
+  it("ngưỡng hợp lệ chỉ khi lớn hơn 0 và không vượt 9%; mô tả cổng ghi đúng ngưỡng", () => {
+    expect(validThreshold(0.09)).toBe(true);
+    expect(validThreshold(0.06)).toBe(true);
+    expect(validThreshold(0.0901)).toBe(false);
+    expect(validThreshold(0)).toBe(false);
+    expect(validThreshold(Number.NaN)).toBe(false);
+    expect(releaseGates(0.06).full.short).toBe("cận trên ≤ 6,0% · không truy vấn nào mất");
   });
 });

@@ -68,17 +68,28 @@ Cổng bài báo vào từ menu admin hoặc `/paper`.
 3. **Kiểm định dữ liệu** → ô "Dữ liệu đầu vào" (đủ, khớp loại), ô "Mức phát hành" (đạt / chưa đạt),
    ô "% người có thể bị nhận ra"; bảng mã `ANO_` bị nhận ra và thuộc tính gây lộ (**không hiện tên thật**).
 4. **Fix** → kết quả sau Fix; khi đạt mới bấm được **Xuất bản đã sửa** (`ban_nhap_da_sua.tsv`).
-   Không đạt thì **Gửi yêu cầu ngoại lệ**.
+   Không đạt thì **Gửi yêu cầu ngoại lệ** (kèm lý do). Bảo vệ dữ liệu duyệt thì nhân viên **Xuất theo ngoại lệ**: file
+   `ban_nhap_da_sua_ngoai_le.tsv`, dòng đầu ghi rõ bản này chưa đạt cổng phát hành và ai duyệt.
 
 Đã bỏ theo yêu cầu: khung Trợ lý giải thích (LLM), dòng thông báo đỏ/xanh dưới ba ô kết quả,
 cột "Nguyên nhân" trong bảng mã.
 
 **Cổng quản trị** (Bảo vệ dữ liệu):
 - `/admin` Dashboard: các lần kiểm định của mọi người, ô số, ngoại lệ chờ duyệt, nhật ký.
-- `/admin/run` Chi tiết kiểm định: **tên thật** người bị lộ; bấm một người → đồ thị bằng chứng ba cột
-  (`ANO_` · giá trị chung · ứng viên có tên) và bảng điểm 9 phương pháp; nút **Hiện đáp án cục bộ**.
-- `/admin/public-kg` KG công khai: mức thấp/vừa/cao, mô hình kênh, nhiễu, đồ thị toàn cảnh.
-- `/admin/policy` Chính sách: ngưỡng, cách Fix, bảng loại quan hệ.
+- `/admin/run` Chi tiết kiểm định: mã `ANO_` bị nối đúng; bấm một mã → đồ thị bằng chứng ba cột
+  (`ANO_` · giá trị chung · ứng viên top-5 theo **mã NV**) và bảng điểm 9 phương pháp; nút **Hiện đáp án cục bộ**.
+  - Từ phần API admin (A), ứng viên hiện bằng mã NV, không hiện họ tên.
+  - Đây là ngoại lệ duy nhất cho quy tắc "bảng ánh xạ không đưa ra API web" (AGENTS.md), người dùng đồng ý ngày
+    12/12/2026: chỉ vai trò admin (user nhận 404), mỗi lần xem ghi một dòng nhật ký, `Cache-Control: no-store`,
+    không có chức năng xuất CSV.
+- `/admin/log` Nhật ký: đăng nhập, kiểm định, Fix, xuất file, admin xem chi tiết người, đổi chính sách, gửi và duyệt
+  ngoại lệ (`data/private/gateway_log.jsonl`, chỉ ghi thêm).
+- `/admin/public-kg` KG công khai: mức thấp/vừa/cao, số node và cạnh theo kiểu, quan hệ và kênh, đồ thị con quanh một node
+  (Sigma), mô hình kênh, nhiễu. Hồ sơ chỉ hiện bằng `PUB_`; không có liên kết `PUB_` → mã NV hay `SRC_`.
+- `/admin/policy` Chính sách: ngưỡng, cách Fix (chỉ đọc, đúng quy tắc của code), bảng loại quan hệ (sửa được `loai` và
+  `nguoi_ngoai_biet`; kiểu node và chiều xuôi chỉ xem). Mỗi lần lưu tăng phiên bản và ghi nhật ký cũ → mới. Lần kiểm định
+  lưu phiên bản đã dùng; chính sách đổi thì phải kiểm định lại mới Fix được.
+  - Đổi `nguoi_ngoai_biet` chưa làm đổi KG công khai của bản demo (dựng sẵn theo mô hình kênh).
 
 ## 6. Ngưỡng phát hành
 
@@ -109,8 +120,10 @@ Chỉ có hai trạng thái: **Đạt** / **Chưa đạt**. Không có ba mức 
   dữ liệu lâm sàng, tương đương mỗi người lẫn trong nhóm khoảng 11 người (1 / 0,09).
 - **Hạn chế:** EMA đo theo kích thước nhóm trùng thông tin; Gateway đo tỉ lệ đoán đúng top-1 trên đồ thị. Hai
   cách đo khác nhau, nên 9% chỉ là mốc tham chiếu, không phải chuẩn bắt buộc. Số của Gateway là cận dưới của rủi ro.
-- **Ai đặt ngưỡng:** Bảo vệ dữ liệu chỉnh ngưỡng ở `/admin/policy`, chỉ được đặt chặt hơn (≤ 9%). Mỗi lần đổi
-  ghi vào nhật ký. Nhân viên chỉ xem ngưỡng đang áp dụng.
+- **Ai đặt ngưỡng:** Bảo vệ dữ liệu chỉnh ngưỡng ở `/admin/policy`, chỉ được đặt chặt hơn (≤ 9%). Máy chủ lưu ở
+  `policy.json`, mỗi lần đổi tăng phiên bản chính sách và ghi vào nhật ký. Nhân viên chỉ xem ngưỡng đang áp dụng.
+  - Ví dụ (mức vừa, seed 4242): ngưỡng 6% thì thang phải sang bước 2 (bước 1 cận trên 6,1%; bước 2 cận trên 5,5%, Đạt);
+    ngưỡng 5% thì cả hai bước Chưa đạt, chỉ còn đường ngoại lệ.
 - **Cổng cũ** vẫn hiện thành số tham khảo trong báo cáo và trên màn admin, không quyết định phát hành.
 - **Kết quả hiện tại** (mức vừa, ngưỡng 9%): gốc Chưa đạt (cận trên 36,5%); thang dừng ở bước 1 với 25/600,
   cận trên 6,1%, truy vấn 6 đúng · 3 gộp · 0 mất: **Đạt**. Seed 7: 27/600, cận trên 6,5%, Đạt.
