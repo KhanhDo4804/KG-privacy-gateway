@@ -2,6 +2,73 @@
 
 Ngày: 11–12/12/2026. Thiết kế và lý do: [`docs/GATEWAY_APP.md`](../../docs/GATEWAY_APP.md).
 
+## Chạy demo
+
+Mọi lệnh chạy trong PowerShell, từ thư mục gốc của repo. Đã đi lại toàn bộ đường demo ngày 12/12/2026 (Edge 159 headless,
+bản build, máy chủ cổng 8080) ngay sau `reset-demo`; thời gian dưới đây lấy từ lần đó, tính từ lúc bấm đến khi màn hiện kết quả.
+
+### Khởi động từ máy vừa bật
+
+```powershell
+.\.venv\Scripts\python.exe web/build.py --test                      # test và build web/dist (khoảng 30 giây)
+.\.venv\Scripts\python.exe -m risk_engine.gateway_audit reset-demo  # đưa demo về trạng thái sạch
+.\.venv\Scripts\python.exe -m audit_demo --host 127.0.0.1 --port 8080
+```
+
+Mở `http://127.0.0.1:8080/login`.
+
+- **Database:** không cần. Gateway (`/login`, `/user`, `/admin…`) chỉ dùng file trong `data/private/`. Lần đi thử chạy với
+  PostgreSQL và Neo4j đang tắt, cổng bài báo `/paper` vẫn hiện đủ. `python -m audit_storage start-local` chỉ cần cho các
+  công cụ cũ đọc database.
+- **Lần đầu trên máy mới:** xem "Cài đặt một lần" ở mục "API màn nhân viên" (`.env` và chính sách đã duyệt). Bộ 4 file demo
+  phải có sẵn ở `data/private/gateway_demo/4242/` (lệnh ở mục "Bộ file demo").
+- `reset-demo` chuyển các lần kiểm định, nhật ký và chính sách hiện có vào `data/private/gateway_archive/<thời điểm>/` (không
+  xóa), rồi tạo lại chính sách v1, ngưỡng 9%. Nên tắt máy chủ trước khi chạy.
+
+### Tài khoản
+
+Mật khẩu nằm trong `.env` (`GATEWAY_PASSWORD_LAN`, `GATEWAY_PASSWORD_QUAN`, `GATEWAY_PASSWORD_HOA`), không ghi ở đây.
+
+| Vai | Tài khoản | Dùng để |
+|---|---|---|
+| Nhân viên | `lan.tran@minhhoa.test` (Lan Trần, Phòng CNTT) | Tải file, kiểm định, Fix, xuất, gửi ngoại lệ |
+| Nhân viên thứ hai | `quan.le@minhhoa.test` (Quân Lê, Tài chính) | Cho thấy không mở được lần kiểm định của người khác (không bắt buộc) |
+| Bảo vệ dữ liệu (admin) | `hoa.nguyen@minhhoa.test` (Hoa Nguyễn) | Dashboard, chi tiết người, chính sách, ngoại lệ, KG công khai, nhật ký |
+
+Nên mở hai cửa sổ trình duyệt riêng (ví dụ một cửa sổ thường, một cửa sổ InPrivate) để đăng nhập hai vai cùng lúc. Đăng nhập
+lại trong cùng cửa sổ sẽ mất màn kết quả đang mở của nhân viên.
+
+### Đường đi demo
+
+File demo ở `data/private/gateway_demo/4242/nhay_cam_v3_3/` và `.../che_het/`; chọn 4 file ở bước "Tải file".
+
+| # | Vai | Thao tác | Thấy gì | Thời gian |
+|---|---|---|---|---:|
+| 1 | Nhân viên | Chỉ che nhạy cảm → Kiểm định | Chưa đạt: 448 vi phạm, 1.959 cờ G; 61/600 mã bị PPR nối đúng (10,2%) | 1,6 s |
+| | | Fix | Đạt: 0 vi phạm, 0 mã nối đúng, 1.959 cạnh đã chuyển, giữ 100% fact thường | 0,8 s |
+| | | Xuất bản đã sửa | `ban_nhap_da_sua.tsv`, 455.011 B, 14.466 dòng | 0,1 s |
+| 2 | Nhân viên | Che hết → Kiểm định | Chưa đạt: Jaccard 196/600 (32,7%), cận trên 36,5% > 9% | 4,5 s |
+| | | Fix | Đạt ở bước 1: 25/600, cận trên 6,1%; bước 2 "Không cần chạy"; giữ 49% giá trị chi tiết | 2,4 s |
+| | | Xuất bản đã sửa | `ban_nhap_da_sua.tsv`, 351.872 B, 9.399 dòng | 0,1 s |
+| 3 | Admin | Dashboard | 2 lần kiểm định, 2 Đạt, 2 đã xuất; bảng thang Fix tham khảo | 0,1 s |
+| | | Mở lần chạy chỉ che nhạy cảm, bấm `ANO_00022` | Đồ thị ba cột; PPR chọn đúng NV0028 (hạng 1), Jaccard chọn sai (người đúng hạng 32); "Hiện đáp án cục bộ" | 0,1 s + 0,2 s |
+| | | Mở lần chạy che hết, bấm `ANO_00003` | Jaccard và PPR cùng chọn "Hồ sơ công khai của NV0340" | 0,1 s + 0,5 s |
+| 4 | Admin | Chính sách → ngưỡng 6 → Lưu thành v2 | "Ngưỡng bản che hết 9,0% → 6,0%" | 0,3 s |
+| | Nhân viên | Che hết → Kiểm định lại → Fix | Bước 1 cận trên 6,1%: Chưa đạt; **bước 2** 22/600, cận trên 5,5%: Đạt | 4,3 s + 4,3 s |
+| | | Xuất | `ban_nhap_da_sua.tsv`, 345.107 B, 9.207 dòng | 0,1 s |
+| 5 | Admin | Ngưỡng 5 → Lưu thành v3 | "6,0% → 5,0%" | 0,3 s |
+| | Nhân viên | Kiểm định lại → Fix | Cả hai bước Chưa đạt (bước 2 cận trên 5,5% > 5%); nút Xuất khóa; hiện khung "Yêu cầu ngoại lệ" | 4,3 s + 4,2 s |
+| | | Ghi lý do → Gửi yêu cầu ngoại lệ | "Đang chờ Bảo vệ dữ liệu duyệt" | 0,05 s |
+| | Admin | Dashboard → Ngoại lệ chờ duyệt → ghi chú → Duyệt ngoại lệ | Hết yêu cầu chờ | 0,2 s + 0,03 s |
+| | Nhân viên | Kiểm tra trạng thái → Xuất theo ngoại lệ | "Đã được duyệt"; `ban_nhap_da_sua_ngoai_le.tsv`, 345.304 B, dòng đầu `# XUẤT THEO NGOẠI LỆ: bản này CHƯA ĐẠT cổng phát hành…` | 0,03 s + 0,03 s |
+| (thêm) | Admin | KG công khai; Nhật ký; Cổng bài báo | Đồ thị con quanh Hà Nội 150 node, 541 cạnh; nhật ký đủ các bước trên; `/paper` | 0,3 s; 0,2 s |
+
+- Đăng nhập mất 0,4 s.
+- Sau demo, chạy lại `reset-demo` để trả ngưỡng về 9% và chính sách về v1. Các lần kiểm định của buổi demo nằm trong
+  `data/private/gateway_archive/`.
+- Ảnh chụp của lần đi thử: `data/private/screens/2026-12-12_demo_walk/` (không commit, vì ảnh admin có mã NV ứng với `ANO_`).
+  Ảnh của lần chạy thử phần B: `data/private/screens/2026-12-12_api_admin_B/`.
+
 ## Mục tiêu
 
 Theo gợi ý của thầy hướng dẫn: làm lại phần ứng dụng thành **hai giao diện có phân quyền**:
@@ -264,6 +331,7 @@ Cách chấm, ngưỡng và thang Fix giữ nguyên: API gọi đúng các hàm 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install python-multipart==0.0.32   # đã thêm vào requirements
 .\.venv\Scripts\python.exe -m risk_engine.gateway_audit init-policy   # ghi data/private/gateway_policy/
+.\.venv\Scripts\python.exe -m risk_engine.gateway_audit reset-demo    # trước mỗi buổi demo: đưa về trạng thái sạch
 ```
 
 `.env` (không commit) cần `GATEWAY_SESSION_KEY` (ít nhất 32 ký tự) và `GATEWAY_PASSWORD_LAN`, `GATEWAY_PASSWORD_QUAN`,
@@ -272,6 +340,25 @@ Cách chấm, ngưỡng và thang Fix giữ nguyên: API gọi đúng các hàm 
 - `init-policy` chép `quan_he.csv` của bộ demo seed 4242 (v3.3 cho `nhay_cam`, `che_het`) thành chính sách đã duyệt.
   Nó cũng ghi `policy.json` với `full_mask_threshold` 0,09. Lệnh không ghi đè nếu file đã có (trừ khi có `--force`).
 - KG công khai lấy theo `gateway_config.json` (seed 4242, mức vừa) và được dựng trong bộ nhớ ở máy chủ.
+- `reset-demo` (thêm ngày 12/12/2026) không xóa gì:
+  - chuyển `gateway_runs/`, `gateway_log.jsonl` và chính sách đang có (`policy.json` và hai `quan_he.csv`) vào
+    `data/private/gateway_archive/<thời điểm UTC>/`, kèm `reset.json` ghi những gì đã chuyển;
+  - nếu đã có thư mục cùng thời điểm thì thêm hậu tố `-2`, `-3`…;
+  - rồi tạo lại chính sách như `init-policy --force`: ngưỡng 9%, phiên bản 1;
+  - in ra đã chuyển những gì, ví dụ:
+    ```
+    Đã chuyển vào …\data\private\gateway_archive\20261212T084508Z:
+      - gateway_runs (6 lần kiểm định)
+      - gateway_log.jsonl (22 dòng nhật ký)
+      - gateway_policy/policy.json (phiên bản 4, ngưỡng 0.09)
+      - gateway_policy/che_het/quan_he.csv (1157 B)
+      - gateway_policy/nhay_cam/quan_he.csv (1710 B)
+    Đã tạo lại chính sách đã duyệt ở …\data\private\gateway_policy: ngưỡng 9%, phiên bản 1 (…).
+    ```
+  - Chuyển cả hai `quan_he.csv` (đề bài chỉ nêu `policy.json`), vì tạo lại chính sách sẽ ghi đè chúng; nếu admin đã sửa loại
+    quan hệ thì bản đã sửa vẫn còn trong kho lưu.
+  - Test: `tests/test_gateway_reset.py` (2 test: mọi file cũ có trong kho lưu đúng từng byte, chính sách mới v1 9% khớp bộ demo,
+    API thấy 0 lần chạy; chạy hai lần trong cùng một giây thì ra hai thư mục).
 
 ### Endpoint
 
@@ -480,7 +567,8 @@ mặc định và thang Fix không đổi.
 | `PUT /admin/policy` `{version, threshold?, relations?}` | admin | Ghi thay đổi, trả danh sách cũ → mới |
 
 - Ngưỡng chỉ nhận 0 < t ≤ 0,09. Mọi giá trị khác trả 422.
-- Bảng quan hệ chỉ sửa được `loai` và `nguoi_ngoai_biet`. Sửa `kieu_dau`, `kieu_duoi`, `chieu_xuoi` hay tên quan hệ đều trả 422.
+- Bảng quan hệ chỉ sửa được `loai`. Sửa `nguoi_ngoai_biet`, `kieu_dau`, `kieu_duoi`, `chieu_xuoi` hay tên quan hệ đều trả 422
+  (`nguoi_ngoai_biet` khóa từ ngày 12/12/2026, xem "Chỗ phải tự quyết").
 - `version` là phiên bản admin đang sửa. Nếu chính sách đã đổi trong lúc đó, máy chủ trả 409.
 - Mỗi lần lưu có thay đổi thì tăng phiên bản thêm 1 và ghi một dòng `policy_change` (`version_from`, `version_to`, danh sách
   "cũ → mới"). Lưu mà không đổi gì thì giữ phiên bản và không ghi nhật ký.
@@ -537,8 +625,14 @@ mặc định và thang Fix không đổi.
   "Đạt / Chưa đạt" trên màn không còn đúng.
 - **`loai` của quan hệ chiều ngược đi theo chiều xuôi**, vì bộ đọc `quan_he.csv` bắt buộc hai chiều cùng loại. Màn admin không
   có ô chọn loại ở dòng chiều ngược; máy chủ tự sửa theo và ghi cả hai dòng vào danh sách thay đổi.
-- **Đổi `nguoi_ngoai_biet` chưa làm đổi KG công khai.** KG công khai của bản demo đã dựng sẵn theo mô hình kênh. Cột này chỉ là
-  chính sách ghi lại, và file tải lên phải khớp. Màn admin có ghi chú điều này.
+- **`nguoi_ngoai_biet` khóa thành chỉ xem** (theo yêu cầu, sau khi kiểm tra ngày 12/12/2026). Cột này không ảnh hưởng phép chấm nào:
+  - lệnh xuất ghi cột này theo KG công khai mức cao;
+  - bộ đọc chỉ kiểm tra giá trị là `co` hoặc `khong`;
+  - Gateway so cột này giữa file tải lên và chính sách đã duyệt (lệch thì từ chối file), nhưng không dùng nó để chấm;
+  - cổng hai khóa dùng `loai`, `chieu_xuoi` và kiểu node; cổng che hết dùng KG công khai dựng sẵn ở máy chủ.
+
+  Vì vậy `PUT /admin/policy` từ chối sửa cột này (422, "mô tả kênh công khai; KG demo dựng sẵn theo mô hình kênh, chưa đổi theo
+  cột này"). Màn chính sách hiện cột này dạng chữ, kèm cùng ghi chú. Cách chấm không đổi.
 - **Đổi `loai` chỉ đổi một phần cách chấm.** Tập quan hệ nhạy cảm và thường lấy theo chính sách. Còn bước 1 và bước 2 của thang
   Fix bản che hết dùng quy tắc cố định trong code (`PARENT_EDGES`, `REGULAR_RELATIONS`). Phần "Cách Fix" trên màn chính sách
   vì vậy chỉ để đọc, và hiện đúng quy tắc của code: kỹ năng → nhóm kỹ năng, nhóm → phòng ban, quê quán và nơi sinh → tỉnh, năm
@@ -635,6 +729,14 @@ Edge 159 headless qua DevTools Protocol, bản build, máy chủ cổng 8080. Ha
     chiều xuôi, nhân viên chỉ xem, duyệt ngoại lệ trên dashboard, KG công khai đổi mức và node trung tâm); test màn nhân viên thêm
     luồng gửi ngoại lệ → được duyệt → xuất theo ngoại lệ; `gates.test.tsx` bỏ hai test `localStorage`, thêm test ngưỡng hợp lệ.
   - Toàn bộ Python: 238 test, OK (11 bỏ qua), 173 giây. Sau đó sửa cách cắt đồ thị con KG công khai và chạy lại `test_gateway_policy`: 8 test OK. `web/build.py --test`: 47 test vitest OK, build OK.
+- Khóa `nguoi_ngoai_biet`, `reset-demo`, mục "Chạy demo" (12/12/2026):
+  - `tests/test_gateway_policy.py` sửa theo: `PUT` sửa `nguoi_ngoai_biet` trả 422 kèm ghi chú và không tăng phiên bản; test 409
+    sau khi đổi chính sách dùng thay đổi `loai`. `tests/test_gateway_reset.py`: 2 test mới.
+  - Vitest: test màn chính sách kiểm tra cột người ngoài biết không có ô chọn và có ghi chú.
+  - Toàn bộ Python: 240 test, OK (11 bỏ qua), 198 giây. `web/build.py --test`: 47 test vitest OK, build OK.
+  - Chạy `reset-demo` rồi đi lại toàn bộ đường demo trên trình duyệt: mọi bước ra đúng số ở bảng "Đường đi demo". Trang của nhân
+    viên không có `NV\d{4}`, `PUB_`, `SRC_`. Nhật ký có 20 dòng cho cả lượt. Sau đó chạy `reset-demo` thêm một lần để máy
+    sẵn sàng cho buổi demo; dữ liệu của lượt đi thử nằm trong `data/private/gateway_archive/20261212T084624Z/`.
 
 ## Cách chạy
 
@@ -653,8 +755,8 @@ Sửa backend Python thì phải tắt và chạy lại `python -m audit_demo` (
 1. Đã chọn v3.3 làm bản hai khóa của bộ demo, khớp màn nhân viên và luồng bài báo. Việc còn lại: khi nối API,
    đọc `nhay_cam_v3_3`; v3.2 chỉ để tham khảo.
 2. Lưu lần kiểm định, chính sách và nhật ký vào PostgreSQL (hiện là file trong `data/private/`).
-3. Nếu muốn đổi `nguoi_ngoai_biet` có tác dụng thật: dựng lại KG công khai theo chính sách (phương án "kiến thức giả định của
-   kẻ tấn công" ở `docs/GATEWAY_APP.md` mục 3). Đây là thay đổi cách chấm, cần bạn quyết trước.
+3. Nếu muốn `nguoi_ngoai_biet` có tác dụng thật: dựng lại KG công khai theo chính sách (phương án "kiến thức giả định của
+   kẻ tấn công" ở `docs/GATEWAY_APP.md` mục 3), rồi mở lại quyền sửa cột này. Đây là thay đổi cách chấm, cần bạn quyết trước.
 4. Giới hạn số lần đăng nhập sai; cookie `Secure` khi chạy https.
 
 Đã xong (12/12/2026):

@@ -87,9 +87,10 @@ cột "Nguyên nhân" trong bảng mã.
 - `/admin/public-kg` KG công khai: mức thấp/vừa/cao, số node và cạnh theo kiểu, quan hệ và kênh, đồ thị con quanh một node
   (Sigma), mô hình kênh, nhiễu. Hồ sơ chỉ hiện bằng `PUB_`; không có liên kết `PUB_` → mã NV hay `SRC_`.
 - `/admin/policy` Chính sách: ngưỡng, cách Fix (chỉ đọc, đúng quy tắc của code), bảng loại quan hệ (sửa được `loai` và
-  `nguoi_ngoai_biet`; kiểu node và chiều xuôi chỉ xem). Mỗi lần lưu tăng phiên bản và ghi nhật ký cũ → mới. Lần kiểm định
+  chỉ sửa được `loai`; `nguoi_ngoai_biet`, kiểu node và chiều xuôi chỉ xem). Mỗi lần lưu tăng phiên bản và ghi nhật ký cũ → mới. Lần kiểm định
   lưu phiên bản đã dùng; chính sách đổi thì phải kiểm định lại mới Fix được.
-  - Đổi `nguoi_ngoai_biet` chưa làm đổi KG công khai của bản demo (dựng sẵn theo mô hình kênh).
+  - `nguoi_ngoai_biet` chỉ xem: mô tả kênh công khai; KG demo dựng sẵn theo mô hình kênh, chưa đổi theo cột này. Không phép
+    chấm nào đọc cột này; file tải lên vẫn phải khớp chính sách.
 
 ## 6. Ngưỡng phát hành
 

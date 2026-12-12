@@ -43,7 +43,7 @@ class PolicyApi(unittest.TestCase):
         body = self.admin.get("/api/gateway/admin/policy").json()
         self.assertEqual((body["version"], body["threshold"], body["threshold_max"]), (1, 0.09, 0.09))
         self.assertEqual(set(body["relations"]["nhay_cam"][0]), {"quan_he", "loai", "nguoi_ngoai_biet", "kieu_dau", "kieu_duoi", "chieu_xuoi"})
-        self.assertEqual(body["editable"], {"loai": ["thuong", "nhay_cam", "danh_muc"], "nguoi_ngoai_biet": ["co", "khong"]})
+        self.assertEqual(body["editable"], {"loai": ["thuong", "nhay_cam", "danh_muc"]})
         self.assertEqual(self.user.get("/api/gateway/admin/policy").status_code, 404)
         self.assertEqual(self.user.put("/api/gateway/admin/policy", json={"version": 1, "threshold": 0.05}).status_code, 404)
         mine = self.user.get("/api/gateway/policy").json()
@@ -68,16 +68,21 @@ class PolicyApi(unittest.TestCase):
         history = self.admin.get("/api/gateway/admin/policy").json()["history"]
         self.assertEqual(history[0]["changes"], ["Ngưỡng bản che hết 9,0% → 6,0%"])
 
-    def test_relation_edits_keep_reverse_relations_in_step_and_only_two_columns(self):
-        response = self.put(version=1, relations={"nhay_cam": [{"quan_he": "belongs_to_department", "loai": "nhay_cam",
-                                                                 "nguoi_ngoai_biet": "khong"}]})
+    def test_relation_edits_keep_reverse_relations_in_step_and_only_loai(self):
+        refused = self.put(version=1, relations={"nhay_cam": [{"quan_he": "belongs_to_department", "nguoi_ngoai_biet": "khong"}]})
+        self.assertEqual(refused.status_code, 422)
+        self.assertIn("mô tả kênh công khai; KG demo dựng sẵn theo mô hình kênh, chưa đổi theo cột này", refused.json()["detail"])
+        self.assertEqual(self.put(version=1, relations={"nhay_cam": [{"quan_he": "belongs_to_department", "loai": "nhay_cam",
+                                                                      "nguoi_ngoai_biet": "co"}]}).status_code, 422)
+        self.assertEqual(json.loads((self.folder / "policy.json").read_bytes())["version"], 1)
+        response = self.put(version=1, relations={"nhay_cam": [{"quan_he": "belongs_to_department", "loai": "nhay_cam"}]})
         self.assertEqual(response.status_code, 200, response.text)
         rows = {row["quan_he"]: row for row in response.json()["relations"]["nhay_cam"]}
         self.assertEqual(rows["department_has_member"]["loai"], "nhay_cam")
-        self.assertEqual(rows["belongs_to_department"]["nguoi_ngoai_biet"], "khong")
+        self.assertEqual(rows["belongs_to_department"]["nguoi_ngoai_biet"], "co")
         texts = [change["text"] for change in response.json()["changes"]]
         self.assertIn("nhay_cam · department_has_member · loai: thuong → nhay_cam", texts)
-        self.assertEqual(len(texts), 3)
+        self.assertEqual(len(texts), 2)
         self.assertEqual((self.folder / "che_het" / "quan_he.csv").read_bytes(), SMALL)
         stored = (self.folder / "nhay_cam" / "quan_he.csv").read_bytes()
         self.assertEqual(stored, csv_bytes(response.json()["relations"]["nhay_cam"]))
@@ -125,13 +130,13 @@ class PolicyAndExceptions(unittest.TestCase):
         audit = upload(self.user, "nhay_cam", self.sets["nhay_cam"]).json()
         policy = self.admin.get("/api/gateway/admin/policy").json()
         self.assertEqual(self.admin.put("/api/gateway/admin/policy", json={"version": policy["version"], "relations": {
-            "nhay_cam": [{"quan_he": "born_in", "nguoi_ngoai_biet": "khong"}]}}).status_code, 200)
+            "nhay_cam": [{"quan_he": "born_in", "loai": "nhay_cam"}]}}).status_code, 200)
         response = self.user.post(f"/api/gateway/runs/{audit['run_id']}/fix")
         self.assertEqual(response.status_code, 409)
         self.assertIn("phiên bản 1 sang 2", response.json()["detail"])
         again = upload(self.user, "nhay_cam", self.sets["nhay_cam"])
         self.assertEqual((again.status_code, again.json()["error"]), (422, "policy"))
-        self.assertEqual(again.json()["differences"], [{"quan_he": "born_in", "cot": "nguoi_ngoai_biet", "da_duyet": "khong", "tai_len": "co"}])
+        self.assertEqual(again.json()["differences"], [{"quan_he": "born_in", "cot": "loai", "da_duyet": "nhay_cam", "tai_len": "thuong"}])
         current = self.user.get("/api/gateway/policy/nhay_cam/quan_he.csv").content
         fresh = upload(self.user, "nhay_cam", {**self.sets["nhay_cam"], "quan_he.csv": current})
         self.assertEqual(fresh.status_code, 200)

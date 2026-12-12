@@ -121,10 +121,11 @@ export interface Policy {
 }
 export interface PolicyChange { field: "threshold" | "relation"; text: string; kind?: Kind; quan_he?: string; cot?: string; old: unknown; new: unknown }
 export interface AdminPolicy extends Policy {
-  editable: { loai: string[]; nguoi_ngoai_biet: string[] };
+  editable: { loai: string[] };
   history: LogEntry[];
 }
-export type RelationEdit = { quan_he: string } & Partial<Pick<PolicyRelation, "loai" | "nguoi_ngoai_biet">>;
+/** Chỉ `loai` sửa được; máy chủ từ chối mọi cột khác (kể cả nguoi_ngoai_biet, không phép chấm nào đọc cột này). */
+export type RelationEdit = { quan_he: string } & Partial<Pick<PolicyRelation, "loai">>;
 
 export const getPolicy = () => request<Policy>("/api/gateway/policy");
 export const policyCsvUrl = (kind: Kind) => `/api/gateway/policy/${kind}/quan_he.csv`;

@@ -2,8 +2,10 @@
 
 Files: `data/private/gateway_policy/policy.json` (threshold, version, who changed it and when) and
 `data/private/gateway_policy/<kind>/quan_he.csv` (the five policy columns). The admin may change the threshold
-(only 0 < t ≤ 0.09) and, per relation, `loai` and `nguoi_ngoai_biet`; the node types and the forward direction are
-read-only because they describe the export format, not a policy choice. Every change raises the version by one.
+(only 0 < t ≤ 0.09) and, per relation, `loai`. The node types and the forward direction are read-only because they
+describe the export format. `nguoi_ngoai_biet` is read-only too: no gate reads it (the two-key gate uses `loai`,
+`chieu_xuoi` and the node types; the fully masked gate uses the public KG built on the server), so editing it would
+look like a policy choice while changing nothing. Every change raises the version by one.
 """
 from __future__ import annotations
 
@@ -18,7 +20,11 @@ import threading
 from risk_engine.export_gateway import CATALOG, HEADER, KINDS, ORDINARY, SENSITIVE, parse_relations
 from risk_engine.full_mask_ladder import PERCENT_THRESHOLD
 
-EDITABLE = {"loai": (ORDINARY, SENSITIVE, CATALOG), "nguoi_ngoai_biet": ("co", "khong")}
+EDITABLE = {"loai": (ORDINARY, SENSITIVE, CATALOG)}
+READ_ONLY_NOTE = {
+    "nguoi_ngoai_biet": "Cột nguoi_ngoai_biet chỉ để xem: mô tả kênh công khai; KG demo dựng sẵn theo mô hình kênh, "
+                        "chưa đổi theo cột này.",
+}
 
 
 class PolicyError(ValueError):
@@ -97,7 +103,7 @@ class PolicyStore:
                         if column == "quan_he":
                             continue
                         if column not in EDITABLE:
-                            raise PolicyError(f"Cột {column} chỉ để xem, không sửa được.")
+                            raise PolicyError(READ_ONLY_NOTE.get(column, f"Cột {column} chỉ để xem, không sửa được."))
                         if value not in EDITABLE[column]:
                             raise PolicyError(f"Giá trị {value} không hợp lệ cho cột {column}.")
                         if rows[name][column] != value:

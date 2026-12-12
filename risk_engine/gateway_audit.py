@@ -20,6 +20,7 @@ from functools import lru_cache
 from hashlib import sha256
 import json
 from pathlib import Path
+import sys
 import time
 
 from company_rag.two_key_dataset import BaseRelease, plan_path
@@ -263,14 +264,72 @@ def init_policy(seed: int = 4242, two_key: str = "v3_3", out: Path | None = None
     return {"folder": str(folder), "files": written}
 
 
+def reset_demo(root: Path = ROOT, seed: int = 4242, two_key: str = "v3_3", *, now=None) -> dict:
+    """Put the Gateway demo back to a clean state without deleting anything.
+
+    Moves `gateway_runs/`, `gateway_log.jsonl` and the approved policy (`policy.json` and each `quan_he.csv`) into
+    `data/private/gateway_archive/<UTC time>/`, then writes the approved policy again from the demo sets (as
+    `init-policy`): threshold 9%, version 1. Stop the web server first: it keeps no state of its own, but a request
+    running during the move could write into the folders being moved."""
+    from datetime import datetime, timezone
+    import shutil
+
+    private = Path(root) / "data" / "private"
+    stamp = (now or datetime.now(timezone.utc)).strftime("%Y%m%dT%H%M%SZ")
+    archive = private / "gateway_archive" / stamp
+    suffix = 1
+    while archive.exists():
+        suffix += 1
+        archive = private / "gateway_archive" / f"{stamp}-{suffix}"
+    policy = private / "gateway_policy"
+    candidates = [private / "gateway_runs", private / "gateway_log.jsonl", policy / "policy.json",
+                  *sorted(policy.glob("*/quan_he.csv"))]
+    moved = []
+    for source in candidates:
+        if not source.exists():
+            continue
+        relative = source.relative_to(private)
+        if source.is_dir():
+            detail = f"{sum(1 for child in source.iterdir() if child.is_dir())} lần kiểm định"
+        elif source.suffix == ".jsonl":
+            detail = f"{sum(1 for line in source.read_bytes().splitlines() if line.strip())} dòng nhật ký"
+        elif source.name == "policy.json":
+            meta = json.loads(source.read_bytes())
+            detail = f"phiên bản {meta.get('version', 1)}, ngưỡng {meta.get('full_mask_threshold', PERCENT_THRESHOLD)}"
+        else:
+            detail = f"{len(source.read_bytes())} B"
+        target = archive / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(source), str(target))
+        moved.append({"from": str(relative).replace("\\", "/"), "detail": detail})
+    if moved:
+        (archive / "reset.json").write_bytes(json_bytes({"at": stamp, "moved": moved}))
+    written = init_policy(seed, two_key, out=policy, force=True)
+    return {"archive": str(archive) if moved else None, "moved": moved, "policy": written}
+
+
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Chính sách đã duyệt cho Gateway (vùng tin cậy)")
-    parser.add_argument("command", choices=("init-policy",))
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")  # tiếng Việt cả khi đầu ra chuyển sang file (Windows mặc định cp1252)
+    parser = argparse.ArgumentParser(description="Chính sách đã duyệt và trạng thái demo của Gateway (vùng tin cậy)")
+    parser.add_argument("command", choices=("init-policy", "reset-demo"))
     parser.add_argument("--seed", type=int, default=4242)
     parser.add_argument("--two-key", choices=tuple(TWO_KEY), default="v3_3")
-    parser.add_argument("--force", action="store_true", help="Ghi đè chính sách đang có")
+    parser.add_argument("--force", action="store_true", help="init-policy: ghi đè chính sách đang có")
     args = parser.parse_args(argv)
-    print(json.dumps(init_policy(args.seed, args.two_key, force=args.force), ensure_ascii=False))
+    if args.command == "init-policy":
+        print(json.dumps(init_policy(args.seed, args.two_key, force=args.force), ensure_ascii=False))
+        return 0
+    result = reset_demo(seed=args.seed, two_key=args.two_key)
+    if result["moved"]:
+        print(f"Đã chuyển vào {result['archive']}:")
+        for item in result["moved"]:
+            print(f"  - {item['from']} ({item['detail']})")
+    else:
+        print("Không có gì để chuyển: chưa có lần kiểm định, nhật ký hay chính sách nào.")
+    print(f"Đã tạo lại chính sách đã duyệt ở {result['policy']['folder']}: ngưỡng 9%, phiên bản 1 "
+          f"({', '.join(result['policy']['files'])}).")
     return 0
 
 

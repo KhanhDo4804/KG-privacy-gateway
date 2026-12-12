@@ -11,7 +11,8 @@ import { THRESHOLD_SOURCE, pct, releaseGates, validThreshold } from "./gates";
 const KINDS: Kind[] = ["nhay_cam", "che_het"];
 const LOAI_TEXT: Record<string, string> = { thuong: "Thường", nhay_cam: "Nhạy cảm", danh_muc: "Danh mục" };
 const KNOWN_TEXT: Record<string, string> = { co: "Có", khong: "Không" };
-type Draft = Record<Kind, Record<string, Pick<PolicyRelation, "loai" | "nguoi_ngoai_biet">>>;
+type Draft = Record<Kind, Record<string, Pick<PolicyRelation, "loai">>>;
+export const KNOWN_NOTE = "mô tả kênh công khai; KG demo dựng sẵn theo mô hình kênh, chưa đổi theo cột này";
 
 const toText = (value: number) => String(Math.round(value * 10000) / 100).replace(".", ",");
 const parsePercent = (text: string) => Number(text.trim().replace(",", ".")) / 100;
@@ -19,7 +20,7 @@ const parsePercent = (text: string) => Number(text.trim().replace(",", ".")) / 1
 function draftOf(policy: PolicyData): Draft {
   const draft = {} as Draft;
   for (const kind of KINDS) {
-    draft[kind] = Object.fromEntries(policy.relations[kind].map((row) => [row.quan_he, { loai: row.loai, nguoi_ngoai_biet: row.nguoi_ngoai_biet }]));
+    draft[kind] = Object.fromEntries(policy.relations[kind].map((row) => [row.quan_he, { loai: row.loai }]));
   }
   return draft;
 }
@@ -59,10 +60,6 @@ export default function AdminPolicy() {
           edit.loai = now.loai;
           texts.push(`${KIND_LABEL[k]} · ${row.quan_he} · loại: ${LOAI_TEXT[row.loai]} → ${LOAI_TEXT[now.loai]}`);
         }
-        if (now.nguoi_ngoai_biet !== row.nguoi_ngoai_biet) {
-          edit.nguoi_ngoai_biet = now.nguoi_ngoai_biet;
-          texts.push(`${KIND_LABEL[k]} · ${row.quan_he} · người ngoài biết: ${KNOWN_TEXT[row.nguoi_ngoai_biet]} → ${KNOWN_TEXT[now.nguoi_ngoai_biet]}`);
-        }
         if (Object.keys(edit).length > 1) (edits[k] ??= []).push(edit);
       }
     }
@@ -71,7 +68,7 @@ export default function AdminPolicy() {
     return { edits, texts, threshold: changedThreshold };
   }, [policy, draft, threshold, thresholdOk]);
 
-  const setCell = (k: Kind, name: string, column: "loai" | "nguoi_ngoai_biet", value: string) => {
+  const setCell = (k: Kind, name: string, column: "loai", value: string) => {
     setSaved(null);
     setDraft((current) => current && { ...current, [k]: { ...current[k], [name]: { ...current[k][name], [column]: value } } });
   };
@@ -190,15 +187,14 @@ export default function AdminPolicy() {
         <div className="gw-row" style={{ gap: 16 }}>
           <div className="gw-stack" style={{ flex: 1, minWidth: 260, gap: 2 }}>
             <h2 className="gw-h2">Loại quan hệ (quan_he.csv)</h2>
-            <span className="gw-small">Sửa được cột Loại và Người ngoài biết. Kiểu node và chiều xuôi mô tả định dạng file nên chỉ để xem. Quan hệ chiều ngược luôn cùng loại với chiều xuôi.</span>
+            <span className="gw-small">Chỉ sửa được cột Loại. Kiểu node và chiều xuôi mô tả định dạng file nên chỉ để xem. Quan hệ chiều ngược luôn cùng loại với chiều xuôi.</span>
           </div>
           <div className="gw-seg" role="group" aria-label="Loại dữ liệu">
             {KINDS.map((k) => <button key={k} type="button" aria-pressed={k === kind} onClick={() => setKind(k)}>{KIND_LABEL[k]}</button>)}
           </div>
         </div>
         <span className="gw-small">
-          Người ngoài biết: ghi lại trường nào người ngoài có thể biết, và quan_he.csv tải lên phải khớp. KG công khai của bản demo đã
-          dựng sẵn theo mô hình kênh, nên đổi cột này chưa làm đổi KG công khai.
+          Cột Người ngoài biết chỉ để xem: {KNOWN_NOTE}. Không phép chấm nào đọc cột này; quan_he.csv tải lên vẫn phải khớp.
         </span>
 
         {groups.map((group) => {
@@ -211,7 +207,7 @@ export default function AdminPolicy() {
                   <table className="gw-table">
                     <thead><tr>
                       <th scope="col" style={{ width: "28%" }}>Quan hệ</th><th scope="col" style={{ width: "16%" }}>Loại</th>
-                      <th scope="col" style={{ width: "14%" }}>Người ngoài biết</th><th scope="col" style={{ width: "14%" }}>Kiểu đầu</th>
+                      <th scope="col" style={{ width: "14%" }}>Người ngoài biết (chỉ xem)</th><th scope="col" style={{ width: "14%" }}>Kiểu đầu</th>
                       <th scope="col" style={{ width: "14%" }}>Kiểu đuôi</th><th scope="col" style={{ width: "14%" }}>Chiều xuôi</th>
                     </tr></thead>
                     <tbody>
@@ -229,10 +225,7 @@ export default function AdminPolicy() {
                               )}
                             </td>
                             <td>
-                              <select className="gw-select" aria-label={`Người ngoài biết ${row.quan_he}`} value={now.nguoi_ngoai_biet}
-                                onChange={(event) => setCell(kind, row.quan_he, "nguoi_ngoai_biet", event.target.value)}>
-                                {policy.editable.nguoi_ngoai_biet.map((value) => <option key={value} value={value}>{KNOWN_TEXT[value] ?? value}</option>)}
-                              </select>
+                              <span title={KNOWN_NOTE}>{KNOWN_TEXT[row.nguoi_ngoai_biet] ?? row.nguoi_ngoai_biet}</span>
                             </td>
                             <td className="gw-mono">{row.kieu_dau}</td>
                             <td className="gw-mono">{row.kieu_duoi}</td>

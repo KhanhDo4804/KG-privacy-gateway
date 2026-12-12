@@ -27,7 +27,7 @@ const RELATIONS = {
 };
 const POLICY = {
   version: 1, threshold: 0.09, threshold_max: 0.09, updated_at: "2026-12-12", updated_by: null,
-  editable: { loai: ["thuong", "nhay_cam", "danh_muc"], nguoi_ngoai_biet: ["co", "khong"] }, relations: RELATIONS, history: [],
+  editable: { loai: ["thuong", "nhay_cam", "danh_muc"] }, relations: RELATIONS, history: [],
 };
 
 type Route = (init?: RequestInit) => { status?: number; body: unknown };
@@ -58,8 +58,8 @@ describe("Chính sách qua API", () => {
           saved = true;
           return { body: { ...POLICY, version: 2, threshold: 0.06, changes: [
             { field: "threshold", old: 0.09, new: 0.06, text: "Ngưỡng bản che hết 9,0% → 6,0%" },
-            { field: "relation", kind: "nhay_cam", quan_he: "belongs_to_department", cot: "nguoi_ngoai_biet", old: "co", new: "khong",
-              text: "nhay_cam · belongs_to_department · nguoi_ngoai_biet: co → khong" }] } };
+            { field: "relation", kind: "nhay_cam", quan_he: "belongs_to_department", cot: "loai", old: "thuong", new: "nhay_cam",
+              text: "nhay_cam · belongs_to_department · loai: thuong → nhay_cam" }] } };
         }
         return { body: saved ? { ...POLICY, version: 2, threshold: 0.06, history: [{ at: "2026-12-12T10:00:00+00:00", account: ADMIN.email,
           name: ADMIN.name, role: "admin", action: "policy_change", run_id: null, version_from: 1, version_to: 2,
@@ -78,7 +78,10 @@ describe("Chính sách qua API", () => {
     expect(save).toHaveProperty("disabled", true);
 
     fireEvent.change(input, { target: { value: "6" } });
-    fireEvent.change(screen.getByLabelText("Người ngoài biết belongs_to_department"), { target: { value: "khong" } });
+    fireEvent.change(screen.getByLabelText("Loại của belongs_to_department"), { target: { value: "nhay_cam" } });
+    // Cột người ngoài biết chỉ để xem: không có ô chọn, có ghi chú.
+    expect(screen.queryByLabelText("Người ngoài biết belongs_to_department")).toBeNull();
+    expect(screen.getByText(/mô tả kênh công khai; KG demo dựng sẵn theo mô hình kênh, chưa đổi theo cột này/)).toBeTruthy();
     // Chiều ngược không có ô chọn loại: luôn theo chiều xuôi.
     expect(screen.queryByLabelText("Loại của department_has_member")).toBeNull();
     const pending = screen.getByRole("region", { name: "Thay đổi chưa lưu" });
@@ -88,7 +91,7 @@ describe("Chính sách qua API", () => {
     expect(await screen.findByText(/Đã lưu chính sách v2/)).toBeTruthy();
     const put = calls.find((call) => call.init?.method === "PUT")!;
     expect(JSON.parse(String(put.init!.body))).toEqual({
-      version: 1, threshold: 0.06, relations: { nhay_cam: [{ quan_he: "belongs_to_department", nguoi_ngoai_biet: "khong" }] },
+      version: 1, threshold: 0.06, relations: { nhay_cam: [{ quan_he: "belongs_to_department", loai: "nhay_cam" }] },
     });
     expect(await screen.findByRole("button", { name: "Lưu thành v3" })).toBeTruthy();
     expect(screen.getByText("v1 → v2")).toBeTruthy();
