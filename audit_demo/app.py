@@ -250,6 +250,8 @@ def create_app(service: AuditService | None = None, web_dir: Path | str | None =
     app.include_router(create_two_key_router(service, ensure_local_presentation, ensure_offline_auditoring))
     app.include_router(create_deal_router(service, ensure_local_presentation))
     app.include_router(create_paper_flow_router(service.root))
+    from .gateway import create_gateway_router
+    app.include_router(create_gateway_router(service.root))
 
     @app.get("/api/{unknown:path}")
     def unknown_api(unknown: str):

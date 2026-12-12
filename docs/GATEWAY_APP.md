@@ -57,8 +57,10 @@ Bộ file demo xuất từ Minh Hòa và kết quả kiểm tra vòng lại: `re
 
 ## 5. Ba cổng
 
-Đăng nhập (`/login`): email bắt đầu bằng `hoa` hoặc `admin` vào cổng admin, email khác vào cổng nhân
-viên (bản demo, chưa có xác thực thật). Cổng bài báo vào từ menu admin hoặc `/paper`.
+Đăng nhập (`/login`): tài khoản trình diễn khai báo trong `audit_demo/gateway_config.json`, mật khẩu và khóa ký
+phiên đọc từ `.env` (không commit). Máy chủ cấp cookie HttpOnly ký HMAC mang vai trò user/admin; tài khoản admin
+vào cổng admin, tài khoản user vào cổng nhân viên. API: `reports/ui/phase_UI8.md`, mục "API màn nhân viên".
+Cổng bài báo vào từ menu admin hoặc `/paper`.
 
 **Cổng nhân viên** (`/user`), cho người ít rành kỹ thuật:
 1. Chọn loại dữ liệu: chỉ che nhạy cảm / che hết.

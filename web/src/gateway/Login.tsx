@@ -1,20 +1,29 @@
 import { useState, type FormEvent } from "react";
-import { Logo, accountFor, saveAccount } from "./Logo";
+import { ApiError, login } from "./api";
+import { Logo, saveAccount } from "./Logo";
 
 export default function Login() {
-  const [email, setEmail] = useState("lan.tran@minhhoa.test");
-  const [password, setPassword] = useState("matkhau-demo");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  const submit = (event: FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!email.trim() || !password) {
       setError("Nhập email và mật khẩu.");
       return;
     }
-    const account = accountFor(email);
-    saveAccount(account);
-    window.location.assign(account.role === "admin" ? "/admin" : "/user");
+    setBusy(true);
+    try {
+      // Máy chủ kiểm tra mật khẩu và quyết định vai trò; trình duyệt chỉ lưu tên để hiển thị.
+      const account = await login(email.trim(), password);
+      saveAccount(account);
+      window.location.assign(account.role === "admin" ? "/admin" : "/user");
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : "Không đăng nhập được.");
+      setBusy(false);
+    }
   };
 
   return (
@@ -39,7 +48,9 @@ export default function Login() {
                   onChange={(event) => { setPassword(event.target.value); setError(""); }} />
               </div>
               {error && <p className="gw-error" role="alert">{error}</p>}
-              <button type="submit" className="gw-btn" style={{ height: 48 }}>Đăng nhập</button>
+              <button type="submit" className="gw-btn" style={{ height: 48 }} disabled={busy}>
+                {busy ? "Đang đăng nhập…" : "Đăng nhập"}
+              </button>
             </form>
           </div>
         </div>

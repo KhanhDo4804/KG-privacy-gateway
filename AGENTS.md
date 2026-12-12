@@ -48,8 +48,11 @@ Backend (`audit_demo/`, `risk_engine/`, `company_rag/`) giữ nguyên để làm
 
 - Code ở `web/src/gateway/`: React + `gateway.css` (mọi lớp có tiền tố `gw-`), không dùng Mantine.
   `Root.tsx` định tuyến; đường dẫn khác vẫn do `App.tsx` cũ xử lý. Cổng bài báo giữ Mantine + Reagraph.
-- Chưa nối API: mọi số trên màn hình lấy từ `web/src/gateway/data.ts`. Khi nối API, giữ nguyên giao diện
+- Cổng nhân viên đã nối API thật (`audit_demo/gateway.py`, `risk_engine/gateway_audit.py`, `web/src/gateway/api.ts`).
+  Cổng admin chưa nối: số trên màn admin vẫn lấy từ `web/src/gateway/data.ts`. Khi nối API, giữ nguyên giao diện
   đã duyệt (bản mẫu: https://claude.ai/artifact/Hbk6ztQjmcnSMzWnskkygs).
+- API Gateway không bao giờ trả nội dung `anh_xa.tsv`, `kg_goc.tsv`, mã NV ứng với `ANO_`, hồ sơ `PUB_`, đường vi
+  phạm hay đáp án. Ngưỡng và KG công khai lấy ở máy chủ, client không gửi.
 - Cổng nhân viên chỉ hiện mã `ANO_`, không bao giờ hiện tên thật. Tên thật, đồ thị bằng chứng và
   "Hiện đáp án cục bộ" chỉ ở cổng admin, chạy cục bộ và ghi nhật ký.
 - Gateway không tự che dữ liệu: nhận bản nháp do pipeline của công ty xuất ra (4 file, xem

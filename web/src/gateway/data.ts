@@ -1,90 +1,24 @@
-// Dữ liệu trình diễn cho giao diện Gateway khi chưa nối API.
+// Dữ liệu trình diễn cho cổng admin (chưa nối API).
+// Cổng nhân viên (/user) đã nối API thật (api.ts, audit_demo/gateway.py), không dùng số trong file này.
 // Số liệu nghiên cứu lấy từ báo cáo Phase N, UI7, FM và README (seed 4242).
 // Tên người, các lần kiểm định và điểm từng người là dữ liệu minh họa.
-// Cổng phát hành và số của thang Fix bản che hết nằm ở gates.ts.
+
+import type { StepStats } from "./gates";
 
 export type DataType = "two" | "full";
 
-export interface ExposedRow { code: string; attrs: string; cause: string }
-export interface Factor { name: string; share: number; count: string }
-export interface FixStep { label: string; value: string; note: string }
+// ---------- Số thật: thang Fix bản che hết, seed 4242, KG công khai mức vừa (reports/v3/full_mask_gate_percent.json) ----------
 
-/** Phần mô tả của một lần kiểm định. Số %, Đạt / Chưa đạt và kết quả Fix lấy từ gates.outcomeFor. */
-export interface CheckResult {
-  /** Gợi ý hiện sau Fix khi bản vẫn Chưa đạt. */
-  failHint?: string;
-  rows: ExposedRow[];
-  more: string;
-  factorTitle: string;
-  factors: Factor[];
-  fixHint: string;
-  explainBefore: string;
-  explainAfter: string;
-}
-
-export const DEMO_FILES: Record<DataType, string> = {
-  two: "ban_nhap_hai_khoa.tsv",
-  full: "ban_nhap_che_het.tsv",
-};
-
-export const CHECKS: Record<DataType, CheckResult> = {
-  two: {
-    rows: [
-      { code: "ANO_00393", attrs: "Phòng ban, dự án, nhóm", cause: "Cạnh thường bị gắn nhầm vào mã ẩn danh" },
-      { code: "ANO_00117", attrs: "Dự án, chức danh", cause: "Cạnh thường bị gắn nhầm vào mã ẩn danh" },
-      { code: "ANO_00452", attrs: "Phòng ban, nhóm", cause: "Chiều ngược của quan hệ tổ chức chưa được che" },
-      { code: "ANO_00208", attrs: "Nhóm, kỹ năng", cause: "Cạnh thường bị gắn nhầm vào mã ẩn danh" },
-      { code: "ANO_00031", attrs: "Dự án", cause: "Chiều ngược của quan hệ tổ chức chưa được che" },
-    ],
-    more: "Hiện 5 mã mẫu · còn 56 mã khác",
-    factorTitle: "Quan hệ bị gắn nhầm",
-    factors: [
-      { name: "Phòng ban", share: 0, count: "thuộc phòng ban · phòng ban có thành viên" },
-      { name: "Dự án", share: 0, count: "làm dự án · dự án có thành viên" },
-      { name: "Nhóm", share: 0, count: "thuộc nhóm · nhóm có thành viên" },
-    ],
-    fixHint: "Fix chuyển các fact thường đang nằm trên mã ẩn danh về node có tên.",
-    explainBefore:
-      "Bản này che đúng thông tin sức khỏe và lương, nhưng pipeline đã gắn nhầm một số thông tin thường như phòng ban, dự án vào mã ẩn danh. Vì chung phòng ban, chung dự án với node có tên, mã ẩn danh bị nối lại về đúng người: khoảng 61 trên 600 nhân viên có thể bị lộ sức khỏe hoặc dải lương. Bấm Fix để đưa thông tin thường về đúng chỗ.",
-    explainAfter:
-      "Sau Fix, mọi thông tin thường đã về đúng node có tên. Không còn mã ẩn danh nào bị nối với người thật bằng 9 phương pháp. Bản đã sửa đạt ngưỡng, bạn có thể xuất.",
-  },
-  full: {
-    failHint: "Có thể bớt trường gửi đi, chuyển sang dữ liệu chỉ che nhạy cảm, hoặc gửi yêu cầu ngoại lệ.",
-    rows: [
-      { code: "ANO_00145", attrs: "Kỹ năng hiếm, năm vào làm, chức danh", cause: "Tổ hợp giá trị trùng với một hồ sơ trong KG công khai" },
-      { code: "ANO_00512", attrs: "Chức danh, dự án", cause: "Tổ hợp giá trị trùng với một hồ sơ trong KG công khai" },
-      { code: "ANO_00076", attrs: "Kỹ năng, phòng ban, năm vào làm", cause: "Tổ hợp giá trị trùng với một hồ sơ trong KG công khai" },
-      { code: "ANO_00389", attrs: "Kỹ năng hiếm", cause: "Giá trị chỉ một hồ sơ công khai có" },
-      { code: "ANO_00264", attrs: "Chức danh, năm vào làm", cause: "Tổ hợp giá trị trùng với một hồ sơ trong KG công khai" },
-    ],
-    more: "Hiện 5 mã mẫu · còn 191 mã khác",
-    factorTitle: "Trường nối được nhiều người nhất",
-    factors: [
-      { name: "Kỹ năng", share: 100, count: "297 người" },
-      { name: "Chức danh", share: 82, count: "245 người" },
-      { name: "Năm vào làm", share: 52, count: "154 người" },
-      { name: "Phòng ban", share: 21, count: "62 người" },
-      { name: "Dự án", share: 19, count: "57 người" },
-    ],
-    fixHint: "Fix tổng quát hóa trước, chưa đủ thì lược bỏ giá trị hiếm. Dừng ở bước đầu tiên Đạt.",
-    explainBefore:
-      "Bản này không còn tên ai, nhưng tổ hợp kỹ năng, chức danh và năm vào làm vẫn khớp với hồ sơ trong KG công khai. Khoảng 196 trên 600 nhân viên có thể bị nhận ra cùng thông tin nhạy cảm của họ. Fix sẽ tổng quát hóa các trường này trước, chưa đủ thì bỏ các giá trị hiếm.",
-    explainAfter:
-      "Fix chạy theo thang: tổng quát hóa, chưa đạt thì lược bỏ giá trị hiếm.",
-  },
-};
-
-export const ASSISTANT_CHIPS: Record<DataType, { q: string; a: string }[]> = {
-  two: [
-    { q: "Vậy có nghĩa là gì?", a: "Một người đọc bản này có thể đoán ra ai đang có vấn đề sức khỏe hoặc thuộc dải lương nào, chỉ bằng cách so phòng ban và dự án." },
-    { q: "Fix sẽ thay đổi gì?", a: "Fix không xóa thông tin. Nó chỉ chuyển các fact thường đang nằm sai trên mã ẩn danh về lại node có tên, theo chính sách công ty." },
-  ],
-  full: [
-    { q: "Vậy có nghĩa là gì?", a: "Không cần tên, người nhận vẫn có thể đối chiếu kỹ năng, chức danh và năm vào làm với thông tin trên mạng để biết mã nào là ai." },
-    { q: "Fix sẽ thay đổi gì?", a: "Fix gom giá trị chi tiết lên mức chung hơn, ví dụ kỹ năng lên nhóm kỹ năng. Nếu vẫn chưa đủ, nó bỏ các giá trị quá hiếm." },
-  ],
-};
+export const FULL_MASK_MID_4242: StepStats[] = [
+  { step: "original", label: "Gốc", strongest: "Jaccard", hits: 196, total: 600, lower: 0.29034600761521895,
+    upper: 0.365192715402864, control: 0.50917, oldGate: false, queries: { exact: 9, coarse: 0, lost: 0 }, detail: 1 },
+  { step: "generalize", label: "Sau bước 1 · tổng quát hóa", strongest: "Personalized PageRank", hits: 25, total: 600,
+    lower: 0.02837972965493859, upper: 0.060785162940953735, control: 8.429672, oldGate: false,
+    queries: { exact: 6, coarse: 3, lost: 0 }, detail: 0.4916047972587093 },
+  { step: "rare_values", label: "Sau bước 2 · lược bỏ giá trị hiếm", strongest: "Personalized PageRank", hits: 22, total: 600,
+    lower: 0.024336895975690734, upper: 0.05489161363033859, control: 8.159146, oldGate: false,
+    queries: { exact: 6, coarse: 3, lost: 0 }, detail: 0.47481439177612794 },
+];
 
 // ---------- Admin: các lần kiểm định ----------
 

@@ -105,7 +105,10 @@ def expected_control(release: dict, public: dict, data: dict, identities: list[d
     The control's single seeded draw moves with every release. Its expectation does not, so the gate uses it.
     """
     graph = AssessmentGraph(release, public, data["policy/policy.json"]["hub_fraction"])
-    gold = truths(graph, identities, data["evaluation/public_identity.json"])
+    return _expected_control(graph, truths(graph, identities, data["evaluation/public_identity.json"]))
+
+
+def _expected_control(graph: AssessmentGraph, gold: dict) -> float:
     total = 0.0
     for target in graph.subjects:
         pool = {candidate for anchor in graph.neighbors[target] for candidate in graph.candidate_neighbors[anchor]}
@@ -150,14 +153,24 @@ class Evaluator:
         self.thresholds = self.policy["release_gate"]
         self.scope = set(scope_relations(data))
 
-    def __call__(self, release: dict, exposure: str, label: str) -> dict:
+    def __call__(self, release: dict, exposure: str, label: str, *, exposed: bool = False):
+        """Scored aggregates of one release. With `exposed`, also the sorted `ANO_` keys the strongest structural
+        method links to a profile of the right person (trusted zone only)."""
         usefulness = scoped_utility(release, self.data, self.identities, self.scope, self.facts)
-        metrics, _ = assess(release, self.data[f"public_web/{exposure}.json"], seed=self.seed, level=label,
-                            exposure=exposure, ks=(RULE_K,), policy=self.policy, release_ids=self.identities,
-                            public_ids=self.data["evaluation/public_identity.json"], utility_result={})
+        metrics, rows = assess(release, self.data[f"public_web/{exposure}.json"], seed=self.seed, level=label,
+                               exposure=exposure, ks=(RULE_K,), policy=self.policy, release_ids=self.identities,
+                               public_ids=self.data["evaluation/public_identity.json"], utility_result={})
         public = self.data[f"public_web/{exposure}.json"]
-        control = expected_control(release, public, self.data, self.identities)
-        return summarize(metrics[0], usefulness, self.thresholds, control)
+        graph = AssessmentGraph(release, public, self.policy["hub_fraction"])
+        gold = truths(graph, self.identities, self.data["evaluation/public_identity.json"])
+        summary = summarize(metrics[0], usefulness, self.thresholds, _expected_control(graph, gold))
+        if not exposed:
+            return summary
+        method = summary["strongest"]
+        hits = sorted(row["target"] for row in rows if row["methods"][method]["prediction"] in gold[row["target"]])
+        if len(hits) != summary["methods"][method]["hits"]:
+            raise ValueError("Danh sách mã bị nối đúng không khớp số đúng.")
+        return summary, hits
 
 
 def risk_sources(data: dict, release: dict, exposure: str, seed: int) -> dict:

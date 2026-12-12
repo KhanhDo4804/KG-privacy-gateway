@@ -1,10 +1,11 @@
-import { FULL_MASK_MID_4242, fullGatePasses, fullMaskLadder, interval, pct, queriesText } from "./gates";
+import { FULL_MASK_MID_4242 } from "./data";
+import { fullGatePasses, fullMaskLadder, interval, pct, queriesText } from "./gates";
 
 const fmt = (value: number) => value.toFixed(1).replace(".", ",");
 
 /** Thang Fix của bản che hết theo cổng mới (cận trên Wilson ≤ ngưỡng), kèm cổng cũ chỉ để tham khảo. */
 export default function FullMaskGateTable({ threshold }: { threshold: number }) {
-  const { stop } = fullMaskLadder(threshold);
+  const { stop } = fullMaskLadder(threshold, FULL_MASK_MID_4242);
   return (
     <section className="gw-card" aria-label="Bản che hết theo cổng">
       <div className="gw-row" style={{ alignItems: "baseline", gap: 10 }}>

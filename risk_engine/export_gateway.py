@@ -280,9 +280,17 @@ class GatewayInputs:
         return {row["chieu_xuoi"]: name for name, row in self.relations.items() if row["chieu_xuoi"]}
 
 
+def _lines(content: bytes, name: str) -> list[str]:
+    """Lines of a TSV file; a final newline is optional and Windows line ends are accepted."""
+    lines = _text(content, name).replace("\r\n", "\n").split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    return lines
+
+
 def _triples(content: bytes, name: str) -> list[tuple]:
     rows = []
-    for number, line in enumerate(content.decode("utf-8").split("\n")[:-1], 1):
+    for number, line in enumerate(_lines(content, name), 1):
         parts = line.split("\t")
         if len(parts) != 3 or not all(parts):
             raise ValueError(f"{name} dòng {number}: cần đúng 3 cột đầu, quan hệ, đuôi.")
@@ -290,57 +298,96 @@ def _triples(content: bytes, name: str) -> list[tuple]:
     return rows
 
 
-def read_inputs(folder: Path) -> GatewayInputs:
-    """Read and check the four files, then rebuild the draft graph with typed nodes."""
-    manifest = json.loads((folder / MANIFEST).read_bytes())
-    files = {}
-    for name in FILES:
-        files[name] = (folder / name).read_bytes()
-        if sha256(files[name]).hexdigest() != manifest["files"][name]["sha256"]:
-            raise ValueError(f"SHA-256 của {name} không khớp manifest.")
-    table = list(csv.reader(io.StringIO(files["quan_he.csv"].decode("utf-8"), newline="")))
-    if tuple(table[0]) != HEADER:
-        raise ValueError("quan_he.csv sai tiêu đề cột.")
+def _text(content: bytes, name: str) -> str:
+    try:
+        return content.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise ValueError(f"{name} không phải văn bản UTF-8.") from error
+
+
+def parse_relations(content: bytes) -> dict[str, dict]:
+    """Rows of `quan_he.csv` by relation, checked: header, labels, and each reverse relation's forward relation."""
+    table = list(csv.reader(io.StringIO(_text(content, "quan_he.csv"), newline="")))
+    if not table or tuple(table[0]) != HEADER:
+        raise ValueError(f"quan_he.csv phải có dòng tiêu đề {','.join(HEADER)}.")
     relations = {}
-    for row in table[1:]:
-        if len(row) != len(HEADER) or row[1] not in (ORDINARY, SENSITIVE, CATALOG) or row[2] not in KNOWN.values():
-            raise ValueError(f"quan_he.csv dòng sai: {row}")
+    for number, row in enumerate(table[1:], 2):
+        if len(row) != len(HEADER) or not row[0] or row[1] not in (ORDINARY, SENSITIVE, CATALOG) \
+                or row[2] not in KNOWN.values() or not row[3] or not row[4] or row[0] in relations:
+            raise ValueError(f"quan_he.csv dòng {number} sai định dạng.")
         relations[row[0]] = dict(zip(HEADER, row))
     for name, row in relations.items():
         forward = relations.get(row["chieu_xuoi"]) if row["chieu_xuoi"] else None
         if row["chieu_xuoi"] and (forward is None or forward["chieu_xuoi"] or forward["loai"] != row["loai"]
                                   or (forward["kieu_dau"], forward["kieu_duoi"]) != (row["kieu_duoi"], row["kieu_dau"])):
             raise ValueError(f"quan_he.csv: chiều xuôi của {name} không hợp lệ.")
+    return relations
+
+
+def parse_inputs(files: dict[str, bytes], kind: str, *, seed: int, corpus: str,
+                 two_key: str | None = None) -> GatewayInputs:
+    """Check the four files and rebuild the draft graph with typed nodes. Errors are ValueError in Vietnamese."""
+    if kind not in KINDS:
+        raise ValueError(f"Loại dữ liệu phải là một trong {KINDS}.")
+    missing = [name for name in FILES if name not in files]
+    if missing:
+        raise ValueError(f"Thiếu file: {', '.join(missing)}.")
+    relations = parse_relations(files["quan_he.csv"])
     mapping = {}
-    for number, line in enumerate(files["anh_xa.tsv"].decode("utf-8").split("\n")[:-1], 1):
+    for number, line in enumerate(_lines(files["anh_xa.tsv"], "anh_xa.tsv"), 1):
         parts = line.split("\t")
         if len(parts) != 2 or not parts[0].startswith(MASKED_PREFIX) or not parts[1].startswith("NV") or parts[0] in mapping:
-            raise ValueError(f"anh_xa.tsv dòng {number} sai định dạng.")
+            raise ValueError(f"anh_xa.tsv dòng {number} sai định dạng: cần đúng 2 cột ANO_xxxxx và mã NV.")
         mapping[parts[0]] = parts[1]
+    if not mapping:
+        raise ValueError("anh_xa.tsv trống.")
     if len(set(mapping.values())) != len(mapping):
         raise ValueError("anh_xa.tsv có mã nhân viên trùng.")
     draft = _triples(files["ban_nhap.tsv"], "ban_nhap.tsv")
     original = set(_triples(files["kg_goc.tsv"], "kg_goc.tsv"))
+    if not draft or not original:
+        raise ValueError("ban_nhap.tsv hoặc kg_goc.tsv trống.")
+    unknown = sorted({relation for _, relation, _ in original} - relations.keys())
+    if unknown:
+        raise ValueError(f"kg_goc.tsv có quan hệ không có trong quan_he.csv: {', '.join(unknown[:5])}.")
     people = set(mapping.values())
     nodes = {key: {"id": key, "label": key, "type": PERSON, "key_role": "masked"} for key in mapping}
-    if manifest["kind"] == "nhay_cam":
+    if kind == "nhay_cam":
         nodes.update({key: {"id": key, "label": key, "type": PERSON, "key_role": "identified"} for key in people})
+    named = 0
     for head, relation, tail in draft:
         if relation not in relations:
             raise ValueError(f"Quan hệ {relation} trong bản nháp không có trong quan_he.csv.")
-        for key, kind in ((head, relations[relation]["kieu_dau"]), (tail, relations[relation]["kieu_duoi"])):
+        for key, node_type in ((head, relations[relation]["kieu_dau"]), (tail, relations[relation]["kieu_duoi"])):
             if key.startswith(MASKED_PREFIX) and key not in mapping:
-                raise ValueError(f"{key} không có trong anh_xa.tsv.")
+                raise ValueError(f"{key} trong bản nháp không có trong anh_xa.tsv.")
             role = "masked" if key in mapping else "identified" if key in people else "value"
-            if role == "identified" and manifest["kind"] != "nhay_cam":
-                raise ValueError("Bản che hết không được chứa mã nhân viên.")
-            node = nodes.setdefault(key, {"id": key, "label": key, "type": kind, "key_role": role})
-            if node["type"] != kind:
-                raise ValueError(f"Node {key} có hai kiểu: {node['type']} và {kind}.")
+            if role == "identified":
+                if kind != "nhay_cam":
+                    raise ValueError("File không khớp loại dữ liệu: bản che hết không được chứa mã nhân viên.")
+                named += 1
+            node = nodes.setdefault(key, {"id": key, "label": key, "type": node_type, "key_role": role})
+            if node["type"] != node_type:
+                raise ValueError(f"Một node trong bản nháp có hai kiểu ({node['type']} và {node_type}); "
+                                 f"kiểm tra quan hệ {relation} trong quan_he.csv.")
+    if kind == "nhay_cam" and not named:
+        raise ValueError("File không khớp loại dữ liệu: bản chỉ che nhạy cảm phải có node tên (mã nhân viên).")
     release = {"nodes": [nodes[key] for key in sorted(nodes)], "triples": sorted(draft)}
+    return GatewayInputs(kind, seed, corpus, release, original, mapping, relations,
+                         (two_key or DEFAULT_TWO_KEY) if kind == "nhay_cam" else None)
+
+
+def read_inputs(folder: Path) -> GatewayInputs:
+    """Read an exported bundle: check each file against the manifest, then parse it."""
+    manifest = json.loads((folder / MANIFEST).read_bytes())
+    files = {}
+    for name in FILES:
+        files[name] = (folder / name).read_bytes()
+        if sha256(files[name]).hexdigest() != manifest["files"][name]["sha256"]:
+            raise ValueError(f"SHA-256 của {name} không khớp manifest.")
     corpus = manifest["origin"]["release"].removeprefix("release/").removesuffix(".json")
-    two_key = manifest["origin"].get("two_key") if manifest["kind"] == "nhay_cam" else None
-    return GatewayInputs(manifest["kind"], manifest["seed"], corpus, release, original, mapping, relations, two_key)
+    return parse_inputs(files, manifest["kind"], seed=manifest["seed"], corpus=corpus,
+                        two_key=manifest["origin"].get("two_key"))
 
 
 def _of(inputs: GatewayInputs, label: str) -> set[str]:

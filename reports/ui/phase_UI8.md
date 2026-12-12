@@ -32,7 +32,7 @@ theo đúng bản mẫu này.
 | `AdminRun.tsx`, `EvidenceGraph.tsx` | `/admin/run`; đồ thị bằng chứng vẽ bằng **Cytoscape.js**, bố cục cố định ba cột, xuất PNG |
 | `AdminPublicKG.tsx`, `PublicKgGraph.tsx` | `/admin/public-kg`; đồ thị toàn cảnh vẽ bằng **Sigma.js + graphology**, bố cục ForceAtlas2 |
 | `AdminPolicy.tsx` | `/admin/policy` |
-| `data.ts` | **Toàn bộ dữ liệu mẫu** (chưa nối API) và hàm `evaluatePerson` tính điểm minh họa cho 9 phương pháp |
+| `data.ts` | Dữ liệu mẫu của cổng admin (chưa nối API) và hàm `evaluatePerson` tính điểm minh họa cho 9 phương pháp. Cổng nhân viên không dùng nữa (mục "API màn nhân viên") |
 | `gates.ts` | Cổng phát hành của hai loại dữ liệu, số thật của thang Fix bản che hết, ngưỡng và nhật ký đổi ngưỡng |
 | `FullMaskGateTable.tsx` | Bảng thang Fix bản che hết theo cổng mới và cổng cũ, dùng ở `/admin` và `/admin/run` |
 | `gateway.css` | Kiểu dáng; mọi lớp có tiền tố `gw-` để không đụng `styles.css` cũ |
@@ -77,7 +77,7 @@ Giữ lại: toàn bộ backend, `reports/v3/` (kết quả nghiên cứu, có P
 
 ## Dữ liệu trên màn hình
 
-Chưa nối API: mọi số lấy từ `data.ts` và `gates.ts`.
+Cổng nhân viên lấy số từ API (mục "API màn nhân viên"). Cổng admin chưa nối API: mọi số lấy từ `data.ts` và `gates.ts`.
 
 - **Số nghiên cứu thật** (seed 4242):
   - Hai khóa v3.3 corpus 15 (Phase N): PPR nối đúng 61/600 (10,17%), 448 vi phạm, 84 fact nhạy cảm
@@ -243,6 +243,115 @@ Số của v3.2 và bản che hết lấy từ lần chạy trước; lần ch�
 - Nếu màn admin hiện cả ba mức của thang (`FullMaskGateTable`), cả lượt mất khoảng 22 giây. Phần này nên tính sẵn.
 - Xuất 4 file mất 0,2–0,9 giây mỗi loại.
 
+## API màn nhân viên
+
+Ngày 12/12/2026. Cổng nhân viên `/user` gọi máy chủ thật. Cổng admin chưa nối và vẫn lấy số từ `data.ts`.
+Cách chấm, ngưỡng và thang Fix giữ nguyên: API gọi đúng các hàm đã dùng cho kiểm tra vòng lại ở mục "Bộ file demo".
+
+### Code
+
+| File | Vai trò |
+|---|---|
+| `audit_demo/gateway.py` | Router `/api/gateway`: đăng nhập, phiên, tải file, lưu lần kiểm định, Fix, xuất |
+| `audit_demo/gateway_config.json` | Tài khoản trình diễn, tên biến `.env` của mật khẩu và khóa ký, KG công khai, giới hạn dung lượng |
+| `risk_engine/gateway_audit.py` | Đọc file tải lên, so với chính sách đã duyệt, chấm, Fix. Lệnh `init-policy` tạo chính sách đã duyệt |
+| `risk_engine/export_gateway.py` | Bộ đọc tách thành `parse_inputs` (nhận nội dung file) và `read_inputs` (đọc thư mục, kiểm tra manifest) |
+| `web/src/gateway/api.ts` | Gọi API từ trình duyệt |
+| `web/src/gateway/UserPortal.tsx`, `Login.tsx` | Gọi API thay cho số mẫu |
+
+`gates.ts` chỉ còn phần mô tả cổng. Số thang Fix mẫu cho màn admin (`FULL_MASK_MID_4242`) chuyển sang `data.ts`.
+
+### Cài đặt một lần
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install python-multipart==0.0.32   # đã thêm vào requirements
+.\.venv\Scripts\python.exe -m risk_engine.gateway_audit init-policy   # ghi data/private/gateway_policy/
+```
+
+`.env` (không commit) cần `GATEWAY_SESSION_KEY` (ít nhất 32 ký tự) và `GATEWAY_PASSWORD_LAN`, `GATEWAY_PASSWORD_QUAN`,
+`GATEWAY_PASSWORD_HOA`. Tên biến có trong `.env.example`. Thiếu khóa ký thì mọi API trả 503.
+
+- `init-policy` chép `quan_he.csv` của bộ demo seed 4242 (v3.3 cho `nhay_cam`, `che_het`) thành chính sách đã duyệt.
+  Nó cũng ghi `policy.json` với `full_mask_threshold` 0,09. Lệnh không ghi đè nếu file đã có (trừ khi có `--force`).
+- KG công khai lấy theo `gateway_config.json` (seed 4242, mức vừa) và được dựng trong bộ nhớ ở máy chủ.
+
+### Endpoint
+
+Tất cả dưới `/api/gateway`, phản hồi có `Cache-Control: no-store`. Mọi API trừ `login` đều cần phiên. Các yêu cầu
+POST bị chặn (403) nếu đến từ trang khác: `Origin` khác `Host`, hoặc `Sec-Fetch-Site: cross-site`.
+
+| Endpoint | Việc | Lỗi |
+|---|---|---|
+| `POST /login` `{email, password}` | So với tài khoản trong `gateway_config.json` (so sánh thời gian hằng). Trả `{email, name, dept, role}` và cookie `gw_session`: HttpOnly, SameSite=Strict, ký HMAC-SHA256, hạn 8 giờ | 401 sai email hoặc mật khẩu |
+| `GET /me` | Tài khoản của phiên | 401 |
+| `POST /logout` | Xóa cookie | |
+| `POST /audit` (multipart: `kind`, `ban_nhap`, `kg_goc`, `anh_xa`, `quan_he`) | Kiểm tra file, so `quan_he.csv` với chính sách đã duyệt, chấm, lưu lần kiểm định | 411 thiếu Content-Length; 413 một file > 8 MB hoặc cả yêu cầu > 32 MB; 422 `error: "format"` (lỗi định dạng, kèm dòng) hoặc `error: "policy"` (kèm bảng `differences`: quan hệ, cột, đã duyệt, tải lên) |
+| `POST /runs/{run_id}/fix` | `nhay_cam`: chuyển fact thường trên `ANO_` về node tên (cờ G và `anh_xa.tsv`). `che_het`: thang mức vừa, chạy bước 1, chỉ chạy bước 2 khi bước 1 Chưa đạt | 404 không có hoặc không phải của mình; 409 chính sách đã đổi từ lúc kiểm định |
+| `GET /runs/{run_id}/export` | Trả đúng một file `ban_nhap_da_sua.tsv`, ghi lần xuất vào `run.json` | 404 như trên; 409 chưa Fix hoặc sau Fix Chưa đạt |
+
+Phản hồi của `audit` và `fix` cùng một dạng:
+- `run_id`, `kind`, `stage`, `passed`, `result` (Đạt / Chưa đạt), `reasons` (lý do Chưa đạt, tiếng Việt);
+- `metrics`:
+  - `nhay_cam`: vi phạm, cờ G, phương pháp mạnh nhất và số người nối đúng, tỉ lệ giữ fact thường, sai số trung vị;
+  - `che_het`: phương pháp mạnh nhất, số người nối đúng, khoảng Wilson 95%, ngưỡng, truy vấn đúng / gộp / mất;
+- `exposed`: danh sách mã `ANO_` bị phương pháp mạnh nhất nối đúng; `seconds`. Riêng `fix` có thêm `steps`.
+
+Mỗi lần kiểm định được lưu ở `data/private/gateway_runs/<run_id>/`: 4 file tải lên (`input/`), `run.json` (tài khoản,
+thời điểm, loại, cài đặt, SHA-256 từng file và của chính sách, kết quả kiểm định, Fix, các lần xuất) và bản đã sửa.
+`run_id` là 32 ký tự hex ngẫu nhiên.
+
+### Không bao giờ trả về
+
+- nội dung `anh_xa.tsv`, `kg_goc.tsv`;
+- mã NV ứng với `ANO_`, hồ sơ `PUB_`, mã `SRC_`, họ tên;
+- đường vi phạm, thuộc tính gây lộ của từng người, đáp án.
+
+Test `test_responses_never_carry_codes_profiles_source_ids_or_mapping_rows` quét mọi phản hồi JSON tìm `NV\d{4}`, `PUB_`, `SRC_` và dòng của `anh_xa.tsv`.
+
+Hai ngoại lệ:
+- File xuất bản `nhay_cam` có node tên dạng `NV…`. Đây là bản nháp đã sửa của chính nhân viên đó, cùng định dạng với
+  `ban_nhap.tsv` họ tải lên, nên đúng là thứ phải xuất ra.
+- Ngưỡng, KG công khai, nhãn và seed của đối chứng ngẫu nhiên đều lấy ở máy chủ. Client không gửi các giá trị này,
+  và máy chủ không nhận nếu client gửi.
+
+### Chỗ phải tự quyết
+
+- **So chính sách trên cả 5 cột** (`loai`, `nguoi_ngoai_biet`, `kieu_dau`, `kieu_duoi`, `chieu_xuoi`), không chỉ 2 cột
+  như đề bài. Phép chấm đọc cả ba cột sau: kiểu node để ghép KG công khai, chiều xuôi để đếm fact thường. Nếu cho
+  người tải lên tự sửa các cột này thì họ đổi được kết quả chấm.
+- **"Mã bị nhận ra"** là mã `ANO_` bị phương pháp cấu trúc mạnh nhất nối đúng top-1, cùng cách đếm với số % trên màn.
+  Với `nhay_cam` đó là 61 mã PPR nối đúng, không phải 448 vi phạm: đường vi phạm là thông tin theo từng người.
+- **Bỏ cột "Thuộc tính gây lộ"** trên màn nhân viên. Thuộc tính gây lộ của từng người chính là đường vi phạm, thuộc
+  danh sách không trả về. Màn chỉ hiện danh sách mã.
+- **Nhãn và seed của đối chứng ngẫu nhiên** lấy theo cài đặt máy chủ (`corpus_label` "15"; `L2:ladder:<bước>` cho bản
+  che hết), để kết quả tái lập đúng số đã lưu. Không ảnh hưởng phương pháp mạnh nhất.
+- **Fix đọc lại chính sách và ngưỡng hiện hành.** Nếu chính sách đã đổi từ lúc kiểm định, Fix trả 409 và yêu cầu kiểm
+  định lại.
+- **Tài khoản khác nhận 404**, không phải 403, để không lộ `run_id` nào tồn tại.
+- **Thêm tài khoản thứ ba** `quan.le@minhhoa.test` (user) để test chặn tải lần kiểm định của người khác.
+- **Bắt buộc Content-Length**, để chặn tệp quá lớn trước khi đọc.
+- Cookie không có cờ `Secure` vì bản demo chạy http cục bộ. Khi chạy https thì đặt `cookie_secure: true` trong
+  `gateway_config.json`. Chưa có giới hạn số lần đăng nhập sai.
+- Vite đã có proxy `/api` sang 8080 từ trước, không cần sửa.
+- **Khoảng trống:** màn admin `/admin/policy` vẫn lưu ngưỡng trong `localStorage`, còn máy chủ đọc `policy.json`. Đổi
+  ngưỡng trên màn admin chưa ảnh hưởng tới API. Việc này thuộc phần API admin.
+
+### Chạy thử trên trình duyệt
+
+Ngày 12/12/2026, Edge 159 headless, điều khiển qua DevTools Protocol bằng một script Node (không commit). Bản build
+`web/build.py --test`, máy chủ `python -m audit_demo` cổng 8080, tài khoản `lan.tran`. Các bước: đăng nhập qua form,
+chọn 4 file của bộ demo seed 4242, Kiểm định, Fix, Xuất. Thời gian tính từ lúc bấm nút đến khi màn hiện kết quả.
+
+| Bộ | Kiểm định | Fix | Xuất | Trước Fix | Sau Fix | File xuất |
+|---|---:|---:|---:|---|---|---|
+| `nhay_cam_v3_3` | 0,96 s | 0,51 s | 0,18 s | Chưa đạt: 448 vi phạm, 1.959 cờ G; PPR 61/600 (10,2%); giữ 87,9%; sai số 7,1% | Đạt: 0 vi phạm, 0 cờ, 0/600, giữ 100%, sai số 0%; 1.959 cạnh đã chuyển | 455.011 B, 14.466 dòng |
+| `che_het` | 3,34 s | 1,57 s | 0,12 s | Chưa đạt: Jaccard 196/600 (32,7%), 29,0–36,5%; truy vấn 9/0/0 | Đạt, dừng ở bước 1: PPR 25/600 (4,2%), 2,8–6,1%; truy vấn 6/3/0; 4.451 cạnh đã đổi; giữ 49% giá trị chi tiết | 351.872 B, 9.399 dòng |
+
+- Số khớp các bảng ở mục "Bộ file demo".
+- Lúc đang chạy, nút hiện "Đang kiểm định…" và bị khóa.
+- Trang không chứa `NV\d{4}`, `PUB_` hay `SRC_` ở cả hai bộ.
+- Hai lần kiểm định này được lưu trong `data/private/gateway_runs/`.
+
 ## Kiểm tra
 
 - Đã chạy: `tsc --noEmit` cho các file mới, với khai báo giả cho Cytoscape/Sigma/graphology (máy làm việc
@@ -264,7 +373,19 @@ Số của v3.2 và bản che hết lấy từ lần chạy trước; lần ch�
   Các test cần dữ liệu sẽ bỏ qua nếu máy không có bộ Minh Hòa. Toàn bộ: 198 test, OK (11 bỏ qua).
 - `deal.Evaluator` nhận thêm `identities` và `facts` (tùy chọn), để chấm từ file Gateway thay cho `source.json`.
   Khi không truyền hai tham số này, kết quả như cũ (`test_deal`, `test_full_mask_ladder` vẫn đạt).
-- Chưa có: test vitest cho các màn gateway còn lại.
+- API màn nhân viên (12/12/2026):
+  - `tests/test_gateway_api.py`, 20 test với TestClient:
+    - đăng nhập: sai mật khẩu, cookie HttpOnly, cookie bị sửa, đăng xuất, API cần phiên, thiếu khóa ký, yêu cầu từ trang khác;
+    - tải bộ demo v3.3 và che hết seed 4242 ra đúng số ở mục "Bộ file demo", trước và sau Fix;
+    - nội dung file xuất;
+    - không lộ NV, `PUB_`, `SRC_` hay `anh_xa`;
+    - `quan_he.csv` sửa `loai` hoặc sai loại dữ liệu bị từ chối kèm tên quan hệ;
+    - lỗi định dạng; file quá lớn;
+    - chặn xuất trước Fix và khi Chưa đạt (ngưỡng 5%); tài khoản khác không tải được.
+  - `web/src/gateway/UserPortal.test.tsx`, 5 test với fetch giả: chuyển về `/login` khi chưa đăng nhập; luồng kiểm định → Fix
+    → xuất, không gửi ngưỡng; sau Fix Chưa đạt thì khóa Xuất; lỗi chính sách có bảng; lỗi định dạng và trạng thái đang chạy.
+  - Toàn bộ Python: 218 test, OK (11 bỏ qua), 115 giây. `web/build.py --test`: 38 test vitest OK, build OK.
+- Chưa có: test vitest cho các màn admin.
 
 ## Cách chạy
 
@@ -274,18 +395,18 @@ Số của v3.2 và bản che hết lấy từ lần chạy trước; lần ch�
 .\.venv\Scripts\python.exe web/build.py --dev           # cửa sổ khác; mở http://127.0.0.1:5173/login
 ```
 
-Bản build để trình diễn: `web/build.py --test`, rồi mở `http://127.0.0.1:8080/login`.
+Bản build để trình diễn: `web/build.py --test`, rồi mở `http://127.0.0.1:8080/login`. Lần đầu cần thêm phần
+"Cài đặt một lần" ở mục "API màn nhân viên" (`init-policy` và `.env`).
 Sửa backend Python thì phải tắt và chạy lại `python -m audit_demo` (không tự nạp lại).
 
 ## Việc tiếp theo
 
 1. Đã chọn v3.3 làm bản hai khóa của bộ demo, khớp màn nhân viên và luồng bài báo. Việc còn lại: khi nối API,
    đọc `nhay_cam_v3_3`; v3.2 chỉ để tham khảo.
-2. API cho cổng nhân viên: kiểm định (kiểm tra file, 9 phương pháp, trả số tổng hợp và mã `ANO_`), Fix, xuất.
-   Tên thật không bao giờ trả về cổng nhân viên.
-3. API cho cổng admin: lưu lần kiểm định vào PostgreSQL, chi tiết người bị lộ (chỉ admin, ghi nhật ký),
-   lưu chính sách, duyệt ngoại lệ.
-4. Test vitest cho các màn gateway còn lại.
+2. API cho cổng admin: lưu lần kiểm định vào PostgreSQL, chi tiết người bị lộ (chỉ admin, ghi nhật ký),
+   lưu chính sách (thay `localStorage` bằng `policy.json` của máy chủ), duyệt ngoại lệ. Nút "Gửi yêu cầu ngoại lệ"
+   trên cổng nhân viên hiện chỉ đổi trạng thái trên màn, chưa gửi lên máy chủ.
+3. Test vitest cho các màn admin.
 
 Đã xong (12/12/2026):
 - Fix theo thang cho bản che hết (Phase FM). Theo cổng đặt trước: **Chưa đạt** ở cả hai seed.

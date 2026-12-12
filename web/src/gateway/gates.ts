@@ -1,4 +1,5 @@
-// Cổng phát hành của Gateway và số thật của thang Fix cho bản che hết.
+// Cổng phát hành của Gateway: điều kiện Đạt, ngưỡng đang áp dụng và cách định dạng số.
+// Kết quả của cổng nhân viên do API trả về (api.ts); file này chỉ mô tả cổng.
 //
 // "Chỉ che nhạy cảm": policy.release_gate trong company_rag/plan_v3_2.json, chốt trước khi chấm.
 // "Che hết": cổng theo %, chốt ngày 12/12/2026 SAU KHI đã thấy kết quả Phase FM (reports/v3/phase_FM.md,
@@ -6,7 +7,7 @@
 // ≤ ngưỡng, và không truy vấn nào bị mất. Mốc 9% lấy theo ngưỡng 0,09 của EMA Policy 0070 / Health Canada PRCI,
 // chỉ là mốc tham chiếu. Cổng cũ (so với kỳ vọng đoán ngẫu nhiên hai bước) giữ làm số tham khảo.
 
-import { LOG, type DataType, type FixStep } from "./data";
+import { LOG, type DataType } from "./data";
 
 export const FULL_THRESHOLD_DEFAULT = 0.09;
 const THRESHOLD_KEY = "gateway.fullThreshold";
@@ -17,7 +18,7 @@ export const THRESHOLD_SOURCE =
   "tương đương mỗi người lẫn trong nhóm khoảng 11 người. EMA đo theo kích thước nhóm trùng thông tin; Gateway đo tỉ lệ " +
   "đoán đúng top-1 trên đồ thị. Hai cách đo khác nhau nên 9% chỉ là mốc tham chiếu, không phải chuẩn bắt buộc.";
 
-// ---------- Số thật: thang Fix, seed 4242, KG công khai mức vừa (reports/v3/full_mask_gate_percent.json) ----------
+// ---------- Kiểu số liệu một bước của thang Fix bản che hết (số mẫu cho màn admin nằm ở data.ts) ----------
 
 export type LadderStep = "original" | "generalize" | "rare_values";
 
@@ -37,21 +38,11 @@ export interface StepStats {
   detail: number;
 }
 
-export const FULL_MASK_MID_4242: StepStats[] = [
-  { step: "original", label: "Gốc", strongest: "Jaccard", hits: 196, total: 600, lower: 0.29034600761521895,
-    upper: 0.365192715402864, control: 0.50917, oldGate: false, queries: { exact: 9, coarse: 0, lost: 0 }, detail: 1 },
-  { step: "generalize", label: "Sau bước 1 · tổng quát hóa", strongest: "Personalized PageRank", hits: 25, total: 600,
-    lower: 0.02837972965493859, upper: 0.060785162940953735, control: 8.429672, oldGate: false,
-    queries: { exact: 6, coarse: 3, lost: 0 }, detail: 0.4916047972587093 },
-  { step: "rare_values", label: "Sau bước 2 · lược bỏ giá trị hiếm", strongest: "Personalized PageRank", hits: 22, total: 600,
-    lower: 0.024336895975690734, upper: 0.05489161363033859, control: 8.159146, oldGate: false,
-    queries: { exact: 6, coarse: 3, lost: 0 }, detail: 0.47481439177612794 },
-];
-
 // ---------- Định dạng ----------
 
 export const pct = (value: number, digits = 1) => `${(value * 100).toFixed(digits).replace(".", ",")}%`;
-export const interval = (s: StepStats) => `${pct(s.lower).slice(0, -1)}–${pct(s.upper)}`;
+export const intervalOf = (lower: number, upper: number) => `${pct(lower).slice(0, -1)}–${pct(upper)}`;
+export const interval = (s: StepStats) => intervalOf(s.lower, s.upper);
 export const queriesText = (q: StepStats["queries"]) => `${q.exact} đúng · ${q.coarse} gộp · ${q.lost} mất`;
 
 // ---------- Ngưỡng đang áp dụng (bản mẫu: lưu trong trình duyệt, chưa có API chính sách) ----------
@@ -123,71 +114,15 @@ export function fullGatePasses(stats: StepStats, threshold: number): boolean {
   return stats.upper <= threshold && stats.queries.lost === 0;
 }
 
-// ---------- Kết quả hiển thị cho cổng nhân viên ----------
-
-export interface Figure { pct: string; count: string; interval?: string; mark?: string }
-
-export interface Outcome {
-  beforePass: boolean;
-  afterPass: boolean;
-  before: Figure;
-  after: Figure;
-  fixSteps: FixStep[];
-}
-
-const TWO_OUTCOME: Outcome = {
-  beforePass: false,
-  afterPass: true,
-  before: { pct: "10,2%", count: "61 trên 600 nhân viên" },
-  after: { pct: "0%", count: "0 trên 600 nhân viên" },
-  fixSteps: [
-    { label: "Đã chuyển về node có tên", value: "1.959 fact thường", note: "Phát hiện bằng kiểm tra schema theo chính sách" },
-    { label: "Người có thể bị nhận ra", value: "10,2% → 0%", note: "61 → 0 trên 600 nhân viên" },
-    { label: "Fact thường giữ lại", value: "100%", note: "Không mất thông tin nghiệp vụ" },
-  ],
-};
-
-function figure(stats: StepStats, threshold: number): Figure {
-  return {
-    pct: pct(stats.hits / stats.total),
-    count: `${stats.hits} trên ${stats.total} nhân viên`,
-    interval: `Khoảng tin cậy 95%: ${interval(stats)}`,
-    mark: `Mốc phát hành: cận trên ≤ ${pct(threshold)}`,
-  };
-}
-
 /** Thang Fix dừng ở bước đầu tiên Đạt; không bước nào Đạt thì lấy bản sau bước cuối. */
-export function fullMaskLadder(threshold: number, steps = FULL_MASK_MID_4242) {
+export function fullMaskLadder(threshold: number, steps: StepStats[]) {
   const [original, ...fixes] = steps;
   const stop = fixes.find((stats) => fullGatePasses(stats, threshold)) ?? null;
   return { original, fixes, stop, final: stop ?? fixes[fixes.length - 1] };
 }
 
-export function outcomeFor(type: DataType, threshold = readFullThreshold()): Outcome {
-  if (type === "two") return TWO_OUTCOME;
-  const { original, fixes, stop, final } = fullMaskLadder(threshold);
-  const ran = stop ? fixes.slice(0, fixes.indexOf(stop) + 1) : fixes;
-  const stepSummary = (stats: StepStats, index: number): FixStep => {
-    if (!ran.includes(stats)) {
-      return { label: `Bước ${index + 1} · ${index ? "Lược bỏ giá trị hiếm" : "Tổng quát hóa"}`, value: "Không cần chạy",
-        note: `Đã Đạt ở bước ${ran.length}` };
-    }
-    const passed = fullGatePasses(stats, threshold);
-    return {
-      label: `Bước ${index + 1} · ${index ? "Lược bỏ giá trị hiếm" : "Tổng quát hóa"}`,
-      value: pct(stats.hits / stats.total),
-      note: `${stats.hits} người · cận trên ${pct(stats.upper)} · ${passed ? "Đạt" : "Chưa đạt"}`,
-    };
-  };
-  return {
-    beforePass: fullGatePasses(original, threshold),
-    afterPass: stop !== null,
-    before: figure(original, threshold),
-    after: figure(final, threshold),
-    fixSteps: [
-      ...fixes.map(stepSummary),
-      { label: "Truy vấn nghiệp vụ", value: queriesText(final.queries), note: "Truy vấn theo kỹ năng và năm vào làm trả lời ở mức gộp" },
-      { label: "Giữ nguyên giá trị chi tiết", value: pct(final.detail, 0), note: "Phần còn lại đã được gộp lên mức chung hơn hoặc lược bỏ" },
-    ],
-  };
-}
+/** Tên hiển thị của 6 phương pháp cấu trúc của bài báo. */
+export const METHOD_LABELS: Record<string, string> = {
+  common_neighbors: "Common Neighbors", jaccard: "Jaccard", adamic_adar: "Adamic–Adar",
+  resource_allocation: "Resource Allocation", weighted_anchor: "Weighted Anchor", ppr_pagerank: "Personalized PageRank",
+};

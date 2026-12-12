@@ -220,7 +220,8 @@ class Case:
     def seed(self):
         return self.manifest["seed"]
 
-    def evaluate(self, graph, exposure, *, approved=False):
+    def evaluate(self, graph, exposure, *, approved=False, with_rows=False):
+        """Aggregates of one release; with `with_rows`, also the per-subject method outcomes (trusted zone)."""
         if exposure not in ("none", *EXPOSURES):
             raise ValueError("Chế độ kiểm toán không hỗ trợ trong M3.")
         flags = [{"after": triple} for triple in masked_ordinary(graph, self.base)]
@@ -238,10 +239,11 @@ class Case:
         sensitive = set(self.plan["release"]["sensitive_relations"])
         counts = Counter(h for h, relation, _ in graph["triples"] if relation in sensitive)
         utility = release_utility(graph, self.base, self.plan)
-        return {"subjects": len(rows), "candidates": candidates, "violations": len(witnesses),
-                "violation_rate": len(witnesses) / len(rows), "methods": summarize_methods(rows, counts, curves=False),
-                "utility": utility, "gate": release_gate(graph, self.base, utility, len(witnesses), self.plan["policy"],
-                                                         approved=approved), **public_counts}
+        result = {"subjects": len(rows), "candidates": candidates, "violations": len(witnesses),
+                  "violation_rate": len(witnesses) / len(rows), "methods": summarize_methods(rows, counts, curves=False),
+                  "utility": utility, "gate": release_gate(graph, self.base, utility, len(witnesses), self.plan["policy"],
+                                                           approved=approved), **public_counts}
+        return (result, rows) if with_rows else result
 
 
 def load_case(seed, variant, corpus):
