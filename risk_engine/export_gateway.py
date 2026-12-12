@@ -5,11 +5,13 @@ The Gateway reads four files (docs/GATEWAY_APP.md, mục 4):
 - `ban_nhap.tsv`  the draft the company means to send: `đầu<TAB>quan_hệ<TAB>đuôi`;
 - `kg_goc.tsv`    the KG before masking, keyed by employee code, with the catalogue relations;
 - `anh_xa.tsv`    `ANO_xxxxx<TAB>NVxxxx`;
-- `quan_he.csv`   `quan_he,loai,nguoi_ngoai_biet,kieu_dau,kieu_duoi` (loai: thuong / nhay_cam / danh_muc).
+- `quan_he.csv`   `quan_he,loai,nguoi_ngoai_biet,kieu_dau,kieu_duoi,chieu_xuoi` (loai: thuong / nhay_cam /
+                  danh_muc; chieu_xuoi: for a reverse-direction relation, its forward relation, else empty).
 
 Two kinds of draft:
 
-- `nhay_cam`: the two-key v3.2 release of one corpus (default 15, the draft with labelling errors);
+- `nhay_cam`: the two-key release of one corpus (default 15, the draft with labelling errors), v3.3 (organisational
+  relations in both directions, the main demo set) or v3.2 (one direction, kept as reference);
 - `che_het`:  the L2 release of v3.1 that `deal.py` and the Fix ladder score (every employee is only `ANO_`).
 
 Employee codes `NV0001…` follow the order of the two-key named key (full name with its duplicate suffix). In the
@@ -17,10 +19,11 @@ Employee codes `NV0001…` follow the order of the two-key named key (full name 
 stays as it was for the scored release: the results match the stored ones exactly.
 
 The files hold the mapping table and the original KG, so they stay in the trusted zone:
-`data/private/gateway_demo/<seed>/<kind>/`, with `manifest.json` (SHA-256 of each file). The public KG and its
+`data/private/gateway_demo/<seed>/<folder>/` (`nhay_cam_v3_3`, `nhay_cam` for v3.2, `che_het`), with `manifest.json` (SHA-256 of each file). The public KG and its
 identity table stay with the admin and are never written here.
 
     python -m risk_engine.export_gateway --seed 4242 --kind nhay_cam --kind che_het --check
+    python -m risk_engine.export_gateway --seed 4242 --kind nhay_cam --two-key v3_2 --check
 """
 from __future__ import annotations
 
@@ -34,7 +37,8 @@ from pathlib import Path
 import time
 
 from company_rag.two_key_dataset import (
-    PLAN as PLAN_V3_2, STANDARD, BaseRelease, build_base, destination_for, identity_keys, read_dataset,
+    INVERSE, PLAN as PLAN_V3_2, STANDARD, BaseRelease, build_base, destination_for, identity_keys, plan_path,
+    read_dataset,
 )
 from company_rag.v3_dataset import (
     DEFAULT_OUTPUT as V3_1_OUTPUT, REGULAR_RELATIONS, ROOT, SENSITIVE_RELATIONS, json_bytes, load_dataset,
@@ -59,7 +63,10 @@ DEFAULT_CORPUS = "15"
 CODE = "NV{:04d}"
 MASKED_PREFIX = "ANO_"
 ORDINARY, SENSITIVE, CATALOG = "thuong", "nhay_cam", "danh_muc"
-HEADER = ("quan_he", "loai", "nguoi_ngoai_biet", "kieu_dau", "kieu_duoi")
+HEADER = ("quan_he", "loai", "nguoi_ngoai_biet", "kieu_dau", "kieu_duoi", "chieu_xuoi")
+# Two-key versions: name -> dataset variant, output folder and the M3 report suffix.
+TWO_KEY = {"v3_3": (INVERSE, "nhay_cam_v3_3", "_inverse"), "v3_2": (STANDARD, "nhay_cam", "")}
+DEFAULT_TWO_KEY = "v3_3"
 KNOWN = {True: "co", False: "khong"}
 PERSON = "employee"
 
@@ -86,8 +93,11 @@ def public_relations(public: dict) -> set[str]:
             if head.startswith("PUB_") or tail.startswith("PUB_")}
 
 
-def relation_table(triples, types: dict[str, str], labels: dict[str, str], known: set[str]) -> bytes:
-    """One row per relation: label, whether outsiders can know it, and the one head and tail type it joins."""
+def relation_table(triples, types: dict[str, str], labels: dict[str, str], known: set[str],
+                   inverses: dict[str, str] | None = None) -> bytes:
+    """One row per relation: label, whether outsiders can know it, the one head and tail type it joins, and for a
+    reverse-direction relation the forward relation it mirrors (facts are counted in the forward direction)."""
+    forward = {reverse: relation for relation, reverse in (inverses or {}).items()}
     ends: dict[str, tuple[set, set]] = {}
     for head, relation, tail in triples:
         heads, tails = ends.setdefault(relation, (set(), set()))
@@ -103,7 +113,7 @@ def relation_table(triples, types: dict[str, str], labels: dict[str, str], known
         heads, tails = ends[relation]
         if len(heads) != 1 or len(tails) != 1:
             raise ValueError(f"Quan hệ {relation} nối nhiều kiểu node.")
-        writer.writerow((relation, labels[relation], KNOWN[relation in known], *heads, *tails))
+        writer.writerow((relation, labels[relation], KNOWN[relation in known], *heads, *tails, forward.get(relation, "")))
     return out.getvalue().encode("utf-8")
 
 
@@ -160,13 +170,14 @@ def bundle_che_het(seed: int, corpus: str | None = None) -> tuple[dict[str, byte
     return files, origin
 
 
-def _two_key(seed: int):
-    manifest, raw = read_dataset(destination_for(seed, STANDARD))
+def _two_key(seed: int, version: str = DEFAULT_TWO_KEY):
+    variant = TWO_KEY[version][0]
+    manifest, raw = read_dataset(destination_for(seed, variant))
     data = {name: json.loads(value) for name, value in raw.items() if name.endswith(".json")}
     codes = employee_codes(data["source.json"], seed)
     base = build_base(data["source.json"], data["plan.json"], seed)
-    if base.inverses:
-        raise ValueError("Bộ v3.2 chuẩn không có quan hệ chiều ngược.")
+    if bool(base.inverses) != (variant == INVERSE):
+        raise ValueError("Quan hệ chiều ngược không khớp phiên bản hai khóa.")
     named = {row["identified_key"]: codes[row["employee_id"]] for row in base.identities}
     return manifest, data, codes, base, named
 
@@ -180,17 +191,17 @@ def with_codes(graph: dict, named: dict[str, str]) -> dict:
                               for head, relation, tail in graph["triples"])}
 
 
-def two_key_releases(seed: int, corpora) -> dict[str, dict]:
+def two_key_releases(seed: int, corpora, version: str = DEFAULT_TWO_KEY) -> dict[str, dict]:
     """Stored two-key releases with employee codes in place of names (trusted zone, for the round-trip check)."""
-    _, data, _, _, named = _two_key(seed)
+    _, data, _, _, named = _two_key(seed, version)
     return {corpus: with_codes(data[f"release/{corpus}.json"], named) for corpus in corpora}
 
 
-def bundle_nhay_cam(seed: int, corpus: str | None = None) -> tuple[dict[str, bytes], dict]:
+def bundle_nhay_cam(seed: int, corpus: str | None = None, version: str = DEFAULT_TWO_KEY) -> tuple[dict[str, bytes], dict]:
     corpus = corpus or DEFAULT_CORPUS
-    manifest, data, codes, base, named = _two_key(seed)
+    manifest, data, codes, base, named = _two_key(seed, version)
     if corpus not in manifest["corpora"]:
-        raise ValueError(f"Corpus {corpus} không có trong bộ v3.2.")
+        raise ValueError(f"Corpus {corpus} không có trong bộ hai khóa {version}.")
     source, plan = data["source.json"], data["plan.json"]
     rename = {**named, **{row["masked_key"]: codes[row["employee_id"]] for row in base.identities}}
     release = with_codes(data[f"release/{corpus}.json"], named)["triples"]
@@ -206,9 +217,9 @@ def bundle_nhay_cam(seed: int, corpus: str | None = None) -> tuple[dict[str, byt
         "kg_goc.tsv": tsv_bytes(original),
         "anh_xa.tsv": tsv_bytes(mapping),
         "quan_he.csv": relation_table(set(release) | original, types, labels,
-                                      public_relations(data["public_web/high.json"])),
+                                      public_relations(data["public_web/high.json"]), base.inverses),
     }
-    origin = {"dataset": "Minh Hòa v3.2", "release": f"release/{corpus}.json",
+    origin = {"dataset": f"Minh Hòa {version.replace('_', '.')}", "two_key": version, "release": f"release/{corpus}.json",
               "release_sha256": manifest["files"][f"release/{corpus}.json"]["sha256"],
               "plan_sha256": manifest["plan_sha256"]}
     return files, origin
@@ -217,11 +228,11 @@ def bundle_nhay_cam(seed: int, corpus: str | None = None) -> tuple[dict[str, byt
 BUNDLES = {"nhay_cam": bundle_nhay_cam, "che_het": bundle_che_het}
 
 
-def bundle(seed: int, kind: str, corpus: str | None = None) -> dict[str, bytes]:
+def bundle(seed: int, kind: str, corpus: str | None = None, version: str = DEFAULT_TWO_KEY) -> dict[str, bytes]:
     """The four files and their manifest, as bytes. Same inputs give the same bytes."""
     if kind not in BUNDLES:
         raise ValueError(f"Loại dữ liệu phải là một trong {KINDS}.")
-    files, origin = BUNDLES[kind](seed, corpus)
+    files, origin = bundle_nhay_cam(seed, corpus, version) if kind == "nhay_cam" else bundle_che_het(seed, corpus)
     manifest = {
         "version": VERSION, "kind": kind, "seed": seed, "origin": origin,
         "employee_code": "NV + số thứ tự theo khóa tên của bản hai khóa (họ tên, hậu tố trùng tên); không ghi tên",
@@ -231,16 +242,17 @@ def bundle(seed: int, kind: str, corpus: str | None = None) -> dict[str, bytes]:
     return {**files, MANIFEST: json_bytes(manifest)}
 
 
-def folder_for(seed: int, kind: str, out: Path | None = None) -> Path:
-    return (out or OUTPUT) / str(seed) / kind
+def folder_for(seed: int, kind: str, out: Path | None = None, version: str = DEFAULT_TWO_KEY) -> Path:
+    return (out or OUTPUT) / str(seed) / (TWO_KEY[version][1] if kind == "nhay_cam" else kind)
 
 
-def export(seed: int, kind: str, corpus: str | None = None, out: Path | None = None) -> dict:
+def export(seed: int, kind: str, corpus: str | None = None, out: Path | None = None,
+           version: str = DEFAULT_TWO_KEY) -> dict:
     """Write the bundle. Refuses `data/public/`: the mapping table and original KG stay in the trusted zone."""
-    folder = folder_for(seed, kind, out)
+    folder = folder_for(seed, kind, out, version)
     if folder.resolve().is_relative_to(PUBLIC_DATA.resolve()):
         raise ValueError("Bộ file Gateway chứa bảng ánh xạ, không được ghi vào data/public/.")
-    content = bundle(seed, kind, corpus)
+    content = bundle(seed, kind, corpus, version)
     unchanged = all((folder / name).is_file() and (folder / name).read_bytes() == value for name, value in content.items())
     folder.mkdir(parents=True, exist_ok=True)
     for name, value in content.items():
@@ -260,6 +272,12 @@ class GatewayInputs:
     original: set
     mapping: dict
     relations: dict
+    two_key: str | None = None
+
+    @property
+    def inverses(self) -> dict[str, str]:
+        """Forward relation -> its reverse-direction relation, from `chieu_xuoi`."""
+        return {row["chieu_xuoi"]: name for name, row in self.relations.items() if row["chieu_xuoi"]}
 
 
 def _triples(content: bytes, name: str) -> list[tuple]:
@@ -288,6 +306,11 @@ def read_inputs(folder: Path) -> GatewayInputs:
         if len(row) != len(HEADER) or row[1] not in (ORDINARY, SENSITIVE, CATALOG) or row[2] not in KNOWN.values():
             raise ValueError(f"quan_he.csv dòng sai: {row}")
         relations[row[0]] = dict(zip(HEADER, row))
+    for name, row in relations.items():
+        forward = relations.get(row["chieu_xuoi"]) if row["chieu_xuoi"] else None
+        if row["chieu_xuoi"] and (forward is None or forward["chieu_xuoi"] or forward["loai"] != row["loai"]
+                                  or (forward["kieu_dau"], forward["kieu_duoi"]) != (row["kieu_duoi"], row["kieu_dau"])):
+            raise ValueError(f"quan_he.csv: chiều xuôi của {name} không hợp lệ.")
     mapping = {}
     for number, line in enumerate(files["anh_xa.tsv"].decode("utf-8").split("\n")[:-1], 1):
         parts = line.split("\t")
@@ -316,7 +339,8 @@ def read_inputs(folder: Path) -> GatewayInputs:
                 raise ValueError(f"Node {key} có hai kiểu: {node['type']} và {kind}.")
     release = {"nodes": [nodes[key] for key in sorted(nodes)], "triples": sorted(draft)}
     corpus = manifest["origin"]["release"].removeprefix("release/").removesuffix(".json")
-    return GatewayInputs(manifest["kind"], manifest["seed"], corpus, release, original, mapping, relations)
+    two_key = manifest["origin"].get("two_key") if manifest["kind"] == "nhay_cam" else None
+    return GatewayInputs(manifest["kind"], manifest["seed"], corpus, release, original, mapping, relations, two_key)
 
 
 def _of(inputs: GatewayInputs, label: str) -> set[str]:
@@ -354,7 +378,8 @@ def relabel(release: dict, mapping: dict[str, str], ordinary: set[str]) -> dict:
 def check_nhay_cam(inputs: GatewayInputs, *, reference: Path | None = None) -> dict:
     """Score the draft and its Fix from the four files, and compare with the stored M3 results (release only)."""
     clock = Clock()
-    plan = json.loads(PLAN_V3_2.read_bytes())
+    variant, _, suffix = TWO_KEY[inputs.two_key]
+    plan = json.loads(plan_path(variant).read_bytes())
     ordinary = _of(inputs, ORDINARY)
     sensitive = _of(inputs, SENSITIVE)
     masked_of = {code: key for key, code in inputs.mapping.items()}
@@ -362,16 +387,16 @@ def check_nhay_cam(inputs: GatewayInputs, *, reference: Path | None = None) -> d
                   for key, code in sorted(inputs.mapping.items())]
     triples = sorted({(masked_of[head] if relation in sensitive else head, relation, tail)
                       for head, relation, tail in inputs.original})
-    base = BaseRelease([], triples, identities, {}, ordinary)
+    base = BaseRelease([], triples, identities, {}, ordinary, inputs.inverses)
     case = Case({"seed": inputs.seed}, {}, plan, base, inputs.corpus, inputs.release, [])
     before = clock("kiem_dinh", case.evaluate, inputs.release, "none")
     fixed = clock("fix", relabel, inputs.release, inputs.mapping, ordinary)
     after = clock("fix", case.evaluate, fixed, "none")
-    stored = json.loads(((reference or REPORTS) / f"two_key_m3_{inputs.seed}.json").read_bytes())["corpora"][inputs.corpus]
+    stored = json.loads(((reference or REPORTS) / f"two_key_m3_{inputs.seed}{suffix}.json").read_bytes())["corpora"][inputs.corpus]
     match = {"before": _plain(before) == stored["scopes"]["none"]["before"],
              "fix": _plain(after) == stored["proposals"]["A"]["after"]["none"]}
     # Trusted-zone check: the draft read back is the stored corpus, and the Fix gives corpus 00, both with codes.
-    sources = two_key_releases(inputs.seed, (inputs.corpus, "00"))
+    sources = two_key_releases(inputs.seed, (inputs.corpus, "00"), inputs.two_key)
     match["release"] = digest(inputs.release) == digest(sources[inputs.corpus])
     match["fix_equals_00"] = digest(fixed) == digest(sources["00"])
 
@@ -384,7 +409,7 @@ def check_nhay_cam(inputs: GatewayInputs, *, reference: Path | None = None) -> d
                 "strongest": strongest, "hits": cell["methods"][strongest]["hits"], "subjects": cell["subjects"],
                 "checks": checks, "passed": all(checks.values())}
 
-    return {"kind": inputs.kind, "seed": inputs.seed, "corpus": inputs.corpus, "matches": match,
+    return {"kind": inputs.kind, "two_key": inputs.two_key, "seed": inputs.seed, "corpus": inputs.corpus, "matches": match,
             "before": view(before), "fix": view(after), "fixed_release_sha256": digest(fixed), "seconds": clock.seconds}
 
 
@@ -463,14 +488,18 @@ def main(argv=None) -> int:
     parser.add_argument("--seed", type=int, action="append", required=True)
     parser.add_argument("--kind", choices=KINDS, action="append", required=True)
     parser.add_argument("--corpus", help=f"Corpus của bản hai khóa (mặc định {DEFAULT_CORPUS})")
+    parser.add_argument("--two-key", choices=tuple(TWO_KEY), action="append",
+                        help=f"Phiên bản bản hai khóa (mặc định {DEFAULT_TWO_KEY}; v3_2 để tham khảo)")
     parser.add_argument("--out", type=Path, default=OUTPUT)
     parser.add_argument("--check", action="store_true", help="Đọc lại 4 file, chấm và so với kết quả đã lưu")
     args = parser.parse_args(argv)
     failed = False
     for seed in args.seed:
-        for kind in args.kind:
+        jobs = [(kind, version) for kind in args.kind
+                for version in ((args.two_key or [DEFAULT_TWO_KEY]) if kind == "nhay_cam" else [DEFAULT_TWO_KEY])]
+        for kind, version in jobs:
             start = time.perf_counter()
-            written = export(seed, kind, args.corpus if kind == "nhay_cam" else None, args.out)
+            written = export(seed, kind, args.corpus if kind == "nhay_cam" else None, args.out, version)
             written["seconds"] = round(time.perf_counter() - start, 3)
             print(json.dumps(written, ensure_ascii=False))
             if args.check:

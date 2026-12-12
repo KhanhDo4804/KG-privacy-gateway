@@ -44,13 +44,15 @@ tấn công" dựng từ `kg_goc.tsv` theo tập trường được đánh dấu
 | `ban_nhap.tsv` | Bản đã che, sắp gửi đi. Mỗi dòng `đầu<TAB>quan_hệ<TAB>đuôi` | Pipeline che | Kiểm toán |
 | `kg_goc.tsv` | KG trước khi che, gắn mã nhân viên; có cả quan hệ danh mục (`skill_in_group`, `commune_in_province`…) | Pipeline dựng KG | Đáp án; danh mục để tổng quát hóa |
 | `anh_xa.tsv` | `ANO_xxxxx<TAB>NVxxxx` | Pipeline che | Chấm đúng/sai |
-| `quan_he.csv` | `quan_he,loai,nguoi_ngoai_biet,kieu_dau,kieu_duoi` (loai: thuong / nhay_cam / danh_muc; nguoi_ngoai_biet: co / khong; kiểu node ở đầu và đuôi) | **Bảo vệ dữ liệu** (chính sách) | Kiểm tra schema G; chọn trường cho KG công khai; dựng lại đồ thị có kiểu node |
+| `quan_he.csv` | `quan_he,loai,nguoi_ngoai_biet,kieu_dau,kieu_duoi,chieu_xuoi` (loai: thuong / nhay_cam / danh_muc; nguoi_ngoai_biet: co / khong; kiểu node ở đầu và đuôi; chieu_xuoi: tên chiều xuôi nếu là quan hệ chiều ngược) | **Bảo vệ dữ liệu** (chính sách) | Kiểm tra schema G; chọn trường cho KG công khai; dựng lại đồ thị có kiểu node |
 
 Trên cổng nhân viên, người dùng chỉ tải 3 file đầu. File 4 là chính sách hiện hành do admin quản lý,
 người dùng chỉ xem. Cùng định dạng triple với corpus FB15k (`data/demo/corpora/`).
 
 Hai cột `kieu_dau`, `kieu_duoi` thêm ngày 12/12/2026. File triple không ghi kiểu node, mà bước ghép với KG công khai
 cần biết kiểu (kỹ năng hay nhóm kỹ năng, xã hay tỉnh). Mỗi quan hệ nối đúng một kiểu đầu với một kiểu đuôi.
+Cột `chieu_xuoi` cũng thêm ngày 12/12/2026, cho bản xuất quan hệ hai chiều (v3.3). Fact thường được đếm theo chiều
+xuôi, nên Gateway cần biết quan hệ chiều ngược nào ứng với chiều xuôi nào. Bộ demo chính của bản chỉ che nhạy cảm là v3.3.
 Bộ file demo xuất từ Minh Hòa và kết quả kiểm tra vòng lại: `reports/ui/phase_UI8.md`, mục "Bộ file demo".
 
 ## 5. Ba cổng

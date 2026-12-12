@@ -17,8 +17,15 @@ from risk_engine import export_gateway as gateway
 ROOT = Path(__file__).resolve().parents[1]
 SEED = 4242
 HAS_V3_2 = (destination_for(SEED, "standard") / "manifest.json").is_file()
+HAS_V3_3 = (destination_for(SEED, "inverse") / "manifest.json").is_file()
 HAS_V3_1 = (V3_1_OUTPUT / str(SEED) / "manifest.json").is_file()
-NEEDS_DATA = unittest.skipUnless(HAS_V3_1 and HAS_V3_2, "Cần bộ dữ liệu Minh Hòa v3.1 và v3.2 seed 4242 trên máy")
+NEEDS_DATA = unittest.skipUnless(HAS_V3_1 and HAS_V3_2 and HAS_V3_3,
+                                 "Cần bộ dữ liệu Minh Hòa v3.1, v3.2 và v3.3 seed 4242 trên máy")
+# Bundle name -> (kind, two-key version).
+SETS = {"nhay_cam_v3_3": ("nhay_cam", "v3_3"), "nhay_cam_v3_2": ("nhay_cam", "v3_2"), "che_het": ("che_het", "v3_3")}
+REVERSE = {"department_has_member": "belongs_to_department", "department_headed_by": "heads_department",
+           "project_has_member": "works_on_project", "project_led_by": "leads_project",
+           "team_has_member": "member_of_team", "team_led_by": "leads_team"}
 
 
 def lines(content: bytes) -> list[str]:
@@ -47,12 +54,22 @@ class Relabel(unittest.TestCase):
             gateway.relation_table([("ANO_1", "has_skill", "A"), ("ANO_1", "has_skill", "B")], types,
                                    {"has_skill": "thuong"}, set())
 
+    def test_reverse_relation_names_its_forward_relation(self):
+        types = {"NV0001": "employee", "DEP_1": "department"}
+        table = gateway.relation_table([("NV0001", "belongs_to_department", "DEP_1"),
+                                        ("DEP_1", "department_has_member", "NV0001")], types,
+                                       {"belongs_to_department": "thuong", "department_has_member": "thuong"}, set(),
+                                       {"belongs_to_department": "department_has_member"})
+        self.assertEqual(table.decode("utf-8").splitlines()[1:], [
+            "belongs_to_department,thuong,khong,employee,department,",
+            "department_has_member,thuong,khong,department,employee,belongs_to_department"])
+
 
 @NEEDS_DATA
 class Bundles(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.bundles = {kind: gateway.bundle(SEED, kind) for kind in gateway.KINDS}
+        cls.bundles = {name: gateway.bundle(SEED, kind, version=version) for name, (kind, version) in SETS.items()}
         source = json.loads((V3_1_OUTPUT / str(SEED) / "source.json").read_bytes())
         cls.names = sorted({row["full_name"] for row in source["employees"]}, key=len, reverse=True)
         cls.source_ids = {row["id"] for row in source["employees"]}
@@ -96,9 +113,23 @@ class Bundles(unittest.TestCase):
         files = self.bundles["che_het"]
         rows = [line.split("\t") for line in lines(files["ban_nhap.tsv"])]
         self.assertFalse([row for row in rows if row[0].startswith("NV") or row[2].startswith("NV")])
-        two_key = [line.split("\t") for line in lines(self.bundles["nhay_cam"]["ban_nhap.tsv"])]
         sensitive = {"has_disability_status", "has_medical_condition", "receives_treatment", "salary_band"}
-        self.assertTrue(all(row[0].startswith("ANO_") for row in two_key if row[1] in sensitive))
+        for name in ("nhay_cam_v3_3", "nhay_cam_v3_2"):
+            two_key = [line.split("\t") for line in lines(self.bundles[name]["ban_nhap.tsv"])]
+            self.assertTrue(all(row[0].startswith("ANO_") for row in two_key if row[1] in sensitive), name)
+
+    def test_only_v3_3_has_reverse_relations_and_each_names_its_forward_relation(self):
+        def forward(name):
+            rows = list(csv.reader(io.StringIO(self.bundles[name]["quan_he.csv"].decode("utf-8"), newline="")))[1:]
+            return {row[0]: row[5] for row in rows if row[5]}
+        self.assertEqual(forward("nhay_cam_v3_3"), REVERSE)
+        self.assertEqual(forward("nhay_cam_v3_2"), {})
+        self.assertEqual(forward("che_het"), {})
+
+    def test_two_key_versions_use_the_same_codes_and_different_folders(self):
+        self.assertEqual(self.bundles["nhay_cam_v3_3"]["anh_xa.tsv"], self.bundles["nhay_cam_v3_2"]["anh_xa.tsv"])
+        self.assertEqual(gateway.folder_for(SEED, "nhay_cam").name, "nhay_cam_v3_3")
+        self.assertEqual(gateway.folder_for(SEED, "nhay_cam", version="v3_2").name, "nhay_cam")
 
     def test_employee_codes_follow_the_named_key_order(self):
         source = json.loads((V3_1_OUTPUT / str(SEED) / "source.json").read_bytes())
@@ -107,9 +138,9 @@ class Bundles(unittest.TestCase):
         self.assertEqual(sorted(codes.values()), [f"NV{index:04d}" for index in range(1, 601)])
 
     def test_same_bytes_when_built_again(self):
-        for kind in gateway.KINDS:
-            with self.subTest(kind=kind):
-                self.assertEqual(gateway.bundle(SEED, kind), self.bundles[kind])
+        for name, (kind, version) in SETS.items():
+            with self.subTest(bundle=name):
+                self.assertEqual(gateway.bundle(SEED, kind, version=version), self.bundles[name])
 
     def test_export_writes_the_bundle_and_a_second_export_changes_nothing(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -138,6 +169,11 @@ class ReadBack(unittest.TestCase):
         manifest = json.loads((self.path / gateway.MANIFEST).read_bytes())
         manifest["files"][name]["sha256"] = sha256(content).hexdigest()
         (self.path / gateway.MANIFEST).write_bytes(json.dumps(manifest).encode("utf-8"))
+
+    def test_reverse_relation_with_unknown_forward_relation_is_refused(self):
+        self.rewrite("quan_he.csv", lambda content: content.replace(b",belongs_to_department\n", b",works_at_branch\n"))
+        with self.assertRaisesRegex(ValueError, "chiều xuôi"):
+            gateway.read_inputs(self.path)
 
     def test_changed_file_without_new_manifest_is_refused(self):
         (self.path / "ban_nhap.tsv").write_bytes((self.path / "ban_nhap.tsv").read_bytes() + b"ANO_00001\thas_skill\tX\n")
@@ -172,20 +208,22 @@ class RoundTrip(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.folder = Path(tempfile.mkdtemp())
-        cls.results = {kind: gateway.check(Path(gateway.export(SEED, kind, out=cls.folder)["folder"]))
-                       for kind in gateway.KINDS}
+        cls.results = {name: gateway.check(Path(gateway.export(SEED, kind, out=cls.folder, version=version)["folder"]))
+                       for name, (kind, version) in SETS.items()}
 
     @classmethod
     def tearDownClass(cls):
         shutil.rmtree(cls.folder)
 
-    def test_two_key_draft_and_fix_match_stored_results(self):
-        result = self.results["nhay_cam"]
-        self.assertEqual(result["matches"], {"before": True, "fix": True, "release": True, "fix_equals_00": True})
-        self.assertFalse(result["before"]["passed"])
-        self.assertEqual(result["before"]["violations"], 54)
-        self.assertTrue(result["fix"]["passed"])
-        self.assertEqual(result["fix"]["violations"], 0)
+    def test_two_key_drafts_and_fix_match_stored_results(self):
+        for name, violations, hits in (("nhay_cam_v3_3", 448, 61), ("nhay_cam_v3_2", 54, 8)):
+            with self.subTest(bundle=name):
+                result = self.results[name]
+                self.assertEqual(result["matches"], {"before": True, "fix": True, "release": True, "fix_equals_00": True})
+                self.assertFalse(result["before"]["passed"])
+                self.assertEqual((result["before"]["violations"], result["before"]["hits"]), (violations, hits))
+                self.assertTrue(result["fix"]["passed"])
+                self.assertEqual((result["fix"]["violations"], result["fix"]["schema_flags"]), (0, 0))
 
     def test_full_mask_ladder_matches_stored_report_and_percent_gate(self):
         result = self.results["che_het"]
@@ -195,7 +233,7 @@ class RoundTrip(unittest.TestCase):
         self.assertEqual(result["cells"]["generalize"]["mid"]["hits"], 25)
 
     def test_timings_are_recorded(self):
-        self.assertTrue({"doc_4_file", "kiem_dinh", "fix"} <= self.results["nhay_cam"]["seconds"].keys())
+        self.assertTrue({"doc_4_file", "kiem_dinh", "fix"} <= self.results["nhay_cam_v3_3"]["seconds"].keys())
         self.assertTrue({"doc_4_file", "kiem_dinh", "fix_buoc_1", "fix_buoc_2"} <= self.results["che_het"]["seconds"].keys())
 
 
