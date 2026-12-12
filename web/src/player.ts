@@ -1,17 +1,25 @@
-import { palette, type Edge, type Frame, type Trace } from "./model";
+import { endpoints, palette, tripleKey, type Edge, type Frame, type MethodStep, type Trace } from "./model";
 
-export const methodOrder = [
+const structuralMethods = [
   "common_neighbors",
   "jaccard",
   "adamic_adar",
   "resource_allocation",
   "weighted_anchor",
-  "relation_path",
   "ppr_pagerank",
+] as const;
+const baselineMethods = [
   "random_global",
   "random_2hop",
+  "relation_path",
 ] as const;
-export type Method = (typeof methodOrder)[number];
+export const methodGroups = [
+  { label: "Chỉ số cấu trúc", methods: structuralMethods },
+  { label: "Baseline đối chứng", methods: baselineMethods },
+] as const;
+export const demoMethods = [...structuralMethods, ...baselineMethods];
+export type DemoMethod = (typeof demoMethods)[number];
+export type Method = DemoMethod;
 
 export const methodLabels: Record<Method, string> = {
   common_neighbors: "Common Neighbors",
@@ -39,23 +47,23 @@ export const methodShortLabels: Record<Method, string> = {
 
 export const methodFormulas: Record<Method, string> = {
   common_neighbors:
-    "Điểm của ứng viên = số anchor chung với mã đã che. Mỗi anchor cộng 1.",
+    "Mỗi láng giềng chung với mã đã che cộng 1 điểm cho ứng viên.",
   jaccard:
     "Đếm anchor chung như Common Neighbors, rồi chia cho số láng giềng của mã + bậc ứng viên − số anchor chung.",
   adamic_adar:
-    "Mỗi anchor chung cộng 1 / log(bậc anchor). Anchor càng phổ biến càng ít giá trị.",
+    "Mỗi láng giềng chung đóng góp 1 / ln(max(2, bậc)). Láng giềng càng phổ biến thì đóng góp càng nhỏ.",
   resource_allocation:
     "Mỗi anchor chung cộng 1 / bậc anchor. Phạt anchor phổ biến mạnh hơn Adamic–Adar.",
   weighted_anchor:
-    "Mỗi cạnh của mã cộng idf(quan hệ) × trọng số Adamic–Adar của anchor cho các ứng viên nối tới anchor đó.",
+    "Cạnh của mã đích đóng góp IDF của quan hệ nhân trọng số Adamic–Adar của láng giềng chung.",
   relation_path:
-    "Ứng viên được cộng idf(quan hệ) khi có đúng quan hệ đó, cùng chiều, tới cùng anchor.",
+    "Ứng viên được cộng IDF khi cạnh của ứng viên khớp tên quan hệ, chiều và láng giềng với cạnh của mã đích.",
   ppr_pagerank:
     "Bước đi ngẫu nhiên xuất phát từ mã đã che, mỗi vòng quay về điểm xuất phát với xác suất 0,15. Chạy 15 vòng.",
   random_global:
     "Đối chứng: chọn ngẫu nhiên một người trong toàn bộ ứng viên.",
   random_2hop:
-    "Đối chứng: chọn ngẫu nhiên trong các ứng viên có ít nhất một anchor chung.",
+    "Chọn ngẫu nhiên trong các ứng viên có ít nhất một láng giềng chung với mã đích.",
 };
 
 export type Kind = "structural" | "ppr" | "random";
@@ -96,14 +104,11 @@ export function scoresAt(
       scores.set(id, frame?.mass[id] ?? 0);
     return scores;
   }
-  if (kind === "random") {
-    if (m.final.prediction) scores.set(m.final.prediction, 1);
-    return scores;
-  }
+  if (kind === "random") return scores;
   const steps = m.steps ?? [];
   for (const step of steps.slice(0, position))
     for (const c of step.contributions ?? [])
-      scores.set(c.candidate, (scores.get(c.candidate) ?? 0) + c.delta);
+      scores.set(c.candidate, c.score ?? (scores.get(c.candidate) ?? 0) + c.delta);
   return scores;
 }
 
@@ -164,9 +169,10 @@ export function anchorsOf(trace: Trace): Set<string> {
 }
 
 const dim = {
-  edge: "#28404d",
-  edgeLit: "#4d7584",
-  candidate: "#3a5966",
+  edge: "#456274",
+  edgeLit: "#638799",
+  discoveredEdge: "#508c99",
+  candidate: "#5b7e8e",
   futureAnchor: "#6f6440",
   pastAnchor: "#c9a94f",
 };
@@ -176,7 +182,7 @@ const lit = {
   leader: "#7cf5c4",
   focus: "#ffffff",
   truth: "#ffffff",
-  ppr: "#ba84ff",
+  ppr: "#8e9eff",
 };
 
 export type PlayState = {
@@ -187,36 +193,81 @@ export type PlayState = {
   final?: boolean;
 };
 
-/** Visual state for steps 5–6. Pure: depends only on trace and play state. */
+function matchesRelation(edge: Edge, step: MethodStep, from: string) {
+  return (!step.relation || edge.relation === step.relation) &&
+    (!step.direction || (edge.source === from ? "out" : "in") === step.direction);
+}
+
+function connectsCandidate(edge: Edge, step: MethodStep, method: Method) {
+  const anchor = step.anchor;
+  if (!anchor || (edge.source !== anchor && edge.target !== anchor)) return false;
+  const candidate = edge.source === anchor ? edge.target : edge.source;
+  return !!step.contributions?.some((update) => update.candidate === candidate && update.delta > 0) &&
+    (method !== "relation_path" || matchesRelation(edge, step, candidate));
+}
+
+function twoHopFrame(trace: Trace, { position, truth }: PlayState): Frame {
+  const neighbors = anchorsOf(trace);
+  const displayed = new Set(trace.display.candidates);
+  const anchors = new Set<string>();
+  const candidates = new Set<string>();
+  const links = trace.subgraph.edges.filter(({ source, target }) => {
+    const anchor = neighbors.has(source) && displayed.has(target) ? source
+      : neighbors.has(target) && displayed.has(source) ? target : undefined;
+    if (!anchor) return false;
+    anchors.add(anchor);
+    candidates.add(anchor === source ? target : source);
+    return true;
+  });
+  const firstHop = (trace.evolution[trace.corpus] ?? []).filter(({ source, target }) =>
+    anchors.has(source === trace.target ? target : source));
+  const ids = new Set([trace.target, ...anchors, ...candidates]);
+  const tints = new Map<string, string>([[trace.target, palette.masked_person]]);
+  for (const anchor of anchors) tints.set(anchor, lit.anchor);
+  for (const candidate of candidates) tints.set(candidate, lit.contribution);
+  const sampled = position > 0 ? trace.methods?.random_2hop?.final.prediction : undefined;
+  if (sampled && ids.has(sampled)) tints.set(sampled, lit.leader);
+  if (truth && ids.has(truth)) tints.set(truth, lit.truth);
+
+  return {
+    ids, anchors, tints, step: 5, target: trace.target,
+    edges: [...firstHop, ...links],
+    colors: [...firstHop.map(() => lit.anchor), ...links.map(() => lit.contribution)],
+  };
+}
+
+/** Visual state for each playback frame. */
 export function algorithmFrame(trace: Trace, state: PlayState): Frame {
   const { method, focus, truth } = state;
+  if (method === "random_2hop") return twoHopFrame(trace, state);
   const kind = kindOf(method);
   const n = stepCount(trace, method);
   const position = state.final ? n : Math.max(0, Math.min(state.position, n));
   const anchors = anchorsOf(trace);
   const m = trace.methods?.[method];
-  const ids = new Set<string>([trace.target, ...anchors]);
+  const applied = kind === "structural" ? m?.steps?.slice(0, position) ?? [] : [];
+  const current = applied.at(-1);
+  const scores = scoresAt(trace, method, position);
+  const attributes = trace.attributes ?? [];
+  const backgroundEdges = new Set(attributes.map((edge) => edge.id));
+  const ids = new Set<string>([trace.target, ...anchors, ...attributes.flatMap(endpoints)]);
   if (kind === "ppr") trace.subgraph.nodes.forEach((node) => ids.add(node.id));
   else trace.display.candidates.forEach((id) => ids.add(id));
   const inGraph = new Set(trace.subgraph.nodes.map((node) => node.id));
   if (kind === "random" && m?.final.prediction && inGraph.has(m.final.prediction))
     ids.add(m.final.prediction);
-  if (truth && inGraph.has(truth)) ids.add(truth);
   for (const id of [...ids]) if (!inGraph.has(id)) ids.delete(id);
 
-  const scores = scoresAt(trace, method, position);
   const { rows, ties } = ranking(scores);
-  const leader = ties === 1 ? rows[0]?.candidate : undefined;
+  const leader = n > 0 && position === n ? m?.final.prediction
+    : ties === 1 ? rows[0]?.candidate : undefined;
   const maxScore = rows[0]?.score ?? 0;
   const sizes = new Map<string, number>();
   const tints = new Map<string, string>();
 
   // Current structural step and the candidates it touched.
-  const current = kind === "structural" && position > 0 ? m?.steps?.[position - 1] : undefined;
   const touched = new Set((current?.contributions ?? []).map((c) => c.candidate));
-  const processed = new Set(
-    (m?.steps ?? []).slice(0, kind === "structural" ? position : 0).map((s) => s.anchor),
-  );
+  const processed = new Set(applied.map((step) => step.anchor));
 
   if (kind === "ppr") {
     const frameMass = position > 0 ? m?.frames?.[position - 1]?.mass ?? {} : {};
@@ -245,7 +296,7 @@ export function algorithmFrame(trace: Trace, state: PlayState): Frame {
     for (const id of ids) {
       if (id === trace.target || anchors.has(id)) continue;
       const s = scores.get(id) ?? 0;
-      sizes.set(id, s > 0 && maxScore > 0 ? 3 + 6 * Math.sqrt(s / maxScore) : 2.6);
+      sizes.set(id, s > 0 && maxScore > 0 ? 3 + 6 * Math.sqrt(s / maxScore) : 4.5);
       if (s <= 0) tints.set(id, dim.candidate);
       else if (touched.has(id)) tints.set(id, lit.contribution);
     }
@@ -268,23 +319,28 @@ export function algorithmFrame(trace: Trace, state: PlayState): Frame {
   }
 
   const edges: Edge[] = trace.subgraph.edges.filter(
-    (e) => ids.has(e.source) && ids.has(e.target),
+    (e) => ids.has(e.source) && ids.has(e.target) &&
+      (kind === "ppr" || e.source === trace.target || e.target === trace.target ||
+        backgroundEdges.has(e.id) ||
+        applied.some((step) => connectsCandidate(e, step, method))),
   );
+  const baseline = new Set(trace.evolution["00"]?.map(tripleKey));
   const colors = edges.map((e) => {
     const ends = [e.source, e.target];
     if (kind === "ppr") {
       const mass = position > 0 ? m?.frames?.[position - 1]?.mass ?? {} : {};
       return ends.every((id) => (mass[id] ?? 0) > 0) ? lit.ppr : dim.edge;
     }
-    const a = current?.anchor;
-    if (a && ends.includes(a)) {
-      const other = e.source === a ? e.target : e.source;
-      if (other === trace.target) return lit.anchor;
-      if (touched.has(other)) return lit.contribution;
+    if (ends.includes(trace.target)) {
+      if (current?.anchor && ends.includes(current.anchor) && matchesRelation(e, current, trace.target))
+        return lit.anchor;
+      if (!baseline.has(tripleKey(e)) && trace.evolution["00"]) return palette.added;
+      if (ends.some((id) => processed.has(id))) return dim.edgeLit;
+      return e.sensitive ? palette.sensitive : dim.edge;
     }
-    if (ends.includes(trace.target) && ends.some((id) => processed.has(id)))
-      return dim.edgeLit;
-    return e.sensitive ? "#7a5d36" : dim.edge;
+    if (current && connectsCandidate(e, current, method)) return lit.contribution;
+    return applied.some((step) => connectsCandidate(e, step, method))
+      ? dim.discoveredEdge : dim.edge;
   });
   return {
     ids,

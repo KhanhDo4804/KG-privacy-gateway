@@ -1,0 +1,6 @@
+.full-mask-fix { display: grid; gap: 4px; align-content: start; padding: 9px 10px; border: 1px solid #d5e5e2; border-radius: 8px; background: #f5faf9; }
+.full-mask-fix strong { font-size: 13px; }
+.full-mask-fix small { color: #415c65; font-size: 12px; line-height: 1.5; }
+.full-mask-fix .full-mask-fix-result { padding-top: 5px; border-top: 1px solid #d5e5e2; color: #125b51; }
+.full-mask-fix-panel .auditoring-action button.graph-tool { display: inline-flex; align-items: center; gap: 5px; }
+.full-mask-auditoring .source-build-table th small { display: block; margin-top: 2px; color: #47646b; font-size: 11px; font-weight: 400; }

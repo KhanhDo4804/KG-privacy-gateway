@@ -3,9 +3,11 @@
 Gateway là hệ thống kiểm toán rủi ro tái định danh trên Knowledge Graph doanh nghiệp trước khi chia sẻ
 dữ liệu. Nền khoa học là bài báo về over-masking (`external/paper/`).
 
-**Việc đang giao:** Thực hiện `docs/CODEX_PHASE_UI.md` (làm lại web, màn "Luồng bài báo" với Reagraph)
-theo từng Phase con UI0–UI5 và dừng chờ xác nhận sau mỗi Phase. Phase M đã xong; nền dự án ở
-`docs/CODEX_TASK_v3.md` và `docs/CODEX_PHASE_M.md`.
+**Việc đang giao:** Phase UI8 — giao diện Gateway mới gồm cổng nhân viên (`/user`), cổng quản trị
+(`/admin`, `/admin/run`, `/admin/public-kg`, `/admin/policy`) và cổng bài báo (`/paper`). Thiết kế và lý do:
+`docs/GATEWAY_APP.md`. Đã làm gì, số liệu lấy từ đâu, việc tiếp theo: `reports/ui/phase_UI8.md`.
+Giao diện cũ `/company`, `/deal` và các tài liệu giao việc Codex cũ đã xóa ở UI8 (còn trong lịch sử git).
+Backend (`audit_demo/`, `risk_engine/`, `company_rag/`) giữ nguyên để làm API cho cổng mới.
 
 ## Môi trường
 
@@ -16,6 +18,9 @@ theo từng Phase con UI0–UI5 và dừng chờ xác nhận sau mỗi Phase. Ph
 - Worker kiểm toán lại và in PDF: `python -m risk_engine twokey worker --watch`.
 - Test Python: `python -m unittest discover -s tests -v`.
 - Test và build frontend: `python web/build.py --test`.
+- Có gói npm mới trong `web/package.json`: `python web/build.py --sync` (cập nhật lockfile).
+- Sửa giao diện có tự cập nhật: `python web/build.py --dev`, mở `http://127.0.0.1:5173/login`
+  (Vite chuyển `/api` sang máy chủ 8080). Sửa backend Python thì phải chạy lại `python -m audit_demo`.
 
 ## Quy tắc cố định
 
@@ -35,3 +40,16 @@ theo từng Phase con UI0–UI5 và dừng chờ xác nhận sau mỗi Phase. Ph
 - Không commit `.env`, `.env.storage`, `data/`, khóa vault hay khóa API.
 - Giao diện, tài liệu, báo cáo bằng tiếng Việt; định danh trong code bằng tiếng Anh.
 - Score và margin không phải xác suất. Một đường đi trong graph không chứng minh hai node là một người.
+
+## Giao diện Gateway (từ UI8)
+
+- Code ở `web/src/gateway/`: React + `gateway.css` (mọi lớp có tiền tố `gw-`), không dùng Mantine.
+  `Root.tsx` định tuyến; đường dẫn khác vẫn do `App.tsx` cũ xử lý. Cổng bài báo giữ Mantine + Reagraph.
+- Chưa nối API: mọi số trên màn hình lấy từ `web/src/gateway/data.ts`. Khi nối API, giữ nguyên giao diện
+  đã duyệt (bản mẫu: https://claude.ai/artifact/Hbk6ztQjmcnSMzWnskkygs).
+- Cổng nhân viên chỉ hiện mã `ANO_`, không bao giờ hiện tên thật. Tên thật, đồ thị bằng chứng và
+  "Hiện đáp án cục bộ" chỉ ở cổng admin, chạy cục bộ và ghi nhật ký.
+- Gateway không tự che dữ liệu: nhận bản nháp do pipeline của công ty xuất ra (4 file, xem
+  `docs/GATEWAY_APP.md` mục 4), đo, đề xuất Fix; Bảo vệ dữ liệu duyệt.
+- Đồ thị: Cytoscape.js cho đồ thị bằng chứng (bố cục cố định ba cột), Sigma.js + graphology cho KG lớn,
+  Reagraph cho cổng bài báo.

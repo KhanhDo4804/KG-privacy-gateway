@@ -1,5 +1,7 @@
 # Graph Privacy Gateway — Re-identification Risk Auditing for Knowledge Graphs
 
+> **Từ UI8:** giao diện hiện tại là ba cổng `/login`, `/user`, `/admin/...`, `/paper` (xem [web/README.md](web/README.md) và [docs/GATEWAY_APP.md](docs/GATEWAY_APP.md)). Các mục nhắc tới màn `/company`, `/deal` mô tả giao diện cũ đã xóa; lệnh backend trong đó vẫn dùng được.
+
 Gateway đánh giá rủi ro tái định danh trước khi chia sẻ dữ liệu của **Công ty Minh
 Hòa (hư cấu)**. Ứng dụng chạy cục bộ cùng PostgreSQL và Neo4j. Xem
 [dữ liệu Minh Hòa v3](docs/company_v3.md) và [luồng kiểm toán và phát hành](docs/audit_workflow_v3.md).
@@ -141,7 +143,7 @@ ID/nhãn person. Kết quả tổng hợp và trạng thái từng bước nằm
 
 ## Dữ liệu mô phỏng Công ty Minh Hòa
 
-Profile `v3` sinh bản hai khóa v3.2. Node tên giữ quan hệ thường, `ANO_` giữ bốn quan hệ nhạy cảm. Corpora mô phỏng lỗi MOVE trên bản phát hành. Giao diện `#/company` cho phép kiểm toán, duyệt giảm thiểu, kiểm toán lại và in báo cáo. [Dữ liệu và lệnh tái lập](docs/company_v3.md) · [Kết quả Phase M](reports/v3/phase_M.md).
+Màn **Dữ liệu công ty giả định** (`/company`) giới thiệu cấu trúc hồ sơ nguồn Minh Hòa. Profile `v3` sinh bản hai khóa v3.2, với node tên giữ quan hệ thường và `ANO_` giữ bốn quan hệ nhạy cảm. **Hồ sơ kiểm toán** (`/company?mode=work`) mở quy trình duyệt, kiểm toán lại và phát hành. [Dữ liệu và lệnh tái lập](docs/company_v3.md) · [Kết quả Phase M](reports/v3/phase_M.md).
 
 ```powershell
 .\.venv\Scripts\python.exe -m audit_storage start-local
@@ -154,6 +156,15 @@ Profile `v3` sinh bản hai khóa v3.2. Node tên giữ quan hệ thường, `AN
 Chạy `.\.venv\Scripts\python.exe -m risk_engine twokey worker --watch` ở cửa sổ riêng để evaluator kiểm toán lại và in PDF theo yêu cầu trên giao diện. Chọn seed 4242, corpus `15` và chế độ **Chỉ bản phát hành** để xem ca chính. [Luồng kiểm toán Minh Hòa](docs/audit_workflow_v3.md).
 
 Profile `v3.1` tái lập bản L0–L3 của Phase R. Dữ liệu và kết quả lưu trong `data/superseded_full_mask/` và `reports/v3/superseded_full_mask/`. [Kết quả Phase R](reports/v3/phase_R.md).
+
+Hồ sơ tại `/deal?mode=work` mô phỏng thẩm định M&A với bản v3.1 mức L2. Công ty gửi bên mua bản chỉ có mã `ANO_`. Bên mua tự thu thập KG công khai. Luồng dùng luật một node trung gian và 9 phương pháp của bài báo. Chạy phần chấm offline trước khi mở màn.
+
+```powershell
+.\.venv\Scripts\python.exe -m risk_engine deal --seed 4242
+.\.venv\Scripts\python.exe -m risk_engine deal --seed 7
+```
+
+Kết quả tổng hợp nằm trong `data/public/company_deal/<seed>/`. [Báo cáo UI7](reports/ui/phase_UI7.md).
 
 ## Giao diện Audit và Explorer
 
@@ -179,7 +190,7 @@ dữ liệu được chọn qua API.
 Ba trạng thái là có dự đoán, hòa điểm và không có tín hiệu. Chưa gắn mức rủi ro
 cao/trung bình/thấp khi chưa có ngưỡng; margin không phải xác suất. ρ và precision
 chỉ hiển thị tổng hợp từ chấm offline, không đưa đáp án của từng subject vào API.
-Báo cáo kiểm toán lại HTML và PDF của Minh Hòa nằm ở màn hình **Báo cáo và phát hành**.
+Báo cáo kiểm toán lại HTML và PDF của Minh Hòa nằm ở bước **Kiểm toán lại và phát hành** trong **Hồ sơ kiểm toán** (`/company?mode=work`).
 
 Explorer có thêm luồng **Hiện danh tính thật / Ẩn danh tính thật** dành cho trình
 diễn cục bộ. Sau khi xem dự đoán, bấm nút để hiện tên trên đồ thị và đối chiếu

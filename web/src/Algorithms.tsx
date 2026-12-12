@@ -1,420 +1,255 @@
-import {
-  Eye,
-  Pause,
-  Play,
-  SkipBack,
-  SkipForward,
-  StepBack,
-  StepForward,
-  Trophy,
-} from "lucide-react";
-import type { Trace } from "./model";
-import {
-  hiddenAt,
-  kindOf,
-  methodFormulas,
-  methodLabels,
-  methodOrder,
-  methodShortLabels,
-  ranking,
-  scoresAt,
-  shortId,
-  shortRelation,
-  stepCount,
-  type Method,
-} from "./player";
+﻿import { Pause, Play, StepBack, StepForward } from "lucide-react";
+import { nodeName, relationName, type MethodStep, type MethodTrace, type Trace } from "./model";
+import { kindOf, methodFormulas, methodLabels, shortId, type DemoMethod } from "./player";
 
-export type RevealResult = {
-  identified: string;
-  name?: string | null;
-  labels?: Record<string, string>;
-};
-export type RhoRow = { rho: number | null; hits: number | null; subjects: number };
-
-export const speeds = [0.5, 1, 2, 4];
-
-export function fmt(value: number | null | undefined) {
-  if (value === null || value === undefined || Number.isNaN(value)) return "—";
-  if (value === 0) return "0";
-  return value.toLocaleString("vi-VN", { maximumSignificantDigits: 3 });
+export function fmt(value: number) {
+  return value.toLocaleString("vi-VN", { maximumSignificantDigits: 4 });
 }
 
-function percent(value: number | null | undefined) {
-  if (value === null || value === undefined) return "—";
+const fmtCount = (value: number) => value.toLocaleString("vi-VN");
+const relationReasons = {
+  no_neighbor: "Không nối với láng giềng này",
+  relation: "Nối cùng láng giềng nhưng khác quan hệ",
+  direction: "Cùng quan hệ nhưng ngược chiều",
+};
+
+function StepFormula({ step, method, anchor }: { step: MethodStep; method: DemoMethod; anchor: string }) {
+  const calculation = step.calculation;
+  if (calculation?.kind === "jaccard") return (
+    <p>
+      Điểm = số láng giềng chung / (bậc mã đích + bậc ứng viên − số láng giềng chung).
+      Mã đích có <b>{fmtCount(calculation.target_degree)}</b> láng giềng.
+    </p>
+  );
+  if (calculation?.kind === "allocation" || calculation?.kind === "adamic") return (
+    <>
+      <p>Láng giềng này nối với <b>{fmtCount(calculation.anchor_degree)}</b> node phân biệt trong toàn corpus.</p>
+      <code className="step-equation">
+        1 / {calculation.kind === "adamic"
+          ? `ln(${fmtCount(Math.max(2, calculation.anchor_degree))})`
+          : fmtCount(calculation.anchor_degree)} ≈ {fmt(step.weight ?? 0)}
+      </code>
+    </>
+  );
+  if ((calculation?.kind === "relation" || calculation?.kind === "weighted") && step.relation) return (
+    <>
+      <p><b>{relationName(step.relation)}</b> · {step.direction === "in" ? `${anchor} → Mã đích` : `Mã đích → ${anchor}`}</p>
+      <p>Quan hệ này có trong <b>{fmtCount(calculation.relation_count)}</b> trên {fmtCount(calculation.triple_count)} bộ ba.</p>
+      <code className="step-equation">
+        IDF = ln(({fmtCount(calculation.triple_count)} + 1) / ({fmtCount(calculation.relation_count)} + 1)) ≈ {fmt(step.idf ?? 0)}
+      </code>
+      {calculation.kind === "weighted" && <>
+        <p>Bậc của láng giềng là {fmtCount(calculation.anchor_degree)}.</p>
+        <code className="step-equation">
+          {fmt(step.idf ?? 0)} / ln({fmtCount(Math.max(2, calculation.anchor_degree))}) ≈ {fmt(step.weight ?? 0)}
+        </code>
+      </>}
+    </>
+  );
   return (
-    (value * 100).toLocaleString("vi-VN", { maximumFractionDigits: 2 }) + "%"
+    <p>{method === "jaccard"
+      ? "Tăng số láng giềng chung thêm 1 cho ứng viên nối với node này. Điểm Jaccard được tính ở lượt cuối."
+      : "Mỗi ứng viên nối với láng giềng đang xét được cộng 1 điểm."}</p>
   );
 }
 
-function nameOf(id: string, labels: Map<string, string>) {
-  // Only opaque person codes are shortened; entity names stay readable.
-  return labels.get(id) ?? (/^(IND|MASK|PERS)_/.test(id) ? shortId(id) : id);
+function candidateEquation(step: MethodStep, id: string, before: number, after: number) {
+  const calculation = step.calculation;
+  const delta = step.contributions?.find((item) => item.candidate === id)?.delta ?? 0;
+  if (calculation?.kind === "jaccard") {
+    const targetDegree = fmtCount(calculation.target_degree);
+    const candidateDegree = fmtCount(calculation.candidate_degrees[id]);
+    const shared = fmtCount(before);
+    return { expression: `${shared} / (${targetDegree} + ${candidateDegree} − ${shared}) ≈ ${fmt(after)}`, active: before > 0 };
+  }
+  if (calculation?.kind === "relation") {
+    const check = calculation.checks[id];
+    if (check?.matches) {
+      const idf = fmt(step.idf ?? 0);
+      const term = check.matches === 1 ? idf : `${check.matches} × ${idf}`;
+      return { expression: `${fmt(before)} + ${term} ≈ ${fmt(after)}`,
+        detail: "Trùng quan hệ và cùng chiều", active: true };
+    }
+    return { expression: `${fmt(before)} + 0 = ${fmt(after)}`,
+      detail: check?.reason && relationReasons[check.reason], active: false };
+  }
+  if (calculation?.kind === "allocation" && delta > 0) {
+    return { expression: `${fmt(before)} + 1/${fmtCount(calculation.anchor_degree)} ≈ ${fmt(after)}`,
+      detail: "Có liên kết tới láng giềng chung", active: true };
+  }
+  if ((calculation?.kind === "adamic" || calculation?.kind === "weighted") && delta > 0) {
+    const numerator = calculation.kind === "adamic" ? 1 : fmt(step.idf ?? 0);
+    return { expression: `${fmt(before)} + ${numerator}/ln(${fmtCount(Math.max(2, calculation.anchor_degree))}) ≈ ${fmt(after)}`,
+      detail: "Có liên kết tới láng giềng chung", active: true };
+  }
+  return {
+    expression: `${fmt(before)} + ${fmt(delta)} = ${fmt(after)}`,
+    detail: delta > 0 ? "Có liên kết tới láng giềng chung" : "Không nối với láng giềng này",
+    active: delta > 0,
+  };
 }
 
-function StepCard({
-  trace,
-  method,
-  position,
-  labels,
-}: {
-  trace: Trace;
-  method: Method;
-  position: number;
-  labels: Map<string, string>;
-}) {
-  const m = trace.methods?.[method];
-  const kind = kindOf(method);
-  const n = stepCount(trace, method);
-  if (!m) return null;
-  if (position === 0)
-    return (
-      <div className="step-card">
-        <strong>Chưa áp dụng bước nào</strong>
-        <p>Bấm Phát hoặc Tiến một bước để bắt đầu.</p>
-      </div>
-    );
-  if (kind === "ppr") {
-    const frame = m.frames?.[position - 1];
-    return (
-      <div className="step-card">
-        <strong>
-          Vòng {frame?.iteration ?? position} / {n}
-        </strong>
-        <p>
-          Khối lượng trên các ứng viên hiển thị:{" "}
-          <b>{fmt(frame?.candidate_mass)}</b>. Node càng lớn thì càng nhận nhiều
-          khối lượng ở vòng này.
-        </p>
-      </div>
-    );
-  }
-  if (kind === "random") {
-    const population = m.final.population ?? m.population ?? 0;
-    const shown = trace.subgraph.nodes.some(
-      (node) => node.id === m.final.prediction,
-    );
-    return (
-      <div className="step-card">
-        <strong>Chọn ngẫu nhiên 1 trong {population.toLocaleString("vi-VN")}</strong>
-        <p>
-          Xác suất chọn trúng một người cụ thể là 1/
-          {population.toLocaleString("vi-VN")}. Lựa chọn đã ghi:{" "}
-          <code>{m.final.prediction ? shortId(m.final.prediction) : "—"}</code>
-          {m.final.prediction && !shown ? " (nằm ngoài vùng hiển thị)" : ""}.
-        </p>
-      </div>
-    );
-  }
-  const step = m.steps?.[position - 1];
-  if (!step) return null;
-  if (step.phase === "normalization")
-    return (
-      <div className="step-card">
-        <strong>Bước chuẩn hóa</strong>
-        <p>
-          Chia số anchor chung cho số láng giềng của mã + bậc ứng viên − số
-          anchor chung. Ứng viên bậc cao bị co lại.
-        </p>
-      </div>
-    );
-  const hidden = step.hidden ?? { count: 0, total: 0 };
+export function GlobalSampling({ result, drawn }: { result?: MethodTrace; drawn: boolean }) {
+  const population = result?.final.population;
   return (
-    <div className="step-card">
-      <strong>
-        Anchor: {step.anchor ? nameOf(step.anchor, labels) : "—"}
-      </strong>
-      {step.relation && (
-        <p className="relation">
-          {shortRelation(step.relation)}
-          {step.direction ? ` · chiều ${step.direction === "in" ? "vào" : "ra"}` : ""}
-        </p>
-      )}
-      <p>
-        {step.weight !== undefined && (
-          <>
-            Trọng số anchor <b>{fmt(step.weight)}</b>.{" "}
-          </>
-        )}
-        {step.idf !== undefined && (
-          <>
-            idf <b>{fmt(step.idf)}</b>.{" "}
-          </>
-        )}
-        Cộng điểm cho <b>{step.contributions?.length ?? 0}</b> ứng viên hiển thị
-        {hidden.count > 0
-          ? ` và ${hidden.count.toLocaleString("vi-VN")} lượt ngoài vùng hiển thị`
-          : ""}
-        .
-      </p>
+    <div className="sampling-demo">
+      <h3>Ngẫu nhiên toàn cục</h3>
+      <ol className="sampling-flow">
+        <li>
+          <b>Tập ứng viên toàn corpus</b>
+          {population !== undefined && <strong>{fmtCount(population)} ứng viên</strong>}
+        </li>
+        <li>
+          <b>Bốc đều một mã</b>
+          {population ? <>
+            <strong>1/{fmtCount(population)}</strong>
+            <small>Xác suất cho mỗi ứng viên</small>
+          </> : null}
+          {result?.seed !== undefined && <small>Mẫu đã ghi với seed {result.seed}</small>}
+        </li>
+        <li aria-live="polite">
+          <b>Ứng viên được bốc</b>
+          {drawn ? <strong className="sample-id">{result?.final.prediction ?? "Tập chọn rỗng"}</strong> : <small>Chờ phát mẫu</small>}
+        </li>
+      </ol>
     </div>
   );
 }
 
 export function AlgorithmPanel({
-  trace,
-  method,
-  setMethod,
-  position,
-  setPosition,
-  playing,
-  setPlaying,
-  speed,
-  setSpeed,
-  focus,
-  setFocus,
-  labels,
+  caseData, method, methods, choose, isBaseline, visibleIds, result, position, scores, previousScores, playing, calculating,
+  onPlay, error, speed, setSpeed, seek, explainHealthRisk, onCompare,
 }: {
-  trace: Trace;
-  method: Method;
-  setMethod: (m: Method) => void;
+  caseData: Trace;
+  method: DemoMethod;
+  methods: readonly DemoMethod[];
+  choose: (method: DemoMethod) => void;
+  isBaseline: boolean;
+  visibleIds?: ReadonlySet<string>;
+  result?: MethodTrace;
   position: number;
-  setPosition: (p: number) => void;
+  scores: Map<string, number>;
+  previousScores: Map<string, number>;
   playing: boolean;
-  setPlaying: (p: boolean) => void;
+  calculating: boolean;
+  onPlay: () => void;
+  error: string;
   speed: number;
-  setSpeed: (s: number) => void;
-  focus?: string;
-  setFocus: (id?: string) => void;
-  labels: Map<string, string>;
+  setSpeed: (speed: number) => void;
+  seek: (position: number) => void;
+  explainHealthRisk?: boolean;
+  onCompare: () => void;
 }) {
-  const n = stepCount(trace, method);
-  const scores = scoresAt(trace, method, position);
-  const { rows, ties } = ranking(scores);
-  const top = rows.slice(0, 8);
-  const max = top[0]?.score ?? 0;
-  const hidden = hiddenAt(trace, method, position);
-  const final = trace.methods?.[method]?.final;
-  const done = position >= n && n > 0;
-  const go = (p: number) => {
-    setPlaying(false);
-    setPosition(Math.max(0, Math.min(n, p)));
-  };
+  const kind = kindOf(method);
+  const count = kind === "ppr" ? result?.frames?.length ?? 0 : result?.steps?.length ?? 0;
+  const current = kind === "structural" ? result?.steps?.[position - 1] : undefined;
+  const pprFrame = result?.frames?.[position - 1];
+  const alpha = result?.alpha ?? 0.85;
+  const done = count > 0 && position === count;
+  const final = done ? result?.final : undefined;
+  const labels = new Map(caseData.subgraph.nodes.map((node) => [node.id, nodeName(node)]));
+  const anchor = labels.get(current?.anchor ?? "") ?? current?.anchor ?? "";
+  const candidateLabel = (id: string) => labels.get(id) ?? shortId(id);
+  const controlLabel = isBaseline ? "Phương pháp đối chứng" : "Thuật toán";
   return (
-    <div className="algorithm">
-      <label className="rate-filter" htmlFor="method">
-        Thuật toán
-        <select
-          id="method"
-          value={method}
-          onChange={(e) => setMethod(e.target.value as Method)}
-        >
-          {methodOrder.map((m) => (
-            <option key={m} value={m}>
-              {methodLabels[m]}
-            </option>
-          ))}
+    <div className="aside-body algorithm">
+      <h2>{controlLabel}</h2>
+      <div className="method-controls">
+        <select aria-label={controlLabel} value={method} onChange={(e) => choose(e.target.value as DemoMethod)}>
+          {methods.map((item) => <option key={item} value={item}>{methodLabels[item]}</option>)}
         </select>
-      </label>
-      <p className="formula">{methodFormulas[method]}</p>
-      <div className="player" role="group" aria-label="Điều khiển phát">
-        <button aria-label="Về đầu" onClick={() => go(0)} disabled={position === 0}>
-          <SkipBack size={14} />
+        <button className="primary" onClick={onPlay} disabled={calculating}>
+          {playing ? <Pause size={15} /> : <Play size={15} />}
+          {calculating ? "Đang tính…" : playing ? "Tạm dừng" : done ? "Chạy lại" : "Phát"}
         </button>
-        <button aria-label="Lùi một bước" onClick={() => go(position - 1)} disabled={position === 0}>
-          <StepBack size={14} />
-        </button>
-        <button
-          className="primary"
-          aria-label={playing ? "Tạm dừng" : "Phát"}
-          onClick={() => {
-            if (!playing && position >= n) setPosition(0);
-            setPlaying(!playing);
-          }}
-          disabled={n === 0}
-        >
-          {playing ? <Pause size={14} /> : <Play size={14} />}
-        </button>
-        <button aria-label="Tiến một bước" onClick={() => go(position + 1)} disabled={position >= n}>
-          <StepForward size={14} />
-        </button>
-        <button aria-label="Tới cuối" onClick={() => go(n)} disabled={position >= n}>
-          <SkipForward size={14} />
-        </button>
-        <select
-          aria-label="Tốc độ"
-          value={speed}
-          onChange={(e) => setSpeed(Number(e.target.value))}
-        >
-          {speeds.map((s) => (
-            <option key={s} value={s}>
-              {s.toLocaleString("vi-VN")}×
-            </option>
-          ))}
+      </div>
+      <button className="graph-tool compare-button" aria-haspopup="dialog" onClick={onCompare} disabled={calculating}>
+        So sánh 9 phương pháp
+      </button>
+      <p>{methodFormulas[method]}</p>
+      {method === "random_2hop" && <p>Hình chỉ hiện các đường hai bước tới những ứng viên minh họa đủ điều kiện. Tập bốc được xác định trên toàn corpus.</p>}
+      {error && <p className="run-error" role="alert">{error}</p>}
+      {result && <div className="player">
+        <button aria-label="Lùi một bước" onClick={() => seek(position - 1)} disabled={position === 0}><StepBack size={15} /></button>
+        <input aria-label="Bước đang xem" type="range" min={0} max={count} value={position}
+          onChange={(e) => seek(Number(e.target.value))} />
+        <button aria-label="Tiến một bước" onClick={() => seek(position + 1)} disabled={done}><StepForward size={15} /></button>
+        <select aria-label="Tốc độ" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
+          {[0.5, 1, 2, 4].map((item) => <option key={item} value={item}>{fmt(item)}×</option>)}
         </select>
-      </div>
-      <label className="scrub" htmlFor="position">
-        Bước <strong>{position}</strong> / {n}
-        <input
-          id="position"
-          type="range"
-          min={0}
-          max={n}
-          value={position}
-          onChange={(e) => go(Number(e.target.value))}
-        />
-      </label>
-      <StepCard trace={trace} method={method} position={position} labels={labels} />
-      <div className="board" aria-label="Bảng xếp hạng">
-        <div className="board-title">
-          <Trophy size={14} /> Bảng xếp hạng hiện tại
-        </div>
-        {top.length === 0 ? (
-          <p className="empty">Chưa có ứng viên nào có điểm dương.</p>
-        ) : (
-          <ol>
-            {top.map((row, i) => (
-              <li
-                key={row.candidate}
-                className={
-                  (i === 0 && ties === 1 ? "leader " : "") +
-                  (focus === row.candidate ? "focus" : "")
-                }
-                onMouseEnter={() => setFocus(row.candidate)}
-                onMouseLeave={() => setFocus(undefined)}
-              >
-                <span className="rank">{i + 1}</span>
-                <span className="who" title={row.candidate}>
-                  {nameOf(row.candidate, labels)}
-                </span>
-                <span className="bar">
-                  <i style={{ width: `${max > 0 ? (row.score / max) * 100 : 0}%` }} />
-                </span>
-                <span className="score">{fmt(row.score)}</span>
-              </li>
-            ))}
-          </ol>
-        )}
-        {ties > 1 && (
-          <p className="tie">
-            {ties} ứng viên đang hòa điểm cao nhất: chưa có dự đoán.
-          </p>
-        )}
-        {hidden.count > 0 && (
-          <p className="hidden-note">
-            Ngoài vùng hiển thị: {hidden.count.toLocaleString("vi-VN")} lượt cộng,
-            tổng {fmt(hidden.total)}.
-          </p>
-        )}
-      </div>
-      {done && final && (
-        <div className="official">
-          <small>Kết quả chính thức (attacks.jsonl)</small>
-          <strong>
-            {final.prediction
-              ? `Dự đoán: ${nameOf(final.prediction, labels)}`
-              : final.top_ties && final.top_ties > 1
-                ? `Không dự đoán: ${final.top_ties} ứng viên hòa điểm cao nhất`
-                : "Không dự đoán"}
-          </strong>
-          {final.score_margin !== null && (
-            <span>Margin {fmt(final.score_margin)}</span>
-          )}
-        </div>
-      )}
-      <p className="caveat">Score và margin không phải xác suất.</p>
-    </div>
-  );
-}
-
-export function ResultPanel({
-  trace,
-  method,
-  setMethod,
-  labels,
-  rho,
-  reveal,
-  onReveal,
-  truthShown,
-}: {
-  trace: Trace;
-  method: Method;
-  setMethod: (m: Method) => void;
-  labels: Map<string, string>;
-  rho: { rows?: Record<string, RhoRow>; error?: string };
-  reveal: { data?: RevealResult; error?: string; loading?: boolean };
-  onReveal: () => void;
-  truthShown: boolean;
-}) {
-  const identified = reveal.data?.identified;
-  return (
-    <div className="results">
-      <p>
-        Bấm một dòng để xem kết quả cuối của thuật toán đó trên đồ thị. Chỉ tính
-        là dự đoán khi đúng một ứng viên có điểm cao nhất.
-      </p>
-      <table className={identified ? "with-truth" : ""}>
-        <thead>
-          <tr>
-            <th>Thuật toán</th>
-            <th>Dự đoán</th>
-            <th>Margin</th>
-            <th title={`ρ toàn corpus ${trace.corpus}`}>ρ</th>
-            {identified && <th>Đúng?</th>}
-          </tr>
-        </thead>
+      </div>}
+      {current && <div className="step-card">
+        <small>Bước {position} / {count}</small>
+        <strong>{current.phase === "normalization" ? "Chuẩn hóa Jaccard" : anchor}</strong>
+        <StepFormula step={current} method={method} anchor={anchor} />
+        {current.phase !== "normalization" && !!current.hidden?.count &&
+          <p className="outside-count">Ngoài hình còn {fmtCount(current.hidden.count)} lượt cộng điểm.</p>}
+      </div>}
+      {current && <table className="board calculation-board">
+        <caption>{method === "jaccard" && current.phase !== "normalization"
+          ? "Đếm láng giềng chung" : "Cách tính điểm của từng ứng viên"}</caption>
+        <thead><tr><th>Ứng viên</th><th>Phép tính ở lượt này</th></tr></thead>
         <tbody>
-          {methodOrder.map((m) => {
-            const final = trace.methods?.[m]?.final;
-            const prediction = final?.prediction ?? null;
-            const r = rho.rows?.[m];
-            return (
-              <tr
-                key={m}
-                className={m === method ? "active" : ""}
-                onClick={() => setMethod(m)}
-              >
-                <th title={methodLabels[m]}>{methodShortLabels[m]}</th>
-                <td title={prediction ?? ""}>
-                  {prediction
-                    ? nameOf(prediction, labels)
-                    : final?.top_ties && final.top_ties > 1
-                      ? `Hòa ${final.top_ties}`
-                      : "Không"}
-                </td>
-                <td>
-                  {kindOf(m) === "random"
-                    ? `1/${(final?.population ?? 0).toLocaleString("vi-VN")}`
-                    : fmt(final?.score_margin)}
-                </td>
-                <td>{r ? percent(r.rho) : rho.error ? "—" : "…"}</td>
-                {identified && (
-                  <td className={prediction === identified ? "yes" : "no"}>
-                    {prediction ? (prediction === identified ? "Đúng" : "Sai") : "—"}
-                  </td>
-                )}
-              </tr>
-            );
+          {caseData.display.candidates.map((id) => {
+            const equation = candidateEquation(current, id, previousScores.get(id) ?? 0, scores.get(id) ?? 0);
+            const rowClass = final?.prediction === id ? "leader" : equation.active ? "contributed" : undefined;
+            return <tr key={id} className={rowClass}>
+              <th scope="row" title={id}>{labels.get(id)}</th>
+              <td><code>{equation.expression}</code>{equation.detail && <small>{equation.detail}</small>}</td>
+            </tr>;
           })}
         </tbody>
-      </table>
-      {rho.error && <p className="hidden-note">{rho.error}</p>}
-      <div className="reveal">
-        <button onClick={onReveal} disabled={reveal.loading || !!identified}>
-          <Eye size={14} /> Hiện đáp án
-        </button>
-        <small>Chỉ hoạt động trên máy trình diễn.</small>
-        {reveal.error && <p className="hidden-note">{reveal.error}</p>}
-        {identified && (
-          <div className="truth">
-            <strong>
-              Mã đích là {reveal.data?.name ?? shortId(identified)}
-            </strong>
-            <code>{identified}</code>
-            {!truthShown && (
-              <p>
-                Ứng viên đúng nằm ngoài vùng đang hiển thị: không nằm trong các
-                ứng viên có anchor chung được hiển thị, cũng không thuộc top-30
-                PPR. Điểm cao và margin lớn không phải xác suất đúng; thuật
-                toán có thể rất chắc chắn mà vẫn sai.
-              </p>
-            )}
-          </div>
-        )}
+      </table>}
+      {pprFrame && <>
+        <div className="step-card">
+          <small>Vòng {pprFrame.iteration} / {count}</small>
+          <strong>Lan truyền khối lượng</strong>
+          <p>Mỗi node nhận {fmt(100 * alpha)}% lượng đến từ các láng giềng.
+            Mã MASK nhận thêm {fmt(100 * (1 - alpha))}% từ khởi động lại.</p>
+          {pprFrame.incoming && <code className="step-equation">
+            MASK: {fmt(alpha)} × {fmt(pprFrame.incoming[caseData.target] ?? 0)} + {fmt(1 - alpha)}
+            {" ≈ "}{fmt(pprFrame.mass[caseData.target] ?? 0)}
+          </code>}
+        </div>
+        <table className="board calculation-board">
+          <caption>Khối lượng PageRank của từng ứng viên</caption>
+          <thead><tr><th>Ứng viên</th><th>Phép tính ở vòng này</th></tr></thead>
+          <tbody>
+            {caseData.display.candidates.map((id) => (
+              <tr key={id} className={final?.prediction === id ? "leader" : undefined}>
+                <th scope="row" title={id}>{candidateLabel(id)}</th>
+                <td><code>{fmt(alpha)} × {fmt(pprFrame.incoming?.[id] ?? 0)}
+                  {" ≈ "}{fmt(pprFrame.mass[id] ?? 0)}</code>
+                  <small>Vòng trước {fmt(previousScores.get(id) ?? 0)}</small>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </>}
+      <div className="run-result" role="status">
+        {calculating && <p>{kind === "random" ? "Đang nạp mẫu bốc đã công bố…" : `Đang chạy bộ chấm Python trên corpus ${caseData.corpus}.`}</p>}
+        {!result && !calculating && !error && <p>{kind === "random"
+          ? "Bấm Phát để hiện mẫu bốc đã ghi trong thí nghiệm."
+          : `Bấm Phát để tính điểm trên toàn corpus ${caseData.corpus}. Các đường nối góp điểm sẽ sáng lên theo từng lượt xét.`}</p>}
+        {final && method === "random_2hop" && <>
+          <strong>{final.prediction ? `Mẫu bốc: ${candidateLabel(final.prediction)}` : "Tập chọn rỗng"}</strong>
+          <p>Seed {result?.seed} · Tập chọn {fmtCount(final.population ?? 0)} ứng viên.
+            {!!final.population && <> Xác suất chọn một ứng viên cụ thể trong tập là 1/{fmtCount(final.population)}.</>}
+            {final.prediction && !visibleIds?.has(final.prediction) && <> Mẫu bốc nằm ngoài hình.</>}
+          </p>
+        </>}
+        {final && kind !== "random" && <>
+          <strong>{final.prediction ? `Dự đoán: ${candidateLabel(final.prediction)}` : "Không đưa ra dự đoán"}</strong>
+          <p>{final.scored_candidates} ứng viên có điểm dương trên toàn corpus
+            {final.top_ties && final.top_ties > 1 ? ` · ${final.top_ties} đồng hạng đầu` : ""}
+            {final.score_margin !== null ? ` · Chênh lệch hai điểm đầu ${fmt(final.score_margin)}` : ""}.</p>
+          {final.prediction && !labels.has(final.prediction) && <p>Ứng viên đứng đầu nằm ngoài hình.</p>}
+          {explainHealthRisk && final.prediction && (
+            <p>Nếu phép ghép đúng, người nhận có thể gắn thông tin sức khỏe trên mã MASK với hồ sơ công khai của ứng viên.</p>
+          )}
+        </>}
       </div>
-      <p className="caveat">
-        Ca chọn có chủ đích để minh họa. ρ là tỷ lệ khớp đúng strict top-1 trên
-        toàn corpus.
-      </p>
     </div>
   );
 }

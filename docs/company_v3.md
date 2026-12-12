@@ -28,6 +28,17 @@ Chạy từ thư mục gốc DATN. Lặp lại với các seed còn lại. Với
 
 Manifest ghi SHA-256 của kế hoạch và từng tệp. Validator W1–W6 kiểm tra tái lập từng byte, bản hai khóa và các corpus MOVE. Neo4j gắn snapshot với biến thể, seed, corpus và hash. Ánh xạ định danh, `move_events`, bảng gộp P(e) và bằng chứng từng hồ sơ nằm trong vùng offline. `prepare-web` chỉ xuất bản chiếu đồ thị và số liệu tổng hợp cho giao diện. [Luồng kiểm toán](audit_workflow_v3.md) · [Kết quả Phase M](../reports/v3/phase_M.md).
 
+## Biến thể v3.3 · xuất quan hệ tổ chức hai chiều
+
+v3.3 giữ nguyên nguồn, KG công khai, MOVE, các corpus và cổng của v3.2, chỉ thêm chiều ngược cho sáu quan hệ tổ chức. Ví dụ `belongs_to_department` có thêm `department_has_member`, `works_on_project` có thêm `project_has_member`. Chiều xuôi và chiều ngược là hai đơn vị MOVE độc lập. Bộ dữ liệu là biến thể `inverse`, nằm ở `data/private/company_v3_3/` và chỉ có seed 4242 và 7. [Kế hoạch v3.3](../company_rag/plan_v3_3.json) · [Kết quả Phase N](../reports/v3/phase_N.md)
+
+```powershell
+.\.venv\Scripts\python.exe generate_data.py --profile v3 --variant inverse --seed 4242
+.\.venv\Scripts\python.exe validate_data.py --profile v3 --variant inverse --seed 4242
+.\.venv\Scripts\python.exe -m risk_engine twokey grid --seed 4242 --variant inverse --with-public-upper
+.\.venv\Scripts\python.exe -m risk_engine twokey mitigate --seed 4242 --variant inverse
+```
+
 ## Bản v3.1 lưu trữ theo Phase R
 
 Minh Hòa là công ty hư cấu với 600 nhân viên và 60 dự án. [Kế hoạch v3.1](../company_rag/plan_v3_1.json) ghi lại thay đổi do người dùng yêu cầu sau Phase 0–6. Dữ liệu nguồn và KG công khai của seed 4242 và 7 giữ nguyên từng byte. Email mô phỏng dùng miền `example.test`.

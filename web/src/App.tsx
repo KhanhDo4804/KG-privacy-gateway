@@ -1,574 +1,419 @@
-import { useEffect, useMemo, useState } from "react";
-import { AppShell, Stepper, MantineProvider, createTheme } from "@mantine/core";
+﻿import { useEffect, useMemo, useRef, useState } from "react";
+import { AppShell, MantineProvider, createTheme } from "@mantine/core";
 import {
-  Activity,
-  ArrowLeft,
-  ArrowRight,
-  Box,
-  Check,
-  ChevronRight,
-  Database,
-  GitFork,
-  Layers3,
-  MousePointer2,
-  Network,
-  Play,
-  Pause,
-  ScanLine,
-  SlidersHorizontal,
-  Cpu,
-  Trophy,
+  ArrowLeft, ArrowRight, GitFork, Maximize, Minimize, MousePointer2, RotateCcw, ZoomIn, ZoomOut,
 } from "lucide-react";
-import Scene from "./Scene";
-import {
-  AlgorithmPanel,
-  ResultPanel,
-  type RevealResult,
-  type RhoRow,
-} from "./Algorithms";
-import {
-  algorithmFrame,
-  stepCount,
-  type Method,
-} from "./player";
-import {
-  frame,
-  prepare,
-  rates,
-  type Case,
-  type Dimension,
-  type Graph,
-  type Trace,
-} from "./model";
-const theme = createTheme({
-  fontFamily: '"Be Vietnam Pro", sans-serif',
-  primaryColor: "teal",
-});
-const titles = [
-  "Toàn cảnh dữ liệu",
-  "Bản phát hành hai khóa",
-  "Over-masking",
-  "Góc nhìn kẻ tấn công",
-  "Chạy thuật toán",
-  "Kết quả",
-];
-const subtitles = [
-  "Khám phá mẫu FB15k-237",
-  "Quan sát mã đã che",
-  "So sánh các corpus",
-  "Xem vùng ứng viên",
-  "Phát lại từng bước",
-  "So sánh và đối chiếu",
-];
-const descriptions = [
-  "Mỗi node là một thực thể, mỗi cạnh là một quan hệ đã công bố trong đồ thị tri thức FB15k-237.",
-  "Ở corpus 00, mã đã che chỉ nối với các fact nhạy cảm. Di chuột lên cạnh để xem tên quan hệ.",
-  "Di chuyển thanh trượt để xem các cạnh công khai quanh cùng một mã đích thay đổi qua từng corpus.",
-  "Anchor là láng giềng chung giúp so sánh mã đã che với các ứng viên. Đường nối thể hiện quan hệ trong dữ liệu công khai.",
-  "Phát lại đúng phép tính đã chạy offline: từng anchor cộng điểm cho các ứng viên, bảng xếp hạng cập nhật theo từng bước.",
-  "Kết quả cuối của 9 thuật toán trên ca này. Đáp án chỉ hiện khi bấm nút trên máy trình diễn.",
-];
-const icons = [Network, Layers3, GitFork, ScanLine, Cpu, Trophy];
-const totalSteps = titles.length;
-function useData<T>(url: string) {
-  const [result, set] = useState<{ url: string; data?: T; error?: string }>({
-    url: "",
-  });
-  useEffect(() => {
-    if (!url) return;
-    const ctrl = new AbortController();
-    fetch(url, { signal: ctrl.signal })
-      .then(async (r) => {
-        const body = await r.json();
-        if (!r.ok) throw Error(body.detail || "Không tải được dữ liệu.");
-        return body;
-      })
-      .then((data) => {
-        if (!ctrl.signal.aborted) set({ url, data });
-      })
-      .catch((e) => {
-        if (!ctrl.signal.aborted) set({ url, error: String(e.message) });
-      });
-    return () => ctrl.abort();
-  }, [url]);
-  return result.url === url ? result : { url };
-}
-function Header() {
-  return (
-    <header>
-      <a className="brand" href="/paper">
-        <span className="brand-icon">
-          <GitFork size={24} />
-        </span>
-        Gateway
-      </a>
-      <i />
-      <span>Đồ thị tri thức</span>
-      <ChevronRight size={14} />
-      <strong>Luồng bài báo</strong>
-      <div className="dataset">
-        <Database size={15} /> FB15k-237
-      </div>
-    </header>
-  );
-}
-function Paper() {
-  const [step, setStep] = useState(1),
-    [dim, setDim] = useState<Dimension>("3"),
-    [choice, setChoice] = useState(""),
-    [rate, setRate] = useState("00"),
-    [playing, play] = useState(false),
-    [hover, setHover] = useState(""),
-    [method, setMethodState] = useState<Method>("resource_allocation"),
-    [position, setPosition] = useState(0),
-    [speed, setSpeed] = useState(1),
-    [focus, setFocus] = useState<string | undefined>(undefined),
-    [reveal, setReveal] = useState<{
-      key: string;
-      data?: RevealResult;
-      error?: string;
-      loading?: boolean;
-    }>({ key: "" }),
-    [rho, setRho] = useState<{
-      key: string;
-      rows?: Record<string, RhoRow>;
-      error?: string;
-    }>({ key: "" });
-  const cases = useData<{ cases: Case[] }>("/api/paper-flow/cases");
-  const list = cases.data?.cases ?? [];
-  const selected =
-    list.find((c) => c.corpus + "/" + c.target === choice) ?? list[0];
-  const overview = useData<Graph>("/api/paper-flow/overview");
-  const trace = useData<Trace>(
-    selected && step > 1
-      ? "/api/paper-flow/trace?" +
-          new URLSearchParams({
-            corpus: selected.corpus,
-            target: selected.target,
-          })
-      : "",
-  );
-  const data = step === 1 ? null : trace.data;
-  const graph = step === 1 ? overview.data : data?.subgraph;
-  const model = useMemo(
-    () =>
-      graph
-        ? prepare(graph, data || null, data ? selected?.sha256 || "" : "")
-        : null,
-    [graph, data, selected?.sha256],
-  );
-  const caseKey = selected ? selected.corpus + "/" + selected.target : "";
-  const revealed = reveal.key === caseKey ? reveal : { key: caseKey };
-  const hasMethods = !!data?.methods;
-  const steps = data && hasMethods ? stepCount(data, method) : 0;
-  const view = useMemo(
-    () =>
-      data
-        ? step <= 4
-          ? frame(data, step, rate)
-          : data.methods
-            ? algorithmFrame(data, {
-                method,
-                position,
-                focus,
-                truth: step === 6 ? revealed.data?.identified : undefined,
-                final: step === 6,
-              })
-            : null
-        : null,
-    [data, step, rate, method, position, focus, revealed.data?.identified],
-  );
-  const labels = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const node of data?.subgraph.nodes ?? [])
-      if (node.label && node.label !== node.id) map.set(node.id, node.label);
-    for (const [id, name] of Object.entries(revealed.data?.labels ?? {}))
-      if (id.startsWith("IND_")) map.set(id, name);
-    return map;
-  }, [data, revealed.data?.labels]);
-  function setMethod(m: Method) {
-    setMethodState(m);
-    setPosition(0);
-    setFocus(undefined);
-    play(false);
+import Header from "./Header";
+import Scene, { type SceneControls } from "./Scene";
+import { AlgorithmPanel, GlobalSampling } from "./Algorithms";
+import { ComparisonDialog, type CaseComparison } from "./Comparison";
+import { algorithmFrame, kindOf, methodGroups, scoresAt, stepCount, type DemoMethod } from "./player";
+import { frame, palette, prepare, type Dimension, type MethodTrace, type Trace } from "./model";
+
+const theme = createTheme({ fontFamily: '"Be Vietnam Pro", sans-serif', primaryColor: "teal" });
+const stages = ["Chưa over-masking", "Over-masking", "Chạy thuật toán"];
+const emptyScores = new Map<string, number>();
+type Demo = Trace & { case_id: string; cases: { id: string; corpus: string; label?: string | null }[] };
+type LocalAnswer = { target: string; id?: string; error?: string };
+
+async function fetchData<T>(url: string, init: RequestInit) {
+  const response = await fetch(url, init);
+  const body = await response.json();
+  if (!response.ok) {
+    throw new Error(typeof body.detail === "string" ? body.detail : "Không xử lý được yêu cầu.");
   }
+  return body as T;
+}
+
+function Paper() {
+  const [stage, setStage] = useState(1);
+  const [dim, setDim] = useState<Dimension>("2");
+  const [layoutReset, setLayoutReset] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+  const [caseId, setCaseId] = useState("");
+  const [loaded, setLoaded] = useState<Demo>();
+  const [loadError, setLoadError] = useState("");
+  const [method, setMethod] = useState<DemoMethod>("common_neighbors");
+  const [result, setResult] = useState<MethodTrace>();
+  const [position, setPosition] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [calculating, setCalculating] = useState(false);
+  const [runError, setRunError] = useState("");
+  const [speed, setSpeed] = useState(1);
+  const [comparisonOpen, setComparisonOpen] = useState(false);
+  const [comparison, setComparison] = useState<CaseComparison>();
+  const [comparisonError, setComparisonError] = useState("");
+  const [localAnswer, setLocalAnswer] = useState<LocalAnswer>();
+  const pending = useRef<AbortController>(null);
+  const pendingComparison = useRef<AbortController>(null);
+  const pendingAnswer = useRef<AbortController>(null);
+  const scene = useRef<SceneControls>(null);
+  const data = !caseId || loaded?.case_id === caseId ? loaded : undefined;
+  const revealed = localAnswer?.target === data?.target ? localAnswer : undefined;
+  const answer = stage === 3 ? revealed?.id : undefined;
+  const isRun = stage === 3;
+  const group = methodGroups[1].methods.some((item) => item === method) ? methodGroups[1] : methodGroups[0];
+  const isBaseline = group === methodGroups[1];
+  const globalSample = isRun && method === "random_global";
+
   useEffect(() => {
-    if (!playing || step !== 5) return;
+    if (!expanded) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (comparisonOpen) {
+        event.stopPropagation();
+        closeComparison();
+      } else {
+        setExpanded(false);
+      }
+    };
+    window.addEventListener("keydown", close, true);
+    return () => window.removeEventListener("keydown", close, true);
+  }, [expanded, comparisonOpen]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const query = caseId ? "?" + new URLSearchParams({ case_id: caseId }) : "";
+    fetchData<Demo>("/api/paper-flow/demo" + query, { signal: controller.signal })
+      .then((trace) => {
+        if (!controller.signal.aborted) setLoaded(trace);
+      })
+      .catch((error: Error) => {
+        if (!controller.signal.aborted) setLoadError(error.message);
+      });
+    return () => controller.abort();
+  }, [caseId]);
+  useEffect(() => () => {
+    pending.current?.abort();
+    pendingComparison.current?.abort();
+    pendingAnswer.current?.abort();
+  }, []);
+
+  const model = useMemo(() => data ? prepare(data) : undefined, [data]);
+  const trace = useMemo(() => data && result ? { ...data, methods: { [method]: result } } : data,
+    [data, method, result]);
+  const steps = trace ? stepCount(trace, method) : 0;
+  const view = useMemo(() => trace && !globalSample ? (stage === 3
+    ? algorithmFrame(trace, { method, position, truth: answer })
+    : frame(trace, stage)) : undefined, [trace, stage, method, position, answer, globalSample]);
+  const scores = useMemo(() => stage === 3 && trace
+    ? scoresAt(trace, method, position)
+    : emptyScores, [stage, trace, method, position]);
+  const previousScores = useMemo(() => stage === 3 && trace
+    ? scoresAt(trace, method, position - 1)
+    : emptyScores, [stage, trace, method, position]);
+  const currentStep = stage === 3 ? result?.steps?.[position - 1] : undefined;
+
+  useEffect(() => {
+    if (!playing || stage !== 3) return;
     if (position >= steps) {
-      play(false);
+      setPlaying(false);
       return;
     }
-    const timer = setTimeout(() => setPosition(position + 1), 900 / speed);
+    const timer = setTimeout(() => setPosition(position + 1), 2200 / speed);
     return () => clearTimeout(timer);
-  }, [playing, step, position, steps, speed]);
-  useEffect(() => {
-    if (step !== 6 || !selected || rho.key === selected.corpus) return;
-    const corpus = selected.corpus;
-    const ctrl = new AbortController();
-    // Một lần gọi tới bản tóm tắt đã ghim hash; không gọi /api/audit vì mỗi
-    // lần gọi phải nạp lại cả corpus phía máy chủ.
-    fetch("/api/paper-flow/metrics?" + new URLSearchParams({ corpus }), {
-      signal: ctrl.signal,
-    })
-      .then(async (r) => {
-        const body = await r.json();
-        if (!r.ok) throw Error(body.detail || "Không tải được ρ.");
-        return body.methods as Record<string, RhoRow>;
-      })
-      .then((rows) => {
-        if (!ctrl.signal.aborted) setRho({ key: corpus, rows });
-      })
-      .catch((e) => {
-        if (!ctrl.signal.aborted)
-          setRho({ key: corpus, error: "Không tải được ρ toàn corpus: " + String(e.message) });
-      });
-    return () => ctrl.abort();
-  }, [step, selected, rho.key]);
+  }, [playing, stage, position, steps, speed]);
+
+  function cancelRun() {
+    pending.current?.abort();
+    setCalculating(false);
+    setPlaying(false);
+  }
+
+  function go(next: number) {
+    if (stage === next) return;
+    cancelRun();
+    hideAnswer();
+    setStage(next);
+  }
+
+  function switchCase(next: string) {
+    if (next === (caseId || data?.case_id)) return;
+    cancelRun();
+    closeComparison();
+    hideAnswer();
+    setComparison(undefined);
+    setLoadError("");
+    setRunError("");
+    setResult(undefined);
+    setPosition(0);
+    setStage(1);
+    setCaseId(next);
+  }
+
+  function closeComparison() {
+    pendingComparison.current?.abort();
+    pendingAnswer.current?.abort();
+    setLocalAnswer((previous) => previous?.id ? previous : undefined);
+    setComparisonOpen(false);
+  }
+
+  function hideAnswer() {
+    pendingAnswer.current?.abort();
+    setLocalAnswer(undefined);
+  }
+
   async function showAnswer() {
-    if (!selected) return;
-    const key = caseKey;
-    setReveal({ key, loading: true });
+    if (!data) return;
+    const { target, corpus } = data;
+    pendingAnswer.current?.abort();
+    const controller = new AbortController();
+    pendingAnswer.current = controller;
+    setLocalAnswer({ target });
     try {
-      const r = await fetch("/api/explorer/reveal", {
+      const response = await fetchData<{ target: string; identified: string }>("/api/explorer/reveal", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          dataset: "fb15k_237",
-          corpus: selected.corpus,
-          target: selected.target,
-          method: "resource_allocation",
-          candidate: null,
-        }),
+        cache: "no-store",
+        signal: controller.signal,
+        body: JSON.stringify({ dataset: "fb15k_237", corpus, target, method: "resource_allocation" }),
       });
-      const body = await r.json();
-      if (!r.ok) throw Error(body.detail || "Không đối chiếu được đáp án.");
-      setReveal({ key, data: body as RevealResult });
-    } catch (e) {
-      setReveal({ key, error: String((e as Error).message) });
+      if (response.target !== target || typeof response.identified !== "string" || !response.identified) {
+        throw new Error("Đáp án trả về không khớp mã đích đang xem.");
+      }
+      if (!controller.signal.aborted) setLocalAnswer({ target, id: response.identified });
+    } catch (error) {
+      if (!controller.signal.aborted) setLocalAnswer({ target, error: (error as Error).message });
     }
   }
-  useEffect(() => {
-    if (!playing || step !== 3) return;
-    const timer = setTimeout(() => {
-      const i = rates.indexOf(rate);
-      if (i === rates.length - 1) play(false);
-      else setRate(rates[i + 1]);
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, [rate, step, playing]);
-  function go(n: number) {
-    play(false);
-    setHover("");
-    setFocus(undefined);
-    if (n === 5) setPosition(0);
-    setStep(n);
+
+  async function showComparison() {
+    if (!data) return;
+    setPlaying(false);
+    setComparisonOpen(true);
+    if (comparison?.case_id === data.case_id) return;
+    setComparisonError("");
+    pendingComparison.current?.abort();
+    const controller = new AbortController();
+    pendingComparison.current = controller;
+    try {
+      const next = await fetchData<CaseComparison>("/api/paper-flow/demo/compare", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ case_id: data.case_id }),
+        signal: controller.signal,
+      });
+      if (!controller.signal.aborted) setComparison(next);
+    } catch (error) {
+      if (!controller.signal.aborted) setComparisonError((error as Error).message);
+    }
   }
-  function choose(value: string) {
-    setChoice(value);
-    setRate("00");
-    setHover("");
+
+  function choose(next: DemoMethod) {
+    if (next === method) return;
+    cancelRun();
+    setMethod(next);
     setPosition(0);
-    setFocus(undefined);
-    play(false);
+    setResult(undefined);
+    setRunError("");
   }
-  const activeRate =
-    step === 1
-      ? "15"
-      : step === 2
-        ? "00"
-        : step === 3
-          ? rate
-          : selected?.corpus;
-  const truthShown =
-    !!revealed.data?.identified && !!view?.ids.has(revealed.data.identified);
-  const count = view?.ids.size ?? graph?.nodes.length,
-    edges = view?.edges.length ?? graph?.edges.length;
-  const failure =
-    cases.error ||
-    (step === 1 ? overview.error : trace.error) ||
-    (graph && !model
-      ? "Thiếu tọa độ cố định cho phiên bản đồ thị này."
-      : undefined) ||
-    (step >= 5 && data && !hasMethods
-      ? "Trace của ca này chưa có dữ liệu thuật toán."
-      : undefined);
-  const Icon = icons[step - 1];
+
+  async function play() {
+    if (!data) return;
+    if (playing) {
+      setPlaying(false);
+      return;
+    }
+    if (result && position < steps) {
+      setPlaying(true);
+      return;
+    }
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    setPosition(0);
+    setResult(undefined);
+    setRunError("");
+    setCalculating(true);
+    try {
+      const next = await fetchData<MethodTrace>("/api/paper-flow/demo/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ method, case_id: data.case_id }),
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      setResult(next);
+      setPlaying(true);
+    } catch (error) {
+      if (!controller.signal.aborted) setRunError((error as Error).message);
+    } finally {
+      if (!controller.signal.aborted) setCalculating(false);
+    }
+  }
+
+  const educationHealth = data?.case_id === "education_health";
+  const rate = stage === 1 ? "00" : data?.corpus;
+  const baselineCount = data?.evolution["00"].length;
+  const maskedCount = data?.evolution[data.corpus].length;
+  const added = data && frame(data, 2).colors.filter((color) => color === palette.added).length;
+  const legend = isRun && kindOf(method) === "ppr"
+    ? [[palette.masked_person, "Mã đích"], ["#8e9eff", "Lan truyền PageRank"], ["#7cf5c4", "Ứng viên dẫn đầu"]]
+    : isRun && kindOf(method) === "random"
+      ? [[palette.masked_person, "Mã đích"], ["#ffe08a", "Láng giềng chung"],
+         [palette.person, "Ứng viên đủ điều kiện"], ["#7cf5c4", "Mẫu đã bốc"]]
+      : isRun ? [[palette.masked_person, "Mã đích"], ["#ffe08a", "Láng giềng đang xét"],
+       [palette.person, "Đang cộng điểm"], ["#508c99", "Cạnh đã góp điểm"],
+       ["#7cf5c4", "Ứng viên dẫn đầu"], [palette.added, "Cạnh over-masking"]]
+    : [[palette.masked_person, "Mã đích"], [palette.sensitive, "Thuộc tính nhạy cảm"],
+       [palette.attribute, "Hồ sơ công khai"],
+       ...(stage === 2 ? [[palette.added, "Cạnh thêm do over-masking"]] : [])];
+  const answerOnGraph = !globalSample && !!answer && !!view?.ids.has(answer);
+
   return (
     <AppShell>
-      <Header />
-      <main>
+      {!expanded && <Header />}
+      <main className={expanded ? "paper paper-expanded" : "paper"}>
         <div className="heading">
           <div>
-            <h1>Luồng bài báo</h1>
-            <p>Khảo sát rủi ro tái định danh trên đồ thị FB15k-237.</p>
+            <h1>Demo over-masking</h1>
+            <p>Theo dõi cùng một mã đã che qua hai bản phát hành và từng cách chấm điểm.</p>
           </div>
-          <div className="case-field">
-            <label htmlFor="case">Ca minh họa</label>
-            <select
-              id="case"
-              value={selected ? selected.corpus + "/" + selected.target : ""}
-              onChange={(e) => choose(e.target.value)}
-            >
-              {list.map((c, i) => (
-                <option
-                  key={c.target + c.corpus}
-                  value={c.corpus + "/" + c.target}
-                >
-                  Ca {String(i + 1).padStart(2, "0")} · Corpus {c.corpus} ·{" "}
-                  {c.id}
-                </option>
+          {loaded && <div className="case">
+            <label htmlFor="demo-case">Ca minh họa</label>
+            <select id="demo-case" value={caseId || loaded.case_id} onChange={(e) => switchCase(e.target.value)}>
+              {loaded.cases.map((item, index) => (
+                <option key={item.id} value={item.id}>Ca {index + 1} · {item.label || `Corpus ${item.corpus}`}</option>
               ))}
             </select>
-          </div>
+            {data && <code>{data.target}</code>}
+          </div>}
         </div>
-        <div className={step >= 5 ? "workspace wide-aside" : "workspace"}>
-          <nav aria-label="Các bước khảo sát">
-            <h2>Lộ trình khảo sát</h2>
-            <Stepper
-              className="route-steps"
-              orientation="vertical"
-              active={step - 1}
-              onStepClick={(i) => go(i + 1)}
-              size="xs"
-              iconSize={30}
-              completedIcon={<Check size={15} />}
-            >
-              {titles.map((t, i) => (
-                <Stepper.Step
-                  key={t}
-                  aria-current={step === i + 1 ? "step" : undefined}
-                  label={t}
-                  description={subtitles[i]}
-                />
-              ))}
-            </Stepper>
-            <div className="source">
-              <Database size={16} />
-              <span>
-                Nguồn dữ liệu<strong>FB15k-237</strong>
-              </span>
-            </div>
-          </nav>
-          <section className="panel">
+        <nav className="stages" aria-label="Các bước trình diễn">
+          {stages.map((name, index) => (
+            <button key={name} aria-current={stage === index + 1 ? "step" : undefined}
+              onClick={() => go(index + 1)} disabled={!data}>
+              <span>{index + 1}</span>{name}
+            </button>
+          ))}
+        </nav>
+        {isRun && <div className="method-modes" role="group" aria-label="Phần trình diễn">
+          {methodGroups.map((item) => (
+            <button key={item.label} aria-pressed={group === item}
+              onClick={() => group !== item && choose(item.methods[0])}>
+              {item.methods.length} {item.label.toLowerCase()}
+            </button>
+          ))}
+        </div>}
+        <div className="workspace">
+          <section className="panel" aria-label={globalSample ? "Quy trình lấy mẫu toàn cục" : "Đồ thị của ca minh họa"}>
             <div className="toolbar">
-              <div>
-                <Icon size={18} />
-                <h2>{titles[step - 1]}</h2>
-              </div>
-              <div className="switch" aria-label="Chế độ hiển thị">
-                {(["2", "3"] as const).map((d) => (
-                  <button
-                    key={d}
-                    aria-pressed={dim === d}
-                    onClick={() => setDim(d)}
-                  >
-                    {d}D
+              <div><GitFork size={17} /><h2>{isBaseline && isRun ? group.label : stages[stage - 1]}</h2>
+                {rate && <span className="corpus">Corpus {rate}</span>}</div>
+              <div className="graph-tools">
+                {!globalSample && <>
+                  <div className="switch" role="group" aria-label="Thu phóng">
+                    <button aria-label="Thu nhỏ đồ thị" title="Thu nhỏ" disabled={!model}
+                      onClick={() => scene.current?.zoom(1 / 1.25)}><ZoomOut size={16} /></button>
+                    <button aria-label="Phóng to đồ thị" title="Phóng to" disabled={!model}
+                      onClick={() => scene.current?.zoom(1.25)}><ZoomIn size={16} /></button>
+                  </div>
+                  <button className="graph-tool" disabled={!model} onClick={() => setLayoutReset((value) => value + 1)}>
+                    <RotateCcw size={13} /> Căn lại đồ thị
                   </button>
-                ))}
+                </>}
+                <button className="graph-tool" type="button" onClick={() => setExpanded((value) => !value)}>
+                  {expanded ? <Minimize size={13} /> : <Maximize size={13} />}
+                  {expanded ? "Thu gọn khung" : "Mở rộng khung"}
+                </button>
+                {!globalSample && <div className="switch" role="group" aria-label="Chế độ hiển thị">
+                  {(["2", "3"] as const).map((mode) => (
+                    <button key={mode} aria-pressed={dim === mode} onClick={() => setDim(mode)}>{mode}D</button>
+                  ))}
+                </div>}
               </div>
             </div>
-            <div className="viewport">
-              {model && !failure ? (
-                <Scene model={model} view={view} dim={dim} hover={setHover} />
-              ) : (
-                <span role="status" className="loading">
-                  {failure || "Đang tải đồ thị…"}
+            {globalSample ? <GlobalSampling result={result} drawn={position > 0} /> : <>
+              <div className="graph-scroll">
+                <div className="viewport">
+                  {model && view
+                    ? <Scene ref={scene} model={model} view={view} dim={dim} scores={scores}
+                        step={currentStep} layoutReset={layoutReset} key={data?.case_id} />
+                    : <span role="status" className="loading">{loadError || "Đang tải ca minh họa…"}</span>}
+                </div>
+              </div>
+              <div className="canvas-footer">
+                <div className="legend">{[...legend, ...(answerOnGraph ? [["#ffffff", "Ứng viên đúng"]] : [])].map(([color, label]) => (
+                  <span key={label}><i style={{ background: color }} />{label}</span>
+                ))}</div>
+                <span className="mouse-hint"><MousePointer2 size={13} />
+                  Kéo node hoặc tên node · {dim === "2" ? "Kéo nền để di chuyển" : "Kéo nền để xoay"} · Cuộn để thu phóng
                 </span>
-              )}
-              <div className="scene-label">
-                <span /> Corpus {activeRate}
-                {step === 1 ? " · mẫu 1.000 node" : ""}
               </div>
-              <div className="legend">
-                {[
-                  ["#ba84ff", "Mã đã che"],
-                  ["#56dbe8", "Người"],
-                  ["#849fae", "Thực thể"],
-                  ...(step === 2 || step === 3
-                    ? [["#ffbd6c", "Nhạy cảm"]]
-                    : []),
-                  ...(step === 3 ? [["#ff706f", "Cạnh thêm"]] : []),
-                  ...(step === 4 ? [["#f6d16c", "Anchor"]] : []),
-                  ...(step >= 5
-                    ? [
-                        ["#ffe08a", "Anchor đang xét"],
-                        ["#56dbe8", "Vừa được cộng điểm"],
-                        ["#7cf5c4", "Đang dẫn đầu"],
-                        ...(step === 6 && truthShown
-                          ? [["#ffffff", "Đáp án"]]
-                          : []),
-                      ]
-                    : []),
-                ].map(([color, l]) => (
-                  <span key={l}>
-                    <i style={{ background: color }} />
-                    {l}
-                  </span>
-                ))}
-              </div>
-              {hover && <output>{hover}</output>}
-            </div>
-            <div className="canvas-footer">
-              <MousePointer2 size={14} />
-              {dim === "3" ? "Kéo để xoay" : "Kéo để di chuyển"} · Cuộn để thu
-              phóng
-            </div>
+            </>}
           </section>
           <aside>
-            <div className="aside-title">
-              <SlidersHorizontal size={17} />
-              <h2>Chi tiết bước</h2>
-            </div>
-            <div className="aside-body">
-              <div className="step-label">Bước {step} / {totalSteps}</div>
-              <h3>{titles[step - 1]}</h3>
-              <p>{descriptions[step - 1]}</p>
-              {step === 3 && (
-                <div className="playback">
-                  <label htmlFor="corpus">
-                    Corpus <strong>{rate}</strong>
-                  </label>
-                  <input
-                    id="corpus"
-                    type="range"
-                    min={0}
-                    max={4}
-                    value={rates.indexOf(rate)}
-                    onChange={(e) => {
-                      play(false);
-                      setRate(rates[+e.target.value]);
-                    }}
-                  />
-                  <div className="ticks">
-                    {rates.map((r) => (
-                      <span key={r}>{r}</span>
-                    ))}
-                  </div>
-                  <button
-                    onClick={() => {
-                      if (!playing && rate === rates[4]) setRate("00");
-                      play(!playing);
-                    }}
-                  >
-                    {playing ? <Pause size={13} /> : <Play size={13} />}{" "}
-                    {playing ? "Tạm dừng" : "Phát diễn biến"}
-                  </button>
-                </div>
-              )}
-              {step <= 4 && (
-                <dl>
-                  <div>
-                    <dt>
-                      <Box size={15} />
-                      Node hiển thị
-                    </dt>
-                    <dd>{count?.toLocaleString("vi-VN") ?? "…"}</dd>
-                  </div>
-                  <div>
-                    <dt>
-                      <GitFork size={15} />
-                      Cạnh hiển thị
-                    </dt>
-                    <dd>{edges?.toLocaleString("vi-VN") ?? "…"}</dd>
-                  </div>
-                  <div>
-                    <dt>
-                      <Layers3 size={15} />
-                      Corpus
-                    </dt>
-                    <dd>{activeRate}</dd>
-                  </div>
-                </dl>
-              )}
-              {step === 4 && (
-                <label className="rate-filter">
-                  Chọn corpus
-                  <select
-                    value={selected?.corpus || ""}
-                    onChange={(e) => {
-                      const c = list.find((c) => c.corpus === e.target.value);
-                      if (c) choose(c.corpus + "/" + c.target);
-                    }}
-                  >
-                    {[...new Set(list.map((c) => c.corpus))].map((r) => (
-                      <option key={r}>{r}</option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {step === 5 && data?.methods && (
-                <AlgorithmPanel
-                  trace={data}
-                  method={method}
-                  setMethod={setMethod}
-                  position={Math.min(position, steps)}
-                  setPosition={setPosition}
-                  playing={playing}
-                  setPlaying={play}
-                  speed={speed}
-                  setSpeed={setSpeed}
-                  focus={focus}
-                  setFocus={setFocus}
-                  labels={labels}
-                />
-              )}
-              {step === 6 && data?.methods && (
-                <ResultPanel
-                  trace={data}
-                  method={method}
-                  setMethod={setMethod}
-                  labels={labels}
-                  rho={rho.key === selected?.corpus ? rho : {}}
-                  reveal={revealed}
-                  onReveal={showAnswer}
-                  truthShown={truthShown}
-                />
-              )}
-              {step > 1 && (
-                <div className="target">
-                  <small>Mã đích</small>
-                  <code>{selected?.target}</code>
-                </div>
-              )}
-              <div className="note">
-                <Activity size={17} />
-                <p>Ca chọn có chủ đích để minh họa, không phải mẫu đại diện.</p>
+            {isRun && data ? (
+              <AlgorithmPanel caseData={data} method={method} methods={group.methods} choose={choose}
+                isBaseline={isBaseline} visibleIds={view?.ids}
+                result={result} position={position} scores={scores} previousScores={previousScores} playing={playing}
+                explainHealthRisk={educationHealth}
+                onCompare={showComparison}
+                calculating={calculating} onPlay={play} error={runError}
+                speed={speed} setSpeed={setSpeed} seek={(value) => {
+                  setPlaying(false);
+                  setPosition(value);
+                }} />
+            ) : (
+              <div className="aside-body">
+                <h2>{stage === 1 ? "Bản phát hành hai khóa" : "Cạnh nối mới quanh mã đã che"}</h2>
+                {educationHealth ? stage === 1 ? (
+                  <>
+                    <p><b>Hồ sơ công khai</b> có nơi sinh, nghề nghiệp và trường từng học, ví dụ nghề tác giả và Iowa Writers’ Workshop.</p>
+                    <p><b>Hồ sơ nhạy cảm</b> có thông tin sức khỏe như chứng khó đọc, gắn với mã MASK.</p>
+                  </>
+                ) : (
+                  <p>Mã MASK có thêm nơi từng sống <b>Exeter</b> và liên hệ học vấn với <b>University of New Hampshire</b>. Exeter cũng có trong hồ sơ công khai, tạo đường nối để thuật toán so sánh.</p>
+                ) : <p>{stage === 1
+                  ? "Corpus 00 hiện các quan hệ quanh mã đã che ở bên trái và các thuộc tính công khai của bốn ứng viên ở bên phải."
+                  : `Các cạnh màu đỏ là quan hệ xuất hiện thêm ở corpus ${data?.corpus}. Ở bước sau, láng giềng chung sẽ ảnh hưởng đến điểm của từng ứng viên.`}</p>}
+                {data && <dl>
+                  <div><dt>Bậc mã đích ở corpus {rate}</dt><dd>{view?.anchors.size}</dd></div>
+                  <div><dt>Cạnh quanh mã ở corpus 00</dt><dd>{baselineCount}</dd></div>
+                  {stage === 2 && <>
+                    <div><dt>Cạnh quanh mã ở corpus {data.corpus}</dt><dd>{maskedCount}</dd></div>
+                    <div className="added-count"><dt>Cạnh xuất hiện thêm</dt><dd>+{added}</dd></div>
+                  </>}
+                </dl>}
+                <button className="primary next" disabled={!data}
+                  onClick={() => go(stage + 1)}>
+                  {stage === 1 ? "Xem over-masking" : "Chọn thuật toán"} <ArrowRight size={16} />
+                </button>
               </div>
-            </div>
+            )}
+            {answer && <div className="graph-answer">
+              <div>
+                <b>Đáp án cục bộ</b> <code>{answer}</code>
+                {!globalSample && !answerOnGraph && <p>Ứng viên đúng nằm ngoài đồ thị đang xem.</p>}
+              </div>
+              <button className="graph-tool" onClick={hideAnswer}>Ẩn đáp án</button>
+            </div>}
           </aside>
         </div>
         <footer>
-          <span>
-            FB15k-237 <ChevronRight size={13} /> {titles[step - 1]}
-          </span>
-          <div>
-            <button disabled={step === 1} onClick={() => go(step - 1)}>
-              <ArrowLeft size={15} /> Quay lại
-            </button>
-            {step < totalSteps && (
-              <button className="next" onClick={() => go(step + 1)}>
-                Bước tiếp theo <ArrowRight size={15} />
-              </button>
-            )}
-          </div>
+          <span>Ca minh họa chọn từ FB15k-237.</span>
+          {stage > 1 && <button onClick={() => go(stage - 1)}><ArrowLeft size={15} /> Quay lại</button>}
         </footer>
+        {data && isRun && <ComparisonDialog opened={comparisonOpen} onClose={closeComparison} closeOnEscape={!expanded}
+          trace={data} result={comparison} error={comparisonError} retry={showComparison}
+          answer={answer} answerError={revealed?.error} revealing={!!revealed && !answer && !revealed.error}
+          onReveal={showAnswer} onHideAnswer={hideAnswer} />}
       </main>
     </AppShell>
   );
 }
+
 export default function App() {
+  const path = location.pathname;
   return (
     <MantineProvider theme={theme}>
-      {location.pathname === "/paper" ? (
-        <Paper />
-      ) : (
+      {path === "/paper" ? <Paper /> : (
         <AppShell>
           <Header />
-          <main>
+          <main className="paper">
             <h1>Màn này đang được làm lại</h1>
-            <a className="return" href="/paper">
-              Mở Luồng bài báo <ArrowRight size={16} />
-            </a>
+            <a className="return" href="/paper">Mở Luồng bài báo <ArrowRight size={16} /></a>
+            <a className="return" href="/login">Mở Gateway <ArrowRight size={16} /></a>
           </main>
         </AppShell>
       )}

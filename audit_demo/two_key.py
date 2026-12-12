@@ -1,11 +1,14 @@
 """Two-key company routes. All graph and metric inputs are published projections."""
 from collections import Counter, defaultdict
 from pathlib import Path
+from threading import Lock
+from typing import Literal
 
 from fastapi import APIRouter, Query, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import Field
 
+from .auditoring import AUDIT_SEED, audit_run, run_auditoring_worker
 from .service import DataError, edge_id, relation_label
 from .two_key_public import CORPORA, EXPOSURES, PUBLIC_RELATIVE, UPPER_LABEL, project_id, read_checked, version_folder
 from .v3 import Change, NODE_COLUMNS, EDGE_COLUMNS, _csv, role
@@ -61,7 +64,7 @@ def _graph_view(release, public, labels, focus=None):
     flagged_degree = Counter(key for head, _, tail in flagged for key in {head, tail} & masked)
     targets = sorted(masked, key=lambda key: (-flagged_degree[key], key))
     if focus is not None and focus not in masked:
-        raise DataError("Mã ẩn danh không thuộc bản phát hành.", 404)
+        raise DataError("Mã đã masking không thuộc bản phát hành.", 404)
     target = focus or targets[0]
     connected = defaultdict(list)
     for edge in sorted(release_edges | public_edges):
@@ -140,9 +143,10 @@ class Workspace:
         return version_folder(self.root, self.namespace, result["version"])
 
 
-def create_two_key_router(service, ensure_local):
+def create_two_key_router(service, ensure_local, ensure_offline_auditoring):
     workspace = Workspace(service)
     router = APIRouter(prefix="/api/two-key")
+    auditoring_lock = Lock()
 
     def access(request, *roles):
         ensure_local(request)
@@ -151,6 +155,134 @@ def create_two_key_router(service, ensure_local):
     def changed(request, payload, action, update, allowed=("steward",)):
         actor = access(request, *allowed)
         return workspace.project.change(payload.revision, actor, action, update)
+
+    @router.get("/over-masking")
+    def over_masking(request: Request, corpus: str = Query("05", max_length=12)):
+        access(request, *INTERNAL)
+        from .over_masking import over_masking_preview
+
+        result = over_masking_preview(workspace.root, workspace.catalog(), corpus)
+        result["can_apply"] = request.app.state.offline_auditoring
+        return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+    @router.post("/over-masking/apply")
+    def apply_over_masking(request: Request, corpus: Literal["05", "10", "15"]):
+        ensure_offline_auditoring(request)
+        role(request, *INTERNAL)
+        from risk_engine.two_key_auditoring import read_working_release
+        from risk_engine.two_key_policy import masked_ordinary_edges
+
+        root = Path(service.root)
+        with auditoring_lock:
+            run_auditoring_worker(root, "audit-over-masking", corpus)
+            try:
+                catalog = workspace.catalog()
+                working = read_working_release(root, AUDIT_SEED, catalog)
+                release = working["corpora"][corpus]
+                if release["graph_sha256"] != release["parent_sha256"]:
+                    raise ValueError("The selected working corpus does not match its MOVE scenario")
+                ordinary = {relation for relation, label in catalog["labels"].items() if label == "regular"}
+                moved = len(masked_ordinary_edges(release["graph"], ordinary))
+            except (DataError, KeyError, TypeError, ValueError) as error:
+                raise DataError("Đồ thị đang dùng chưa khớp với kịch bản Over-masking.", 503) from error
+        return JSONResponse({"corpus": corpus, "moved_triples": moved}, headers={"Cache-Control": "no-store"})
+
+    @router.get("/over-masking-full")
+    def over_masking_full(request: Request):
+        """Merge the fully masked release with the public KG and list matched edges for a few masked keys."""
+        access(request, *INTERNAL)
+        from .full_mask_public import full_mask_match
+
+        try:
+            result = full_mask_match(workspace.root, workspace.catalog())
+        except DataError:
+            raise
+        except (OSError, ValueError, KeyError) as error:
+            raise DataError("Không gộp được bản che hết với KG công khai.", 503) from error
+        return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+    @router.post("/auditoring")
+    def auditoring(request: Request):
+        access(request, *INTERNAL)
+        with auditoring_lock:
+            catalog = workspace.catalog()
+            if request.app.state.offline_auditoring:
+                ensure_offline_auditoring(request)
+                from risk_engine.two_key_auditoring import read_working_release
+                from .offline_auditoring import read_current_audit
+
+                root = Path(service.root)
+                try:
+                    current = read_working_release(root, AUDIT_SEED, catalog)
+                except (DataError, KeyError, TypeError, ValueError) as error:
+                    raise DataError("Bản dữ liệu đang dùng đã thay đổi. Hãy bấm Fix để tạo lại bản đã sửa.", 409) from error
+                if current is not None:
+                    run_auditoring_worker(root, "audit-current")
+                    try:
+                        result = read_current_audit(root, workspace.catalog(), current)["summary"]
+                    except (DataError, KeyError, TypeError, ValueError) as error:
+                        raise DataError("Kết quả kiểm toán không khớp dữ liệu đang dùng.", 503) from error
+                    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+            result = audit_run(workspace.root, catalog)
+        return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+    @router.post("/auditoring/fix")
+    def auditoring_fix(request: Request):
+        ensure_offline_auditoring(request)
+        role(request, *INTERNAL)
+        from risk_engine.two_key_auditoring import read_working_release
+
+        root = Path(service.root)
+        with auditoring_lock:
+            run_auditoring_worker(root, "audit-fix")
+            try:
+                if read_working_release(root, AUDIT_SEED, workspace.catalog()) is None:
+                    raise ValueError("The repair worker did not save a working release")
+            except (DataError, KeyError, TypeError, ValueError) as error:
+                raise DataError("Kết quả Fix chưa khớp với các corpus hiện tại.", 503) from error
+        return JSONResponse({"status": "ready"}, headers={"Cache-Control": "no-store"})
+
+    @router.get("/walkthrough")
+    def walkthrough(request: Request):
+        """Read-only case study from the published standard release and reviewed aggregates."""
+        access(request, *INTERNAL)
+        catalog = workspace.catalog()
+        seed = "4242"
+        entry = catalog["datasets"].get(seed)
+        _require(entry and all(key in entry["corpora"] for key in ("00", "15")),
+                 "Chưa có bản chiếu ca Minh Hòa 4242.", 503)
+        project_counts = {}
+        example = None
+        for corpus in ("00", "15"):
+            graph = read_checked(workspace.root, f"{seed}/release/{corpus}.json", entry["corpora"][corpus]["sha256"])
+            roles = {node["id"]: node["key_role"] for node in graph["nodes"]}
+            members = {head for head, relation, tail in graph["triples"]
+                       if relation == "works_on_project" and tail == "PROJ_01"}
+            grouped = Counter(roles[member] for member in members)
+            project_counts[corpus] = {"named": grouped["identified"], "masked": grouped["masked"]}
+            if corpus == "15":
+                overview = {"seed": int(seed), "nodes": len(graph["nodes"]), "triples": len(graph["triples"]),
+                            "scope": {kind: sorted(key for key, label in catalog["labels"].items() if label == kind)
+                                      for kind in ("regular", "sensitive")}}
+                sample = min((member for member in members if roles[member] == "masked"), default=None)
+                if sample:
+                    sensitive = {relation for head, relation, tail in graph["triples"]
+                                 if sample in (head, tail) and catalog["labels"].get(relation) == "sensitive"}
+                    example = {"key": sample, "sensitive_relations": sorted(sensitive)}
+        metrics = read_checked(workspace.root, f"{seed}/metrics/15.json")
+        cases = {"draft": metrics["cells"]["none"]}
+        for solution in ("A", "B"):
+            cases[solution] = metrics["proposals"][solution]["after"]["none"]
+        return {"project": "PROJ_01", "subjects": entry["employees"], "overview": overview,
+                "counts": project_counts, "example": example,
+                "thresholds": catalog["gate_thresholds"],
+                "results": {key: {"violations": cell["violations"],
+                                  "retained": cell["utility"]["retained_ordinary_fraction"],
+                                  "error": cell["utility"]["median_relative_error"],
+                                  "technical": all(value for check, value in cell["gate"]["checks"].items()
+                                                   if check != "approval")}
+                            for key, cell in cases.items()}}
 
     @router.get("/project")
     def project(request: Request):
@@ -208,14 +340,17 @@ def create_two_key_router(service, ensure_local):
         return changed(request, payload, "graph_built", update, ("steward", "auditor"))
 
     @router.get("/graph")
-    def graph(request: Request, target: str | None = Query(None, max_length=20)):
+    def graph(request: Request, target: str | None = Query(None, max_length=20),
+              corpus: str | None = Query(None, max_length=20), exposure: str | None = Query(None, max_length=10)):
+        """Read-only view. corpus/exposure preview another published projection without changing the project."""
         access(request, *INTERNAL)
         state = workspace.project.read()
-        _require(state["graph"], "Hãy dựng đồ thị trước.")
-        release, dataset, identity, exposure = workspace.release(state)
+        _require(state["graph"] or (corpus and state["policy"]), "Hãy dựng đồ thị trước.")
+        release, dataset, identity, exposure = workspace.release(state, corpus, exposure)
         public = (read_checked(workspace.root, f"{dataset}/public_web/{exposure}.json", identity["public_hashes"][exposure])
                   if exposure != "none" else {"nodes": [], "triples": []})
-        return _graph_view(release, public, workspace.catalog()["labels"], target)
+        return {**_graph_view(release, public, workspace.catalog()["labels"], target),
+                "corpus": corpus or state["graph"]["corpus"], "exposure": exposure}
 
     @router.get("/assessment")
     def assessment(request: Request):

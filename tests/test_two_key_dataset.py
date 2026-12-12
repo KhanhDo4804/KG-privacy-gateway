@@ -1,7 +1,8 @@
 import json
 import unittest
 
-from company_rag.two_key_dataset import BaseRelease, PLAN, apply_move, dataset_configuration, move_pools
+from company_rag.two_key_dataset import (INVERSE, INVERSE_PLAN, BaseRelease, PLAN, apply_move, build_base,
+                                         dataset_configuration, destination_for, move_pools)
 from company_rag.two_key_profile import graph_density
 from risk_engine.two_key_policy import release_gate, release_utility, rule_witnesses
 
@@ -58,6 +59,41 @@ class TwoKeyReleaseTests(unittest.TestCase):
         self.assertEqual(witness[0]["common_neighbors"], [
             {"node": "Binh", "masked_edges": [["collaborates_with", True]], "identified_relations": ["reports_to"]},
         ])
+
+    def test_inverse_direction_is_a_separate_move_unit_and_keeps_the_fact(self):
+        triples = [("An", "belongs_to_department", "DEP_1"), ("DEP_1", "department_has_member", "An")]
+        ids = [{"identified_key": "An", "masked_key": "ANO_00001"}]
+        base = BaseRelease([], triples, ids, {}, {"belongs_to_department", "department_has_member"},
+                           {"belongs_to_department": "department_has_member"})
+        self.assertEqual(sorted(map(len, move_pools(base)["ANO_00001"])), [1, 1])
+        _, rows, _, _ = apply_move(base, move_pools(base), 4242, "fix1", {"fixed_k": 1})
+        self.assertEqual(len(rows), 1)
+        moved = rows[0]["after"]
+        release = {"triples": sorted({moved, *triples} - {rows[0]["before"]})}
+        # The direction left on the named node still links the masked key to its own name.
+        self.assertEqual(len(rule_witnesses(release, ids, rows)), 1)
+        plan = json.loads(INVERSE_PLAN.read_bytes())
+        utility = release_utility(release, base, plan)
+        self.assertEqual(utility["retained_ordinary_fraction"], 1.0)
+
+    def test_inverse_plan_adds_reverse_triples_only_for_declared_relations(self):
+        from company_rag.v3_source import build_source
+        from company_rag.v3_dataset import GEOGRAPHY
+        plan = json.loads(INVERSE_PLAN.read_bytes())
+        self.assertEqual(json.loads(PLAN.read_bytes())["source"], plan["source"])
+        source = build_source(plan, json.loads(GEOGRAPHY.read_bytes()), plan["default_seed"])
+        one_way = build_base(source, json.loads(PLAN.read_bytes()), plan["default_seed"])
+        two_way = build_base(source, plan, plan["default_seed"])
+        inverses = plan["release"]["inverse_relations"]
+        forward = [t for t in one_way.triples if t[1] in inverses]
+        self.assertEqual(set(two_way.triples) - set(one_way.triples), {(t, inverses[r], h) for h, r, t in forward})
+        self.assertEqual(two_way.inverses, inverses)
+        self.assertGreater(two_way.density["with_inverse"]["mean_multiple_relation_pairs"],
+                           one_way.density["with_collaboration"]["mean_multiple_relation_pairs"])
+        self.assertEqual(dataset_configuration(plan, 7, INVERSE)[0], plan)
+        with self.assertRaises(ValueError):
+            dataset_configuration(plan, 11, INVERSE)
+        self.assertEqual(destination_for(4242, INVERSE).parent.name, "company_v3_3")
 
     def test_size_variant_uses_only_declared_seed_and_corpora(self):
         plan = json.loads(PLAN.read_bytes())

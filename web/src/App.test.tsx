@@ -1,201 +1,348 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+﻿import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import App from "./App";
+
 vi.mock("reagraph", () => ({
-  darkTheme: { canvas: {}, edge: {}, arrow: {} },
-  GraphCanvas: ({ cameraMode }: { cameraMode: string }) => (
-    <div data-testid="canvas">{cameraMode}</div>
-  ),
+  darkTheme: { canvas: {} },
+  GraphCanvas: ({ cameraMode }: { cameraMode: string }) => <div data-testid="canvas">{cameraMode}</div>,
 }));
-const cases = [
-  { id: "high_margin_1", corpus: "05", target: "MASK_A" },
-  { id: "ra_margin_1", corpus: "15", target: "MASK_B" },
-];
-function graph(target: string) {
-  const nodes = [
-    { id: target, kind: "masked_person" },
-    { id: "A", kind: "entity" },
-    { id: "IND_B", kind: "person" },
-  ];
-  const p = Object.fromEntries(
-    nodes.map((n, i) => [n.id, { x: i, y: 1, z: 1 }]),
-  );
-  return { nodes, edges: [], layout: { positions: { "2": p, "3": p } } };
-}
+
+const before = { id: "before", source: "MASK_T", target: "A", relation: "/people/person/religion" };
+const added = { id: "added", source: "MASK_T", target: "B", relation: "/people/person/profession" };
+const candidateEdge = { ...added, id: "candidate", source: "IND_A" };
+const candidateAttribute = {
+  ...before, id: "attribute", source: "IND_A",
+  relation: "/government/government_position_held/basic_title",
+};
+const demo = {
+  case_id: "first",
+  cases: [{ id: "first", corpus: "15" }, { id: "second", corpus: "05" }],
+  target: "MASK_T",
+  corpus: "15",
+  evolution: { "00": [before], "15": [before, added] },
+  attributes: [candidateAttribute],
+  display: { candidates: ["IND_A"], ppr_candidates: [] },
+  subgraph: {
+    nodes: [
+      { id: "MASK_T", kind: "masked_person", degree: 2 },
+      { id: "A", label: "Thực thể A", kind: "entity" },
+      { id: "B", label: "Thực thể B", kind: "entity" },
+      { id: "IND_A", kind: "person" },
+    ],
+    edges: [before, added, candidateEdge, candidateAttribute],
+  },
+};
+const secondDemo = {
+  ...demo,
+  case_id: "second",
+  corpus: "05",
+  evolution: { "00": [before], "05": [before] },
+};
+const result = {
+  steps: [{
+    anchor: "B",
+    weight: 0.5,
+    calculation: { kind: "allocation", anchor_degree: 2 },
+    contributions: [{ candidate: "IND_A", delta: 0.5 }],
+  }],
+  final: { prediction: "IND_A", top_ties: 1, scored_candidates: 3, score_margin: 0.2 },
+};
+const ok = (value: unknown) => ({ ok: true, json: async () => value });
+const compared = {
+  case_id: "first",
+  methods: {
+    common_neighbors: { scores: { IND_A: 1 }, final: result.final },
+    jaccard: { scores: { IND_A: 0.25 }, final: result.final },
+    adamic_adar: { scores: { IND_A: 1.44 }, final: result.final },
+    resource_allocation: { scores: { IND_A: 0.5 }, final: result.final },
+    weighted_anchor: { scores: { IND_A: 2.28 }, final: result.final },
+    ppr_pagerank: { scores: { IND_A: 0.17 }, final: result.final },
+    random_global: { scores: { IND_A: null }, final: { prediction: "IND_SAMPLE", population: 4699 } },
+    random_2hop: { scores: { IND_A: null }, final: { prediction: "IND_A", population: 51 } },
+    relation_path: {
+      scores: { IND_A: 2 },
+      final: { ...result.final, prediction: null, top_ties: 3 },
+    },
+  },
+};
+
 beforeEach(() => {
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
-    value: () => ({
-      matches: false,
-      addEventListener() {},
-      removeEventListener() {},
-    }),
+    value: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
   });
   window.history.replaceState({}, "", "/paper");
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (url: string) => {
-      const u = new URL(url, location.origin);
-      const target = u.searchParams.get("target") || "MASK_A";
-      const base = [{ id: "e1", source: target, target: "A", relation: "r" }];
-      if (u.pathname === "/api/paper-flow/metrics")
-        return {
-          ok: true,
-          json: async () => ({
-            corpus: u.searchParams.get("corpus"),
-            subjects: 8,
-            methods: Object.fromEntries(
-              [
-                "common_neighbors",
-                "jaccard",
-                "adamic_adar",
-                "resource_allocation",
-                "weighted_anchor",
-                "relation_path",
-                "ppr_pagerank",
-                "random_global",
-                "random_2hop",
-              ].map((m) => [m, { rho: 0.125, hits: 1, subjects: 8 }]),
-            ),
-          }),
-        };
-      if (u.pathname === "/api/audit") throw Error("bước 6 không được gọi /api/audit");
-      if (u.pathname === "/api/explorer/reveal")
-        return {
-          ok: true,
-          json: async () => ({
-            identified: "IND_B",
-            name: "Người B",
-            labels: { IND_B: "Người B" },
-          }),
-        };
-      const data = u.pathname.endsWith("cases")
-        ? { cases }
-        : u.pathname.endsWith("overview")
-          ? graph("MASK_A")
-          : {
-              target,
-              corpus: u.searchParams.get("corpus"),
-              subgraph: graph(target),
-              display: { candidates: ["IND_B"], ppr_candidates: [] },
-              methods: {
-                resource_allocation: {
-                  steps: [
-                    {
-                      anchor: "A",
-                      weight: 0.5,
-                      contributions: [{ candidate: "IND_B", delta: 0.5 }],
-                      hidden: { count: 0, total: 0 },
-                    },
-                  ],
-                  final: {
-                    prediction: "IND_B",
-                    ranking: [{ candidate: "IND_B", score: 0.5 }],
-                    score_margin: 0.5,
-                    relative_margin: 1,
-                    top_ties: 1,
-                  },
-                },
-              },
-              evolution: {
-                "00": base,
-                "05": base,
-                "10": base,
-                "15": [
-                  ...base,
-                  {
-                    id: "e2",
-                    source: target,
-                    target: "IND_B",
-                    relation: "added",
-                  },
-                ],
-                "15_nested": base,
-              },
-            };
-      return { ok: true, json: async () => data };
-    }),
-  );
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url === "/api/paper-flow/demo") return ok(demo);
+    if (url === "/api/paper-flow/demo?case_id=second") return ok(secondDemo);
+    if (url === "/api/paper-flow/demo/run") return ok(result);
+    if (url === "/api/paper-flow/demo/compare") return ok(compared);
+    throw new Error("Unexpected request " + url);
+  }));
 });
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
+
+async function openRun() {
+  render(<App />);
+  await screen.findByTestId("canvas");
+  fireEvent.click(screen.getByRole("button", { name: /Chạy thuật toán/ }));
+  return screen.getByRole("button", { name: "Phát" });
+}
+
 describe("Luồng bài báo", () => {
-  it("giữ ca, corpus và bước khi đổi chiều, cho phép đi lùi và đổi ca", async () => {
+  it("hiện nhãn sẵn và dùng cùng ca qua hai bản phát hành", async () => {
     render(<App />);
     await screen.findByTestId("canvas");
-    expect(screen.getByText(/mẫu 1.000 node/)).toBeTruthy();
-    fireEvent.click(screen.getByText("Bước tiếp theo"));
-    await screen.findByTestId("canvas");
-    expect(screen.getByText("MASK_A")).toBeTruthy();
-    fireEvent.click(screen.getByText("Bước tiếp theo"));
-    fireEvent.change(screen.getByRole("slider"), { target: { value: "3" } });
-    expect(
-      screen.getByText("Cạnh hiển thị").nextElementSibling?.textContent,
-    ).toBe("2");
-    fireEvent.click(screen.getByText("2D"));
-    expect(screen.getByTestId("canvas").textContent).toBe("pan");
-    expect((screen.getByRole("slider") as HTMLInputElement).value).toBe("3");
-    expect(
-      (screen.getByLabelText("Ca minh họa") as HTMLSelectElement).value,
-    ).toBe("05/MASK_A");
-    fireEvent.click(screen.getByText("Bước tiếp theo"));
-    fireEvent.change(screen.getByLabelText("Chọn corpus"), {
-      target: { value: "15" },
-    });
-    await waitFor(() => expect(screen.getByText("MASK_B")).toBeTruthy());
-    await screen.findByTestId("canvas");
-    expect(screen.getByTestId("canvas").textContent).toBe("pan");
-    fireEvent.click(screen.getByText("Quay lại"));
-    expect(screen.getByRole("slider")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Ca minh họa"), {
-      target: { value: "05/MASK_A" },
-    });
-    await screen.findByText("MASK_A");
+    expect(screen.getByText("Thực thể A")).toBeTruthy();
+    expect(screen.getByText("Tôn giáo")).toBeTruthy();
+    expect(screen.getByTitle("MASK_T · bậc 1 (corpus 00)")).toBeTruthy();
+    expect(screen.getByText("IND_A")).toBeTruthy();
+    expect(screen.getByText("Chức danh").title).toContain("IND_A");
+    expect(screen.queryByText("Nghề nghiệp")).toBeNull();
+    expect(screen.queryByText("Thực thể B")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Xem over-masking" }));
+    expect(screen.getByText("Thực thể A")).toBeTruthy();
+    expect(screen.getByText("Chức danh").title).toContain("IND_A");
+    expect(screen.getByText("Thực thể B")).toBeTruthy();
+    expect(screen.getByText("Nghề nghiệp")).toBeTruthy();
+    expect(screen.getByTitle("MASK_T · bậc 2 (corpus 15)")).toBeTruthy();
+    expect(screen.getByText("IND_A")).toBeTruthy();
+    expect(screen.getByText("+1")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "3D" }));
+    expect(screen.getByTestId("canvas").textContent).toBe("rotate");
+    fireEvent.click(screen.getByRole("button", { name: "Quay lại" }));
+    expect(screen.queryByText("Thực thể B")).toBeNull();
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual(["/api/paper-flow/demo"]);
   });
-  it("phát lại thuật toán từng bước và đối chiếu đáp án ở bước kết quả", async () => {
+
+  it("chạy phương pháp được chọn khi bấm Phát rồi hiện kết quả tính", async () => {
+    const play = await openRun();
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("IND_A")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Thuật toán"), { target: { value: "resource_allocation" } });
+    fireEvent.click(play);
+    expect(vi.mocked(fetch)).toHaveBeenLastCalledWith("/api/paper-flow/demo/run",
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ method: "resource_allocation", case_id: "first" }) }));
+    await screen.findByText("Dự đoán: IND_A", {}, { timeout: 3500 });
+    const table = screen.getByRole("table");
+    expect(within(table).getByText("0 + 1/2 ≈ 0,5")).toBeTruthy();
+    expect(screen.getByText("1 / 2 ≈ 0,5")).toBeTruthy();
+    expect(screen.getByText("Thực thể B · bậc 2")).toBeTruthy();
+    expect(screen.getByText("IND_A · 0,5")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Lùi một bước" }));
+    expect(screen.queryByText("Dự đoán: IND_A")).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.getByText("IND_A")).toBeTruthy();
+    expect(screen.queryByText("IND_A · 0,5")).toBeNull();
+  });
+
+  it("hiện số đếm Jaccard trước khi thay số vào công thức chuẩn hóa", async () => {
+    const play = await openRun();
+    const steps = [
+      { anchor: "B", weight: 1, calculation: { kind: "count" },
+        contributions: [{ candidate: "IND_A", delta: 1 }] },
+      { phase: "normalization", calculation: { kind: "jaccard", target_degree: 2, candidate_degrees: { IND_A: 3 } },
+        contributions: [{ candidate: "IND_A", delta: -0.75, score: 0.25 }] },
+    ];
+    vi.mocked(fetch).mockResolvedValueOnce(ok({ ...result, steps }) as Response);
+    fireEvent.change(screen.getByLabelText("Thuật toán"), { target: { value: "jaccard" } });
+    fireEvent.click(play);
+    const slider = await screen.findByRole("slider");
+    fireEvent.change(slider, { target: { value: "1" } });
+    expect(screen.getByText("0 + 1 = 1")).toBeTruthy();
+    fireEvent.change(slider, { target: { value: "2" } });
+    expect(screen.getByText("1 / (2 + 3 − 1) ≈ 0,25")).toBeTruthy();
+  });
+
+  it("hiện phép tính IDF và lý do không cộng điểm khi ngược chiều", async () => {
+    await openRun();
+    fireEvent.click(screen.getByRole("button", { name: "3 baseline đối chứng" }));
+    const steps = [{
+      anchor: "B", idf: Math.log(7), relation: "/people/person/profession", direction: "out",
+      calculation: { kind: "relation", triple_count: 34, relation_count: 4,
+        checks: { IND_A: { matches: 0, reason: "direction" } } },
+    }];
+    vi.mocked(fetch).mockResolvedValueOnce(ok({ ...result, steps }) as Response);
+    fireEvent.change(screen.getByLabelText("Phương pháp đối chứng"), { target: { value: "relation_path" } });
+    fireEvent.click(screen.getByRole("button", { name: "Phát" }));
+    const slider = await screen.findByRole("slider");
+    fireEvent.change(slider, { target: { value: "1" } });
+    expect(screen.getByText("IDF = ln((34 + 1) / (4 + 1)) ≈ 1,946")).toBeTruthy();
+    expect(screen.getByText("Cùng quan hệ nhưng ngược chiều")).toBeTruthy();
+    expect(screen.getByText("0 + 0 = 0")).toBeTruthy();
+  });
+
+  it("giữ các điều khiển thuật toán khi mở rộng khung và đóng bằng Escape", async () => {
+    await openRun();
+    fireEvent.click(screen.getByRole("button", { name: "Mở rộng khung" }));
+    expect(screen.getByRole("main").classList.contains("paper-expanded")).toBe(true);
+    expect(screen.getByRole("button", { name: "Phát" })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.getByRole("main").classList.contains("paper-expanded")).toBe(false);
+  });
+
+  it("so sánh chín phương pháp trên ca đang xem theo hai nhóm", async () => {
+    await openRun();
+    fireEvent.click(screen.getByRole("button", { name: "Mở rộng khung" }));
+    fireEvent.click(screen.getByRole("button", { name: "So sánh 9 phương pháp" }));
+    const dialog = await screen.findByRole("dialog");
+    const table = await within(dialog).findByRole("table");
+    expect(within(table).getAllByRole("row")).toHaveLength(12);
+    expect(within(table).getByText("Chỉ số cấu trúc")).toBeTruthy();
+    expect(within(table).getByText("Baseline đối chứng")).toBeTruthy();
+    const jaccard = within(table).getByRole("row", { name: /Jaccard/ });
+    expect(within(jaccard).getByText("0,25")).toBeTruthy();
+    expect(within(jaccard).getByText("IND_A")).toBeTruthy();
+    expect(within(table).getByText("Hòa hạng đầu (3 ứng viên)")).toBeTruthy();
+    const random = within(table).getByRole("row", { name: /Ngẫu nhiên toàn cục/ });
+    expect(within(random).getByText("—")).toBeTruthy();
+    expect(within(random).getByText("IND_SAMPLE")).toBeTruthy();
+    expect(vi.mocked(fetch)).toHaveBeenLastCalledWith("/api/paper-flow/demo/compare",
+      expect.objectContaining({ body: JSON.stringify({ case_id: "first" }) }));
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("main").classList.contains("paper-expanded")).toBe(true);
+  });
+
+  it("chỉ mở đáp án khi bấm và đối chiếu cả lựa chọn đúng, sai và hòa hạng", async () => {
+    await openRun();
+    fireEvent.click(screen.getByRole("button", { name: "So sánh 9 phương pháp" }));
+    const dialog = await screen.findByRole("dialog");
+    const table = await within(dialog).findByRole("table");
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => url === "/api/explorer/reveal")).toBe(false);
+    expect(within(table).queryByText("Đối chiếu")).toBeNull();
+
+    vi.mocked(fetch).mockResolvedValueOnce(ok({
+      target: "MASK_T", identified: "IND_A", name: "Tên thử nghiệm",
+    }) as Response);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Hiện đáp án cục bộ" }));
+    expect(vi.mocked(fetch)).toHaveBeenLastCalledWith("/api/explorer/reveal", expect.objectContaining({
+      method: "POST",
+      cache: "no-store",
+      body: JSON.stringify({ dataset: "fb15k_237", corpus: "15", target: "MASK_T", method: "resource_allocation" }),
+    }));
+    const answer = await within(dialog).findByRole("status");
+    expect(within(answer).getByText("IND_A")).toBeTruthy();
+    expect(screen.queryByText("Tên thử nghiệm")).toBeNull();
+    expect(within(table).getByText("Đối chiếu")).toBeTruthy();
+    expect(within(table).getAllByText("Đúng")).toHaveLength(7);
+    expect(within(table).getAllByText("Sai")).toHaveLength(1);
+    const tied = within(table).getByRole("row", { name: /Quan hệ|Relation Path/ });
+    expect(within(tied).getAllByText("—")).toHaveLength(1);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ẩn đáp án" }));
+    expect(within(table).queryByText("Đối chiếu")).toBeNull();
+    expect(within(dialog).queryByRole("status")).toBeNull();
+  });
+
+  it("ghi rõ khi đáp án nằm ngoài các cột đang xem và xóa đáp án khi rời bước chạy", async () => {
+    await openRun();
+    fireEvent.click(screen.getByRole("button", { name: "So sánh 9 phương pháp" }));
+    const dialog = await screen.findByRole("dialog");
+    const table = await within(dialog).findByRole("table");
+    vi.mocked(fetch).mockResolvedValueOnce(ok({ target: "MASK_T", identified: "IND_SAMPLE" }) as Response);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Hiện đáp án cục bộ" }));
+    const answer = await within(dialog).findByRole("status");
+    expect(within(answer).getByText("Ứng viên đúng nằm ngoài các cột điểm đang hiển thị.")).toBeTruthy();
+    expect(within(table).getAllByText("Đúng")).toHaveLength(1);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Đóng bảng so sánh" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("Ứng viên đúng nằm ngoài đồ thị đang xem.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Quay lại" }));
+    expect(screen.queryByText("Đáp án cục bộ")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Chạy thuật toán/ }));
+    expect(screen.queryByText("Đáp án cục bộ")).toBeNull();
+  });
+
+  it("hiện vòng lặp và phép tính PageRank từ khối lượng nhận vào", async () => {
+    const play = await openRun();
+    const frames = [
+      { iteration: 1, mass: { IND_A: 0 }, incoming: { IND_A: 0 } },
+      { iteration: 2, mass: { IND_A: 0.17 }, incoming: { IND_A: 0.2 } },
+    ];
+    vi.mocked(fetch).mockResolvedValueOnce(ok({ final: result.final, frames, alpha: 0.85 }) as Response);
+    fireEvent.change(screen.getByLabelText("Thuật toán"), { target: { value: "ppr_pagerank" } });
+    fireEvent.click(play);
+    const slider = await screen.findByRole("slider");
+    fireEvent.change(slider, { target: { value: "2" } });
+    expect(screen.getByText("Vòng 2 / 2")).toBeTruthy();
+    expect(screen.getByText(/0,85 × 0,2\s*≈ 0,17/)).toBeTruthy();
+  });
+
+  it("tách bộ chọn đối chứng và trình diễn tập bốc toàn cục bằng sơ đồ", async () => {
+    await openRun();
+    expect(within(screen.getByLabelText("Thuật toán")).getAllByRole("option")).toHaveLength(6);
+    expect(screen.queryByText("Relation Path")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "3 baseline đối chứng" }));
+    expect(within(screen.getByLabelText("Phương pháp đối chứng")).getAllByRole("option")).toHaveLength(3);
+    expect(screen.queryByTestId("canvas")).toBeNull();
+    const diagram = screen.getByRole("region", { name: "Quy trình lấy mẫu toàn cục" });
+    const final = { prediction: "IND_SAMPLE", population: 4699 };
+    vi.mocked(fetch).mockResolvedValueOnce(ok({ final, steps: [{ population: 4699 }], seed: 4242 }) as Response);
+    fireEvent.click(screen.getByRole("button", { name: "Phát" }));
+    const slider = await screen.findByRole("slider");
+    expect(within(diagram).getByText("4.699 ứng viên")).toBeTruthy();
+    expect(within(diagram).queryByText("IND_SAMPLE")).toBeNull();
+    fireEvent.change(slider, { target: { value: "1" } });
+    expect(within(diagram).getByText("IND_SAMPLE")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "6 chỉ số cấu trúc" }));
+    expect(screen.getByTestId("canvas")).toBeTruthy();
+    expect(screen.queryByText("IND_SAMPLE")).toBeNull();
+  });
+
+  it("phát mẫu ngẫu nhiên hai bước cùng quy mô tập chọn", async () => {
+    await openRun();
+    fireEvent.click(screen.getByRole("button", { name: "3 baseline đối chứng" }));
+    const final = { prediction: "IND_SAMPLE", population: 51 };
+    vi.mocked(fetch).mockResolvedValueOnce(ok({ final, steps: [{ population: 51 }], seed: 4242 }) as Response);
+    fireEvent.change(screen.getByLabelText("Phương pháp đối chứng"), { target: { value: "random_2hop" } });
+    expect(screen.getByTestId("canvas")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Phát" }));
+    const slider = await screen.findByRole("slider");
+    fireEvent.change(slider, { target: { value: "1" } });
+    expect(screen.getByText("Mẫu bốc: IND_SAMPLE")).toBeTruthy();
+    expect(screen.getByText(/Seed 4242.*1\/51/)).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("đổi ca, trở về bước đầu và gửi đúng mã ca khi phát", async () => {
+    const play = await openRun();
+    fireEvent.click(play);
+    await screen.findByRole("slider");
+    fireEvent.change(screen.getByLabelText("Ca minh họa"), { target: { value: "second" } });
+    await screen.findByRole("button", { name: "Xem over-masking" });
+    expect(screen.queryByRole("slider")).toBeNull();
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => url === "/api/paper-flow/demo?case_id=second")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /Chạy thuật toán/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Phát" }));
+    expect(vi.mocked(fetch)).toHaveBeenLastCalledWith("/api/paper-flow/demo/run",
+      expect.objectContaining({ body: JSON.stringify({ method: "common_neighbors", case_id: "second" }) }));
+    await screen.findByRole("slider");
+  });
+
+  it("bỏ phản hồi cũ khi đổi thuật toán lúc máy chủ đang tính", async () => {
+    const play = await openRun();
+    let respond!: (r: Response) => void;
+    vi.mocked(fetch).mockImplementationOnce(() => new Promise((resolve) => { respond = resolve; }));
+    fireEvent.click(play);
+    expect(screen.getByText("Đang tính…")).toBeTruthy();
+    const signal = vi.mocked(fetch).mock.calls.at(-1)?.[1]?.signal;
+    fireEvent.change(screen.getByLabelText("Thuật toán"), { target: { value: "jaccard" } });
+    expect(signal?.aborted).toBe(true);
+    respond(ok(result) as Response);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Phát" })).toBeTruthy());
+    expect(screen.queryByRole("slider")).toBeNull();
+  });
+
+  it.each(["/", "/audit", "/explorer"])("giữ trang chuyển tiếp %s", (path) => {
+    window.history.replaceState({}, "", path);
     render(<App />);
-    await screen.findByTestId("canvas");
-    for (let i = 0; i < 4; i++) fireEvent.click(screen.getByText("Bước tiếp theo"));
-    await screen.findByLabelText("Thuật toán");
-    const slider = screen.getByRole("slider") as HTMLInputElement;
-    expect(slider.value).toBe("0");
-    expect(screen.getByText("Chưa có ứng viên nào có điểm dương.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Tiến một bước" }));
-    expect((screen.getByRole("slider") as HTMLInputElement).value).toBe("1");
-    expect(screen.getByText("Anchor: A")).toBeTruthy();
-    expect(screen.getByText("Dự đoán: IND_B")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Về đầu" }));
-    expect((screen.getByRole("slider") as HTMLInputElement).value).toBe("0");
-    fireEvent.click(screen.getByText("Bước tiếp theo"));
-    await waitFor(() => expect(screen.getAllByText("12,5%").length).toBeGreaterThan(0));
-    expect(screen.getAllByRole("row")).toHaveLength(10);
-    fireEvent.click(screen.getByRole("button", { name: /Hiện đáp án/ }));
-    await screen.findByText("Mã đích là Người B");
-    expect(screen.getByText("Đúng")).toBeTruthy();
-    expect(screen.queryByText(/nằm ngoài vùng đang hiển thị/)).toBeNull();
-    expect(screen.queryByText("Bước tiếp theo")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Màn này đang được làm lại" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Mở Luồng bài báo/ }).getAttribute("href")).toBe("/paper");
   });
-  it.each(["/", "/audit", "/explorer", "/company"])(
-    "giữ trang chuyển tiếp %s",
-    (path) => {
-      window.history.replaceState({}, "", path);
-      render(<App />);
-      expect(
-        screen.getByRole("heading", { name: "Màn này đang được làm lại" }),
-      ).toBeTruthy();
-      expect(
-        screen
-          .getByRole("link", { name: /Mở Luồng bài báo/ })
-          .getAttribute("href"),
-      ).toBe("/paper");
-    },
-  );
 });

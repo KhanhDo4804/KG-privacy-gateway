@@ -16,7 +16,9 @@ import subprocess
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build Audit and Explorer")
     parser.add_argument("--install", action="store_true", help="Install exactly the npm lockfile first")
+    parser.add_argument("--sync", action="store_true", help="Install new packages from package.json and update the lockfile")
     parser.add_argument("--test", action="store_true", help="Run frontend interaction tests before building")
+    parser.add_argument("--dev", action="store_true", help="Run the Vite dev server with live reload instead of building")
     args = parser.parse_args()
     web = Path(__file__).resolve().parent
     installed = shutil.which("node")
@@ -38,11 +40,13 @@ def main() -> None:
     environment = dict(os.environ)
     environment["PATH"] = str(node.parent) + os.pathsep + environment.get("PATH", "")
     commands = []
-    if args.install:
+    if args.sync:
+        commands.append(["install", "--no-audit", "--no-fund"])
+    elif args.install:
         commands.append(["ci", "--no-audit", "--no-fund"])
     if args.test:
         commands.append(["test"])
-    commands.append(["run", "build"])
+    commands.append(["run", "dev"] if args.dev else ["run", "build"])
     for command in commands:
         subprocess.run([str(node), str(npm_cli), *command], cwd=web, env=environment, check=True)
 

@@ -6,7 +6,7 @@ import json
 from fb15k_demo.common import DEMO
 from risk_engine.two_key_policy import release_gate, release_utility, rule_witnesses
 
-from .two_key_dataset import PLAN, build_artifacts, build_base, check_reference, dataset_configuration, move_pools, read_dataset
+from .two_key_dataset import build_artifacts, build_base, check_reference, dataset_configuration, move_pools, plan_path, read_dataset
 from .v3_dataset import SENSITIVE_RELATIONS
 from .v3_validation import HIERARCHY_RELATIONS, _graph_sets, _validate_public, _validate_public_aliases, require
 
@@ -41,7 +41,7 @@ def _validate_move(corpus, triples, rows, base):
 def validate_dataset(folder, *, reproduce=True):
     manifest, files = read_dataset(folder)
     seed, variant = manifest["seed"], manifest["variant"]
-    require(files["plan.json"] == PLAN.read_bytes(), "W4 · Kế hoạch lưu trong bộ dữ liệu chưa khớp kế hoạch đã chốt.")
+    require(files["plan.json"] == plan_path(variant).read_bytes(), "W4 · Kế hoạch lưu trong bộ dữ liệu chưa khớp kế hoạch đã chốt.")
     data = {name: json.loads(value) for name, value in files.items()}
     plan, corpora = dataset_configuration(data["plan.json"], seed, variant)
     source = data["source.json"]

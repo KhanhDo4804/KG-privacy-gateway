@@ -13,7 +13,7 @@ from audit_demo.two_key_public import EXPOSURES, PUBLIC_RELATIVE, UPPER_LABEL, p
 from audit_demo.v3_state import PostgresProject
 from audit_storage.postgres import PostgresStore
 from audit_storage.settings import Settings
-from company_rag.two_key_dataset import PLAN, STANDARD, destination_for, read_dataset
+from company_rag.two_key_dataset import INVERSE, INVERSE_PLAN, PLAN, STANDARD, destination_for, read_dataset
 from company_rag.v3_dataset import ROOT
 from fb15k_demo.common import DEMO
 
@@ -48,6 +48,12 @@ def prepare_web():
     regular = set(plan["release"]["ordinary_relations"]) | plan["release"]["derived_ordinary_relations"].keys()
     if plan["release"]["collaboration"]["enabled"]:
         regular.add(plan["release"]["collaboration"]["relation"])
+    # v3.3 (both directions) is projected only once its private data exists on this machine.
+    inverse_plan = json.loads(INVERSE_PLAN.read_bytes()) if INVERSE_PLAN.is_file() else None
+    if inverse_plan is not None:
+        variants.extend((seed, INVERSE) for seed in (inverse_plan["default_seed"], *inverse_plan["sensitivity_seeds"])
+                        if (destination_for(seed, INVERSE) / "manifest.json").is_file())
+        regular |= set(inverse_plan["release"]["inverse_relations"].values())
     sensitive = plan["release"]["sensitive_relations"]
     labels = {**dict.fromkeys(regular, "regular"), **dict.fromkeys(sensitive, "sensitive")}
     entries = {}

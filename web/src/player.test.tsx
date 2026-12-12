@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Trace } from "./model";
+import { prepare, tripleKey, type Trace } from "./model";
 import {
   algorithmFrame,
   hiddenAt,
@@ -107,11 +107,19 @@ describe("bộ phát trace", () => {
     expect(scoresAt(trace, "ppr_pagerank", 1).get("IND_B")).toBe(0);
     expect(scoresAt(trace, "ppr_pagerank", 2).get("IND_B")).toBe(0.1);
   });
-  it("khung hình có một màu cho mỗi cạnh và giữ nguyên tập node giữa các bước", () => {
+  it("hiện sẵn ứng viên và mở dần các cạnh đã nối theo bước đang xem", () => {
+    const start = algorithmFrame(trace, { method: "resource_allocation", position: 0 });
     const first = algorithmFrame(trace, { method: "resource_allocation", position: 1 });
     const last = algorithmFrame(trace, { method: "resource_allocation", position: 2 });
+    expect([...start.ids]).toEqual(["MASK_T", "X", "Y", "IND_A", "IND_B", "IND_C"]);
+    expect(start.edges.map((edge) => edge.id)).toEqual(["e1", "e2"]);
+    expect(first.ids).toEqual(start.ids);
+    expect(last.ids).toEqual(start.ids);
+    expect(first.edges.map((edge) => edge.id)).toEqual(["e1", "e2", "e3", "e4"]);
+    expect(last.edges.map((edge) => edge.id)).toEqual(["e1", "e2", "e3", "e4", "e5"]);
     expect(first.colors).toHaveLength(first.edges.length);
-    expect([...first.ids].sort()).toEqual([...last.ids].sort());
+    expect(first.colors[2]).toBe("#56dbe8");
+    expect(last.colors[2]).toBe("#508c99");
     expect(last.tints?.get("IND_B")).toBe("#7cf5c4");
     const truth = algorithmFrame(trace, {
       method: "resource_allocation",
@@ -121,5 +129,75 @@ describe("bộ phát trace", () => {
     });
     expect(truth.tints?.get("IND_A")).toBe("#ffffff");
     expect(truth.step).toBe(6);
+  });
+
+  it("không thêm ứng viên vào khung nếu ứng viên đúng nằm ngoài danh sách hiển thị", () => {
+    const subset = { ...trace, display: { ...trace.display, candidates: ["IND_A", "IND_B"] } };
+    const view = algorithmFrame(subset, { method: "resource_allocation", position: 2, truth: "IND_C" });
+    expect(view.ids.has("IND_C")).toBe(false);
+    expect(view.tints?.has("IND_C")).toBe(false);
+  });
+
+  it("đồ thị ngẫu nhiên hai bước chỉ hiện đường qua láng giềng chung", () => {
+    const sampled: Trace = {
+      ...trace,
+      subgraph: { ...trace.subgraph, edges: [
+        ...trace.subgraph.edges,
+        { id: "unrelated", source: "IND_B", target: "IND_C", relation: "r" },
+      ] },
+      methods: { random_2hop: { final: { ...trace.methods!.resource_allocation.final, population: 41 } } },
+    };
+    const before = algorithmFrame(sampled, { method: "random_2hop", position: 0 });
+    const after = algorithmFrame(sampled, { method: "random_2hop", position: 1 });
+    expect([...before.ids]).toEqual(["MASK_T", "X", "Y", "IND_A", "IND_B"]);
+    expect(before.edges.map((edge) => edge.id)).toEqual(["e1", "e2", "e3", "e4", "e5"]);
+    expect(after.ids).toEqual(before.ids);
+    expect(after.tints?.get("IND_B")).toBe("#7cf5c4");
+    expect(before.tints?.get("IND_B")).not.toBe(after.tints?.get("IND_B"));
+  });
+
+  it("Relation Path chỉ vẽ cạnh cùng quan hệ và cùng chiều với cạnh đang xét", () => {
+    const scored = trace.methods!.resource_allocation;
+    const directedTrace: Trace = {
+      ...trace,
+      subgraph: { ...trace.subgraph, edges: [
+        ...trace.subgraph.edges,
+        { id: "ngược", source: "X", target: "IND_A", relation: "r" },
+        { id: "khác", source: "IND_A", target: "X", relation: "s" },
+      ] },
+      methods: { relation_path: {
+        ...scored,
+        steps: [{ ...scored.steps![0], relation: "r", direction: "out" }],
+      } },
+    };
+    const view = algorithmFrame(directedTrace, { method: "relation_path", position: 1 });
+    expect(view.edges.map((edge) => edge.id)).toEqual(["e1", "e2", "e3", "e4"]);
+  });
+
+  it("giữ nền thuộc tính và chỉ làm sáng các cạnh đã góp điểm", () => {
+    const attributes = trace.subgraph.edges.slice(2);
+    const data = { ...trace, attributes };
+    const start = algorithmFrame(data, { method: "resource_allocation", position: 0 });
+    const first = algorithmFrame(data, { method: "resource_allocation", position: 1 });
+    const last = algorithmFrame(data, { method: "resource_allocation", position: 2 });
+    expect(start.edges.map((edge) => edge.id)).toEqual(["e1", "e2", "e3", "e4", "e5"]);
+    expect(first.edges).toEqual(start.edges);
+    expect(start.colors.slice(2)).toEqual(["#456274", "#456274", "#456274"]);
+    expect(first.colors.slice(2)).toEqual(["#56dbe8", "#56dbe8", "#456274"]);
+    expect(last.colors.slice(2)).toEqual(["#508c99", "#508c99", "#56dbe8"]);
+  });
+
+  it("tách hai quan hệ chung đầu mút và giữ vị trí cạnh cũ khi đổi corpus", () => {
+    const initial = trace.evolution["15"][0];
+    const reverse = { id: "reverse", source: initial.target, target: initial.source, relation: "s" };
+    const data: Trace = {
+      ...trace,
+      evolution: { "00": [{ ...initial, id: "baseline" }], "15": [...trace.evolution["15"], reverse] },
+    };
+    const bends = prepare(data).bends;
+    expect(bends.get(tripleKey(initial))).toBe(-bends.get(tripleKey(reverse))!);
+    expect(bends.get(tripleKey(initial))).not.toBe(0);
+    expect(bends.get(tripleKey(data.evolution["00"][0]))).toBe(bends.get(tripleKey(initial)));
+    expect(bends.get(tripleKey(trace.evolution["15"][1]))).toBe(0);
   });
 });

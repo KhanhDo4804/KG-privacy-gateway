@@ -86,7 +86,8 @@ def profile_company(plan, seed):
 
     people = source["employees"]
     subjects = {person["id"] for person in people}
-    base = {fact for person in people for fact in ordinary_facts(person)}
+    base = {fact for person in people for fact in ordinary_facts(person)
+            if fact[1] in plan["release"]["ordinary_relations"]}
     masked_ids = {row["employee_id"]: row["masked_key"] for row in identity_rows(source, seed)}
     old_l3 = {tuple(row) for row in json.loads(original["release/L3.json"])["triples"]
               if row[1] in plan["release"]["ordinary_relations"]}

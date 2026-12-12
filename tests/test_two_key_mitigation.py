@@ -51,6 +51,28 @@ class TwoKeyMitigationTests(unittest.TestCase):
         self.assertEqual((sample["sample_size"], sample["moved_in_sample"]), (2, 1))
         self.assertEqual(sample["sample_sizes_for_detection"], {"0.05": 59, "0.1": 29, "0.15": 19})
 
+    def test_one_way_export_and_pair_labelling_remove_the_inverse_bridge(self):
+        name, masked = self.name, self.masked
+        forward = (name, "belongs_to_department", "DEP_1")
+        reverse = ("DEP_1", "department_has_member", name)
+        nodes = sorted([*self.nodes, node("DEP_1", "value", "department")], key=lambda row: row["id"])
+        base = BaseRelease(nodes, sorted([forward, reverse, self.sensitive]), self.base.identities, {},
+                           {"belongs_to_department", "department_has_member"},
+                           {"belongs_to_department": "department_has_member"})
+        moved = (masked, "belongs_to_department", "DEP_1")
+        graph = {"nodes": nodes, "triples": sorted([moved, reverse, self.sensitive])}
+        journal = [{"before": forward, "after": moved}]
+        self.assertEqual(len(rule_witnesses(graph, base.identities, journal)), 1)
+        one_way, changes = apply_solution(graph, base, journal, "L", self.policy)
+        self.assertEqual(set(one_way["triples"]), {moved, self.sensitive})
+        self.assertEqual(changes["changes_by_relation"], {"department_has_member": 1})
+        paired, _ = apply_solution(graph, base, journal, "M", self.policy)
+        self.assertEqual(set(paired["triples"]), {moved, ("DEP_1", "department_has_member", masked), self.sensitive})
+        for proposal in (one_way, paired):
+            self.assertEqual(rule_witnesses(proposal, base.identities, []), [])
+        with self.assertRaises(ValueError):
+            apply_solution(self.graph, self.base, self.journal, "L", self.policy)
+
     def test_aggregate_omits_small_cells_and_preserves_deficit(self):
         ids = [{"identified_key": f"Name {i}", "employee_id": f"person-{i}"} for i in range(6)]
         triples = [(entry["identified_key"], "works_at_branch", "BRANCH_1") for entry in ids]

@@ -8,7 +8,7 @@ import json
 import math
 from statistics import median
 
-from company_rag.two_key_dataset import PLAN, STANDARD, build_base, destination_for, read_dataset
+from company_rag.two_key_dataset import STANDARD, build_base, destination_for, plan_path, read_dataset
 from company_rag.v3_dataset import ROOT, json_bytes
 from company_rag.v3_graphs import _rng
 from company_rag.v3_source import sensitive_facts
@@ -16,7 +16,7 @@ from company_rag.v3_source import sensitive_facts
 from .experiment import write_json
 from .risk_sources import CHANNEL_GUIDANCE
 from .two_key_experiment import EXPOSURES, METHODS, REPORTS, UPPER_BOUND, channel_counts, public_merge, score_graph, summarize_methods, wilson
-from .two_key_policy import release_gate, release_utility, rule_witnesses
+from .two_key_policy import masked_ordinary_edges, release_gate, release_utility, rule_witnesses
 from .utility import _query_counts
 
 
@@ -24,10 +24,21 @@ PRIVATE = ROOT / "data/private/risk_v3_2/m3"
 CORPORA = ("15", "fix3")
 SCOPES = ("none", "high")
 GRAPH_SOLUTIONS = tuple("ABCDE")
+# L and M exist only for releases that export organisational relations in both directions (v3.3).
+INVERSE_SOLUTIONS = tuple("LM")
 SOLUTIONS = (*GRAPH_SOLUTIONS, *"GHIJK")
 LABELS = {"A": "Sửa nhãn", "B": "Lược bỏ", "C": "Tách khóa phía ANO_", "D": "Tổng quát hóa",
           "E": "Lược bỏ anchor hiếm", "G": "Kiểm tra schema", "H": "Kiểm tra mẫu nhãn",
-          "I": "Cổng kiểm toán", "J": "Khuyến nghị quản trị", "K": "Bảng số liệu tổng hợp"}
+          "I": "Cổng kiểm toán", "J": "Khuyến nghị quản trị", "K": "Bảng số liệu tổng hợp",
+          "L": "Xuất một chiều", "M": "Gán nhãn theo cặp"}
+
+
+def graph_solutions(base):
+    return (*GRAPH_SOLUTIONS, *INVERSE_SOLUTIONS) if getattr(base, "inverses", None) else GRAPH_SOLUTIONS
+
+
+def solutions_for(base):
+    return (*graph_solutions(base), *"GHIJK")
 PARENT_RELATIONS = {"commune_in_province", "skill_in_group", "team_in_department"}
 
 
@@ -37,9 +48,7 @@ def digest(value):
 
 def masked_ordinary(graph, base):
     """Detect schema flags using published node roles and relation labels only."""
-    masked = {row["id"] for row in graph["nodes"] if row["key_role"] == "masked"}
-    return {tuple(row) for row in graph["triples"] if row[1] in base.ordinary_relations
-            and (row[0] in masked or row[2] in masked)}
+    return masked_ordinary_edges(graph, base.ordinary_relations)
 
 
 def _ordinary_named_neighbors(graph):
@@ -70,6 +79,31 @@ def apply_solution(graph, base, journal, solution, policy):
         # Drop nodes introduced solely by prior proposals in a greedy chain.
         nodes = originals
         changes.update(triple[1] for triple in restored - observed)
+    elif solution in INVERSE_SOLUTIONS:
+        inverses = getattr(base, "inverses", {})
+        if not inverses:
+            raise ValueError("L và M chỉ áp dụng cho bản xuất quan hệ hai chiều.")
+        reverse = set(inverses.values())
+        remaining = set(observed)
+        if solution == "L":
+            for triple in sorted(observed):
+                if triple[1] in reverse:
+                    remaining.discard(triple)
+                    changes[triple[1]] += 1
+        else:
+            forward = {value: key for key, value in inverses.items()}
+            named_of = {row["masked_key"]: row["identified_key"] for row in base.identities}
+            for head, relation, tail in sorted(flagged):
+                key = head if head in masked else tail
+                other = inverses.get(relation) or forward.get(relation)
+                if other is None:
+                    continue
+                paired = (tail, other, head)
+                counterpart = tuple(named_of[key] if node == key else node for node in paired)
+                if counterpart in remaining:
+                    remaining.discard(counterpart)
+                    remaining.add(paired)
+                    changes[other] += 1
     elif solution in {"B", "C", "D", "E"}:
         remaining = observed - flagged
         for head, relation, tail in sorted(flagged):
@@ -99,7 +133,7 @@ def apply_solution(graph, base, journal, solution, policy):
             else:
                 remaining.add((replacement, relation, tail))
     else:
-        raise ValueError("Chỉ A–E tạo thay đổi trên đồ thị.")
+        raise ValueError("Chỉ A–E, L và M tạo thay đổi trên đồ thị.")
     expected_untouched = {triple for triple in observed if triple[1] not in base.ordinary_relations}
     if expected_untouched != {triple for triple in remaining if triple[1] not in base.ordinary_relations}:
         raise ValueError("Giải pháp làm thay đổi fact nhạy cảm hoặc cạnh phân cấp.")
@@ -214,7 +248,7 @@ def load_case(seed, variant, corpus):
     if corpus not in CORPORA:
         raise ValueError("Corpus M3 phải là 15 hoặc fix3.")
     manifest, files = read_dataset(destination_for(seed, variant))
-    if files["plan.json"] != PLAN.read_bytes():
+    if files["plan.json"] != plan_path(variant).read_bytes():
         raise ValueError("Kế hoạch của bộ dữ liệu khác kế hoạch đã chốt.")
     data = {name: json.loads(value) for name, value in files.items()}
     plan = data["plan.json"]
@@ -233,9 +267,9 @@ def _slim(cell):
             "gate": cell["gate"]}
 
 
-def rank_solutions(before, proposals):
+def rank_solutions(before, proposals, codes=GRAPH_SOLUTIONS):
     ranked = []
-    for code in GRAPH_SOLUTIONS:
+    for code in codes:
         after = proposals[code]
         gain = before["violation_rate"] - after["violation_rate"]
         delta = after["utility"]["retained_ordinary_fraction"] - before["utility"]["retained_ordinary_fraction"]
@@ -254,8 +288,9 @@ def rank_solutions(before, proposals):
 def greedy(case, exposure, before, candidates, results):
     current, observed, selected = case.release, before, []
     remaining = dict(candidates)
+    codes = graph_solutions(case.base)
     while remaining:
-        ranking = rank_solutions(observed, results)
+        ranking = rank_solutions(observed, results, codes)
         option = next((row["solution"] for row in ranking if row["solution"] in remaining
                        and row["eligible_for_greedy"]), None)
         if option is None:
@@ -271,8 +306,8 @@ def greedy(case, exposure, before, candidates, results):
         for code in remaining:
             remaining[code], _ = apply_solution(current, case.base, case.journal, code, case.plan["policy"])
             results[code] = case.evaluate(remaining[code], exposure)
-        # rank_solutions always expects all five options. Exhausted choices are inert.
-        for code in GRAPH_SOLUTIONS:
+        # rank_solutions always expects every option. Exhausted choices are inert.
+        for code in codes:
             if code not in remaining:
                 results[code] = observed
     return {"selected": selected, "stop": "no_options_left", "after": _slim(observed)}
@@ -289,7 +324,7 @@ def _record_proposal(case, code, graph, detail, reviewed):
     proposal_id = digest(metadata)
     folder = PRIVATE / "proposals" / proposal_id
     write_json(folder / "proposal.json", {**metadata, "proposal_id": proposal_id, "detail": detail, "expected": reviewed})
-    if code in GRAPH_SOLUTIONS:
+    if code in graph_solutions(case.base):
         write_json(folder / "release.json", graph)
     return {**metadata, "proposal_id": proposal_id}
 
@@ -304,7 +339,8 @@ def run_mitigation(seed, variant=STANDARD, *, progress=None):
         if m2["manifest_sha256"] != digest(case.manifest) or m2_high["manifest_sha256"] != digest(case.manifest):
             raise ValueError("Kết quả M2 khác bộ đầu vào M3.")
         graphs, changes = {}, {}
-        for code in GRAPH_SOLUTIONS:
+        codes = graph_solutions(case.base)
+        for code in codes:
             graphs[code], changes[code] = apply_solution(case.release, case.base, case.journal, code, case.plan["policy"])
         reference = case.manifest["files"]["release/00.json"]["sha256"]
         if digest(graphs["A"]) != reference:
@@ -324,7 +360,7 @@ def run_mitigation(seed, variant=STANDARD, *, progress=None):
                 raise ValueError("Số trước giảm thiểu khác M2.")
             after = {code: case.evaluate(graph, exposure) if changes[code]["graph_changed"] else before
                      for code, graph in graphs.items()}
-            ranking = rank_solutions(before, after)
+            ranking = rank_solutions(before, after, codes)
             choices = greedy(case, exposure, before, graphs, after.copy())
             audit[exposure] = {"before": before, "after": after, "ranking": ranking, "greedy": choices}
         high = audit["high"]["before"]
@@ -333,7 +369,7 @@ def run_mitigation(seed, variant=STANDARD, *, progress=None):
             {"channel": channel, "new_violations_contributed": count, "advice": CHANNEL_GUIDANCE[channel]}
             for channel, count in sorted(high["new_violations_by_channel"].items(), key=lambda row: (-row[1], row[0]))]}
         proposals = {}
-        for code in SOLUTIONS:
+        for code in solutions_for(case.base):
             measured = {exposure: audit[exposure]["after"].get(code, audit[exposure]["before"]) for exposure in SCOPES}
             metadata = _record_proposal(case, code, graphs.get(code, case.release), detail[code], measured)
             proposals[code] = {**metadata, "detail": detail[code], "after": measured}
@@ -344,7 +380,7 @@ def run_mitigation(seed, variant=STANDARD, *, progress=None):
               "upper_bound_label": UPPER_BOUND, "corpora": results}
     output = REPORTS / f"two_key_m3_{suffix}.json"
     write_json(output, report)
-    return {"seed": seed, "variant": variant, "proposals": len(CORPORA) * len(SOLUTIONS), "report": str(output)}
+    return {"seed": seed, "variant": variant, "proposals": len(CORPORA) * len(solutions_for(case.base)), "report": str(output)}
 
 
 def approve_mitigation(proposal_id, *, simulate=False):
@@ -352,9 +388,11 @@ def approve_mitigation(proposal_id, *, simulate=False):
         raise ValueError("Mã đề xuất không hợp lệ.")
     folder = PRIVATE / "proposals" / proposal_id
     metadata = json.loads((folder / "proposal.json").read_bytes())
-    if metadata["proposal_id"] != proposal_id or metadata["solution"] not in GRAPH_SOLUTIONS:
-        raise ValueError("Cần mã đề xuất thay đổi đồ thị A–E.")
+    if metadata["proposal_id"] != proposal_id or metadata["solution"] not in (*GRAPH_SOLUTIONS, *INVERSE_SOLUTIONS):
+        raise ValueError("Cần mã đề xuất thay đổi đồ thị A–E, L hoặc M.")
     case = load_case(metadata["seed"], metadata["variant"], metadata["corpus"])
+    if metadata["solution"] not in graph_solutions(case.base):
+        raise ValueError("Giải pháp L và M chỉ dùng cho bản xuất hai chiều.")
     graph = json.loads((folder / "release.json").read_bytes())
     if (metadata["plan_sha256"] != case.manifest["plan_sha256"] or metadata["parent_sha256"] != digest(case.release)
             or metadata["release_sha256"] != digest(graph)):

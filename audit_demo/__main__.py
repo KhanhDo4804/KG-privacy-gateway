@@ -10,7 +10,10 @@ def main():
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
     import uvicorn
-    uvicorn.run("audit_demo.app:app", host=args.host, port=args.port)
+    from .app import app
+
+    app.state.offline_auditoring = args.host in {"127.0.0.1", "localhost", "::1"}
+    uvicorn.run(app, host=args.host, port=args.port, proxy_headers=not app.state.offline_auditoring)
 
 
 if __name__ == "__main__":

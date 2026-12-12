@@ -38,10 +38,13 @@ def main() -> int:
     agent_mode = agent.add_mutually_exclusive_group()
     agent_mode.add_argument("--dry-run", action="store_true")
     agent_mode.add_argument("--verify", type=Path, help="Chấm lại từ bản ghi bằng chứng đã lưu")
+    deal = commands.add_parser("deal", help="Thẩm định M&A: bản che hết L2 ghép với KG công khai của bên mua")
+    deal.add_argument("--seed", type=int, choices=(4242, 7), default=4242)
     two_key = commands.add_parser("twokey", help="Đánh giá offline bản phát hành Minh Hòa hai khóa")
     two_key.add_argument("operation", choices=("grid", "analysis", "llm-dry-run", "llm-verify", "diagnostic",
                                                "mitigate", "mitigation-report", "approve-mitigation", "followup",
-                                               "prepare-web", "worker", "reveal-file"))
+                                               "prepare-web", "worker", "reveal-file", "audit-reveal-file", "audit-fix",
+                                               "audit-current", "audit-over-masking"))
     two_key.add_argument("--seed", type=int, default=4242)
     two_key.add_argument("--variant", default="standard")
     two_key.add_argument("--with-public-upper", action="store_true")
@@ -94,11 +97,28 @@ def main() -> int:
             if args.target is None:
                 parser.error("reveal-file cần --target.")
             result = {"file": str(prepare_reveal(args.seed, args.variant, args.corpus, args.target))}
+        elif args.operation == "audit-reveal-file":
+            from .two_key_auditoring import prepare_auditoring_reveal
+            result = prepare_auditoring_reveal(args.seed, args.variant, args.corpus)
+        elif args.operation == "audit-fix":
+            from .two_key_auditoring import prepare_auditoring_fix
+            result = prepare_auditoring_fix(args.seed, args.variant)
+        elif args.operation == "audit-current":
+            from .two_key_auditoring import prepare_auditoring_current_audit
+            result = prepare_auditoring_current_audit(args.seed, args.variant)
+        elif args.operation == "audit-over-masking":
+            from .two_key_auditoring import prepare_auditoring_over_masking
+            result = prepare_auditoring_over_masking(args.seed, args.variant, args.corpus)
         else:
             from .two_key_llm import verify_local
             if args.input_file is None:
                 parser.error("llm-verify cần --input-file trong data/private/.")
             result = verify_local(args.seed, args.variant, args.input_file)
+    elif args.command == "deal":
+        from .deal import OUTPUT, run as run_deal
+        summary = run_deal(args.seed, progress=lambda message: print(message, file=sys.stderr, flush=True))
+        result = {"seed": args.seed, "greedy": summary["greedy"]["selected"], "stop": summary["greedy"]["stop"],
+                  "summary": str(OUTPUT / str(args.seed) / "summary.json")}
     elif args.command == "llm-agent":
         from .llm_v3 import run_v3, verify_v3
         result = (verify_v3(args.seed, args.level, args.exposure, json.loads(args.verify.read_bytes())) if args.verify

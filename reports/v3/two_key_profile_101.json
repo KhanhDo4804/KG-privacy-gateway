@@ -32,9 +32,9 @@
         "subjects_under_quota": 0
       },
       "utility": {
-        "exact_ordinary_facts": 13182,
+        "exact_ordinary_facts": 11227,
         "median_relative_error": 0.0,
-        "ordinary_facts": 13182,
+        "ordinary_facts": 11227,
         "queries": [
           {
             "max_relative_error": 0.0,
@@ -138,58 +138,50 @@
         "median_relative_error": 0.0,
         "passed": false,
         "query_count": 10,
-        "schema_flags": 741,
-        "strict_violations": 30,
+        "schema_flags": 600,
+        "strict_violations": 34,
         "unanswerable_query_count": 2
       },
       "move": {
-        "collision_edges": 7,
-        "collision_units": 5,
+        "collision_edges": 0,
+        "collision_units": 0,
         "inherited_edges": 0,
-        "mirror_pair_collision_units": 2,
-        "moved_edges": 741,
+        "mirror_pair_collision_units": 0,
+        "moved_edges": 600,
         "moved_edges_by_relation": {
-          "age_band": 29,
-          "belongs_to_department": 31,
-          "born_in": 29,
-          "collaborates_with": 112,
-          "graduated_from": 34,
-          "graduated_year": 23,
-          "has_job_title": 33,
-          "has_level": 36,
-          "has_skill": 136,
-          "heads_department": 1,
-          "hometown": 23,
-          "joined_year": 34,
-          "leads_project": 7,
-          "member_of_team": 34,
-          "reports_to": 67,
-          "works_at_branch": 31,
-          "works_in_city": 29,
-          "works_on_project": 52
+          "age_band": 30,
+          "belongs_to_department": 34,
+          "born_in": 33,
+          "graduated_from": 38,
+          "graduated_year": 31,
+          "has_job_title": 30,
+          "has_level": 30,
+          "has_skill": 179,
+          "hometown": 28,
+          "joined_year": 32,
+          "leads_project": 5,
+          "leads_team": 4,
+          "member_of_team": 32,
+          "works_at_branch": 37,
+          "works_in_city": 26,
+          "works_on_project": 31
         },
         "moved_edges_per_subject": {
-          "0": 1,
-          "1": 511,
-          "2": 57,
-          "3": 16,
-          "4": 8,
-          "5": 6,
-          "6": 1
+          "1": 600
         },
-        "requested_edges": 711,
-        "single_edge_collision_units": 3,
-        "subjects_over_quota": 36,
-        "subjects_under_quota": 5
+        "requested_edges": 600,
+        "single_edge_collision_units": 0,
+        "subjects_over_quota": 0,
+        "subjects_under_quota": 0
       },
       "utility": {
-        "exact_ordinary_facts": 12441,
+        "exact_ordinary_facts": 10627,
         "median_relative_error": 0.0,
-        "ordinary_facts": 13182,
+        "ordinary_facts": 11227,
         "queries": [
           {
-            "max_relative_error": 0.13333333333333333,
-            "median_relative_error": 0.04722222222222222,
+            "max_relative_error": 0.1,
+            "median_relative_error": 0.058333333333333334,
             "query": "headcount_by_department",
             "release_cells": 12,
             "source_cells": 12,
@@ -197,8 +189,8 @@
             "zero_source_absolute_error": 0
           },
           {
-            "max_relative_error": 0.5,
-            "median_relative_error": 0.09720582447855175,
+            "max_relative_error": 0.1652892561983471,
+            "median_relative_error": 0.08585114222549742,
             "query": "headcount_by_branch_level",
             "release_cells": 12,
             "source_cells": 12,
@@ -209,14 +201,14 @@
             "max_relative_error": 1.0,
             "median_relative_error": 0.0,
             "query": "headcount_by_department_skill",
-            "release_cells": 637,
+            "release_cells": 632,
             "source_cells": 651,
             "status": "answerable",
             "zero_source_absolute_error": 0
           },
           {
             "max_relative_error": 0.5,
-            "median_relative_error": 0.04,
+            "median_relative_error": 0.0,
             "query": "headcount_by_project",
             "release_cells": 60,
             "source_cells": 60,
@@ -224,10 +216,10 @@
             "zero_source_absolute_error": 0
           },
           {
-            "max_relative_error": 0.5,
-            "median_relative_error": 0.058823529411764705,
+            "max_relative_error": 1.0,
+            "median_relative_error": 0.08571428571428572,
             "query": "headcount_by_branch_skill",
-            "release_cells": 191,
+            "release_cells": 189,
             "source_cells": 191,
             "status": "answerable",
             "zero_source_absolute_error": 0
@@ -242,10 +234,10 @@
             "zero_source_absolute_error": 0
           },
           {
-            "max_relative_error": 1.0,
-            "median_relative_error": 0.07179487179487179,
+            "max_relative_error": 0.4,
+            "median_relative_error": 0.0,
             "query": "headcount_by_department_age",
-            "release_cells": 80,
+            "release_cells": 82,
             "source_cells": 82,
             "status": "answerable",
             "zero_source_absolute_error": 0
@@ -263,17 +255,17 @@
             "status": "unanswerable"
           },
           {
-            "max_relative_error": 1.0,
-            "median_relative_error": 0.09166666666666667,
+            "max_relative_error": 0.4,
+            "median_relative_error": 0.08333333333333333,
             "query": "headcount_by_branch_joined_year",
-            "release_cells": 63,
+            "release_cells": 64,
             "source_cells": 64,
             "status": "answerable",
             "zero_source_absolute_error": 0
           }
         ],
         "query_count": 10,
-        "retained_ordinary_fraction": 0.9437869822485208,
+        "retained_ordinary_fraction": 0.9465574062527835,
         "unanswerable_query_count": 2
       }
     },
@@ -286,66 +278,54 @@
           "schema": false,
           "strict": false
         },
-        "median_relative_error": 0.11764705882352941,
+        "median_relative_error": 0.1111111111111111,
         "passed": false,
         "query_count": 10,
-        "schema_flags": 1465,
-        "strict_violations": 44,
+        "schema_flags": 1200,
+        "strict_violations": 50,
         "unanswerable_query_count": 2
       },
       "move": {
-        "collision_edges": 19,
-        "collision_units": 14,
+        "collision_edges": 0,
+        "collision_units": 0,
         "inherited_edges": 0,
-        "mirror_pair_collision_units": 5,
-        "moved_edges": 1465,
+        "mirror_pair_collision_units": 0,
+        "moved_edges": 1200,
         "moved_edges_by_relation": {
-          "age_band": 61,
-          "belongs_to_department": 58,
-          "born_in": 51,
-          "collaborates_with": 260,
-          "graduated_from": 56,
-          "graduated_year": 50,
-          "has_job_title": 61,
-          "has_level": 59,
-          "has_skill": 341,
-          "hometown": 53,
-          "joined_year": 56,
+          "age_band": 68,
+          "belongs_to_department": 63,
+          "born_in": 65,
+          "graduated_from": 78,
+          "graduated_year": 54,
+          "has_job_title": 63,
+          "has_level": 69,
+          "has_skill": 330,
+          "heads_department": 1,
+          "hometown": 67,
+          "joined_year": 75,
           "leads_project": 6,
-          "leads_team": 5,
-          "member_of_team": 70,
-          "reports_to": 111,
-          "works_at_branch": 60,
-          "works_in_city": 40,
-          "works_on_project": 67
+          "leads_team": 2,
+          "member_of_team": 74,
+          "works_at_branch": 57,
+          "works_in_city": 63,
+          "works_on_project": 65
         },
         "moved_edges_per_subject": {
-          "0": 2,
-          "1": 4,
-          "10": 1,
-          "13": 1,
-          "2": 474,
-          "3": 67,
-          "4": 19,
-          "5": 9,
-          "6": 6,
-          "7": 7,
-          "8": 7,
-          "9": 3
+          "2": 600
         },
-        "requested_edges": 1444,
-        "single_edge_collision_units": 9,
-        "subjects_over_quota": 38,
-        "subjects_under_quota": 14
+        "requested_edges": 1200,
+        "single_edge_collision_units": 0,
+        "subjects_over_quota": 0,
+        "subjects_under_quota": 0
       },
       "utility": {
-        "exact_ordinary_facts": 11717,
-        "median_relative_error": 0.11764705882352941,
-        "ordinary_facts": 13182,
+        "exact_ordinary_facts": 10027,
+        "median_relative_error": 0.1111111111111111,
+        "ordinary_facts": 11227,
         "queries": [
           {
-            "max_relative_error": 0.23333333333333334,
-            "median_relative_error": 0.09444444444444444,
+            "max_relative_error": 0.17777777777777778,
+            "median_relative_error": 0.1,
             "query": "headcount_by_department",
             "release_cells": 12,
             "source_cells": 12,
@@ -354,7 +334,7 @@
           },
           {
             "max_relative_error": 0.5,
-            "median_relative_error": 0.2287179487179487,
+            "median_relative_error": 0.18722943722943725,
             "query": "headcount_by_branch_level",
             "release_cells": 12,
             "source_cells": 12,
@@ -365,7 +345,7 @@
             "max_relative_error": 1.0,
             "median_relative_error": 0.0,
             "query": "headcount_by_department_skill",
-            "release_cells": 608,
+            "release_cells": 609,
             "source_cells": 651,
             "status": "answerable",
             "zero_source_absolute_error": 0
@@ -383,7 +363,7 @@
             "max_relative_error": 1.0,
             "median_relative_error": 0.16666666666666666,
             "query": "headcount_by_branch_skill",
-            "release_cells": 188,
+            "release_cells": 183,
             "source_cells": 191,
             "status": "answerable",
             "zero_source_absolute_error": 0
@@ -392,16 +372,16 @@
             "max_relative_error": 1.0,
             "median_relative_error": 0.125,
             "query": "headcount_by_branch_hometown",
-            "release_cells": 82,
+            "release_cells": 83,
             "source_cells": 87,
             "status": "answerable",
             "zero_source_absolute_error": 0
           },
           {
             "max_relative_error": 1.0,
-            "median_relative_error": 0.14285714285714285,
+            "median_relative_error": 0.16666666666666666,
             "query": "headcount_by_department_age",
-            "release_cells": 79,
+            "release_cells": 81,
             "source_cells": 82,
             "status": "answerable",
             "zero_source_absolute_error": 0
@@ -420,16 +400,16 @@
           },
           {
             "max_relative_error": 1.0,
-            "median_relative_error": 0.18181818181818182,
+            "median_relative_error": 0.18823529411764706,
             "query": "headcount_by_branch_joined_year",
-            "release_cells": 62,
+            "release_cells": 63,
             "source_cells": 64,
             "status": "answerable",
             "zero_source_absolute_error": 0
           }
         ],
         "query_count": 10,
-        "retained_ordinary_fraction": 0.8888636018813534,
+        "retained_ordinary_fraction": 0.8931148125055669,
         "unanswerable_query_count": 2
       }
     },
@@ -442,70 +422,56 @@
           "schema": false,
           "strict": false
         },
-        "median_relative_error": 0.2222222222222222,
+        "median_relative_error": 0.2857142857142857,
         "passed": false,
         "query_count": 10,
-        "schema_flags": 2234,
-        "strict_violations": 69,
+        "schema_flags": 1720,
+        "strict_violations": 64,
         "unanswerable_query_count": 2
       },
       "move": {
-        "collision_edges": 43,
-        "collision_units": 29,
+        "collision_edges": 0,
+        "collision_units": 0,
         "inherited_edges": 0,
-        "mirror_pair_collision_units": 14,
-        "moved_edges": 2234,
+        "mirror_pair_collision_units": 0,
+        "moved_edges": 1720,
         "moved_edges_by_relation": {
           "age_band": 87,
-          "belongs_to_department": 81,
-          "born_in": 81,
-          "collaborates_with": 396,
-          "graduated_from": 84,
-          "graduated_year": 96,
-          "has_job_title": 75,
-          "has_level": 103,
-          "has_skill": 451,
-          "heads_department": 4,
-          "hometown": 106,
-          "joined_year": 99,
-          "leads_project": 6,
-          "leads_team": 4,
-          "member_of_team": 93,
-          "reports_to": 166,
-          "works_at_branch": 94,
-          "works_in_city": 92,
-          "works_on_project": 116
+          "belongs_to_department": 95,
+          "born_in": 86,
+          "graduated_from": 79,
+          "graduated_year": 84,
+          "has_job_title": 82,
+          "has_level": 89,
+          "has_skill": 505,
+          "heads_department": 1,
+          "hometown": 103,
+          "joined_year": 76,
+          "leads_project": 10,
+          "leads_team": 8,
+          "member_of_team": 85,
+          "works_at_branch": 121,
+          "works_in_city": 98,
+          "works_on_project": 111
         },
         "moved_edges_per_subject": {
-          "1": 4,
-          "10": 3,
-          "11": 5,
-          "12": 5,
-          "13": 1,
-          "14": 2,
-          "19": 1,
-          "2": 9,
-          "3": 382,
-          "4": 143,
-          "5": 16,
-          "6": 9,
-          "7": 10,
-          "8": 5,
-          "9": 5
+          "2": 84,
+          "3": 512,
+          "4": 4
         },
-        "requested_edges": 2235,
-        "single_edge_collision_units": 15,
-        "subjects_over_quota": 39,
-        "subjects_under_quota": 27
+        "requested_edges": 1720,
+        "single_edge_collision_units": 0,
+        "subjects_over_quota": 0,
+        "subjects_under_quota": 0
       },
       "utility": {
-        "exact_ordinary_facts": 10948,
-        "median_relative_error": 0.2222222222222222,
-        "ordinary_facts": 13182,
+        "exact_ordinary_facts": 9507,
+        "median_relative_error": 0.2857142857142857,
+        "ordinary_facts": 11227,
         "queries": [
           {
-            "max_relative_error": 0.21666666666666667,
-            "median_relative_error": 0.16666666666666666,
+            "max_relative_error": 0.26666666666666666,
+            "median_relative_error": 0.1611111111111111,
             "query": "headcount_by_department",
             "release_cells": 12,
             "source_cells": 12,
@@ -514,7 +480,7 @@
           },
           {
             "max_relative_error": 0.5,
-            "median_relative_error": 0.31087094723458364,
+            "median_relative_error": 0.32579920079920077,
             "query": "headcount_by_branch_level",
             "release_cells": 12,
             "source_cells": 12,
@@ -523,16 +489,16 @@
           },
           {
             "max_relative_error": 1.0,
-            "median_relative_error": 0.19230769230769232,
+            "median_relative_error": 0.2647058823529412,
             "query": "headcount_by_department_skill",
-            "release_cells": 586,
+            "release_cells": 572,
             "source_cells": 651,
             "status": "answerable",
             "zero_source_absolute_error": 0
           },
           {
             "max_relative_error": 1.0,
-            "median_relative_error": 0.1225,
+            "median_relative_error": 0.1,
             "query": "headcount_by_project",
             "release_cells": 59,
             "source_cells": 60,
@@ -541,27 +507,27 @@
           },
           {
             "max_relative_error": 1.0,
-            "median_relative_error": 0.25,
+            "median_relative_error": 0.3333333333333333,
             "query": "headcount_by_branch_skill",
-            "release_cells": 185,
+            "release_cells": 183,
             "source_cells": 191,
             "status": "answerable",
             "zero_source_absolute_error": 0
           },
           {
             "max_relative_error": 1.0,
-            "median_relative_error": 0.2857142857142857,
+            "median_relative_error": 0.3333333333333333,
             "query": "headcount_by_branch_hometown",
-            "release_cells": 82,
+            "release_cells": 81,
             "source_cells": 87,
             "status": "answerable",
             "zero_source_absolute_error": 0
           },
           {
             "max_relative_error": 1.0,
-            "median_relative_error": 0.25,
+            "median_relative_error": 0.3,
             "query": "headcount_by_department_age",
-            "release_cells": 81,
+            "release_cells": 73,
             "source_cells": 82,
             "status": "answerable",
             "zero_source_absolute_error": 0
@@ -580,16 +546,16 @@
           },
           {
             "max_relative_error": 1.0,
-            "median_relative_error": 0.2928571428571428,
+            "median_relative_error": 0.3333333333333333,
             "query": "headcount_by_branch_joined_year",
-            "release_cells": 61,
+            "release_cells": 62,
             "source_cells": 64,
             "status": "answerable",
             "zero_source_absolute_error": 0
           }
         ],
         "query_count": 10,
-        "retained_ordinary_fraction": 0.8305264754968897,
+        "retained_ordinary_fraction": 0.846797897924646,
         "unanswerable_query_count": 2
       }
     },
@@ -597,70 +563,60 @@
       "gate": {
         "checks": {
           "approval": false,
-          "relative_error": true,
+          "relative_error": false,
           "retained": false,
           "schema": false,
           "strict": false
         },
-        "median_relative_error": 0.2,
+        "median_relative_error": 0.25,
         "passed": false,
         "query_count": 10,
-        "schema_flags": 2008,
-        "strict_violations": 61,
+        "schema_flags": 1720,
+        "strict_violations": 70,
         "unanswerable_query_count": 2
       },
       "move": {
-        "collision_edges": 4,
-        "collision_units": 2,
-        "inherited_edges": 1465,
-        "mirror_pair_collision_units": 2,
-        "moved_edges": 2008,
+        "collision_edges": 0,
+        "collision_units": 0,
+        "inherited_edges": 1200,
+        "mirror_pair_collision_units": 0,
+        "moved_edges": 1720,
         "moved_edges_by_relation": {
-          "age_band": 90,
-          "belongs_to_department": 82,
-          "born_in": 78,
-          "collaborates_with": 328,
-          "graduated_from": 75,
-          "graduated_year": 70,
-          "has_job_title": 84,
-          "has_level": 85,
-          "has_skill": 459,
-          "hometown": 75,
-          "joined_year": 85,
-          "leads_project": 8,
-          "leads_team": 6,
-          "member_of_team": 92,
-          "reports_to": 138,
-          "works_at_branch": 84,
-          "works_in_city": 75,
-          "works_on_project": 94
+          "age_band": 96,
+          "belongs_to_department": 92,
+          "born_in": 88,
+          "graduated_from": 100,
+          "graduated_year": 83,
+          "has_job_title": 83,
+          "has_level": 95,
+          "has_skill": 490,
+          "heads_department": 2,
+          "hometown": 92,
+          "joined_year": 106,
+          "leads_project": 12,
+          "leads_team": 3,
+          "member_of_team": 100,
+          "works_at_branch": 93,
+          "works_in_city": 89,
+          "works_on_project": 96
         },
         "moved_edges_per_subject": {
-          "1": 3,
-          "10": 2,
-          "12": 2,
-          "13": 1,
-          "2": 99,
-          "3": 332,
-          "4": 114,
-          "5": 18,
-          "6": 7,
-          "7": 13,
-          "8": 6,
-          "9": 3
+          "2": 84,
+          "3": 512,
+          "4": 4
         },
-        "requested_edges": 2235,
+        "requested_edges": 1720,
         "single_edge_collision_units": 0,
-        "subjects_over_quota": 23,
-        "subjects_under_quota": 158
+        "subjects_over_quota": 0,
+        "subjects_under_quota": 0
       },
       "utility": {
-        "exact_ordinary_facts": 11174,
-        "median_relative_error": 0.2,
-        "ordinary_facts": 13182,
+        "exact_ordinary_facts": 9507,
+        "median_relative_error": 0.25,
+        "ordinary_facts": 11227,
         "queries": [
           {
-            "max_relative_error": 0.3,
+            "max_relative_error": 0.24444444444444444,
             "median_relative_error": 0.13333333333333333,
             "query": "headcount_by_department",
             "release_cells": 12,
@@ -669,8 +625,8 @@
             "zero_source_absolute_error": 0
           },
           {
-            "max_relative_error": 0.75,
-            "median_relative_error": 0.27754237288135597,
+            "max_relative_error": 0.5652173913043478,
+            "median_relative_error": 0.25807102502017754,
             "query": "headcount_by_branch_level",
             "release_cells": 12,
             "source_cells": 12,
@@ -679,16 +635,16 @@
           },
           {
             "max_relative_error": 1.0,
-            "median_relative_error": 0.19230769230769232,
+            "median_relative_error": 0.2413793103448276,
             "query": "headcount_by_department_skill",
-            "release_cells": 589,
+            "release_cells": 586,
             "source_cells": 651,
             "status": "answerable",
             "zero_source_absolute_error": 0
           },
           {
             "max_relative_error": 0.5,
-            "median_relative_error": 0.09166666666666667,
+            "median_relative_error": 0.08,
             "query": "headcount_by_project",
             "release_cells": 60,
             "source_cells": 60,
@@ -697,27 +653,27 @@
           },
           {
             "max_relative_error": 1.0,
-            "median_relative_error": 0.25,
+            "median_relative_error": 0.2894736842105263,
             "query": "headcount_by_branch_skill",
-            "release_cells": 184,
+            "release_cells": 181,
             "source_cells": 191,
             "status": "answerable",
             "zero_source_absolute_error": 0
           },
           {
             "max_relative_error": 1.0,
-            "median_relative_error": 0.23529411764705882,
+            "median_relative_error": 0.29411764705882354,
             "query": "headcount_by_branch_hometown",
-            "release_cells": 81,
+            "release_cells": 79,
             "source_cells": 87,
             "status": "answerable",
             "zero_source_absolute_error": 0
           },
           {
             "max_relative_error": 1.0,
-            "median_relative_error": 0.2264957264957265,
+            "median_relative_error": 0.25,
             "query": "headcount_by_department_age",
-            "release_cells": 79,
+            "release_cells": 81,
             "source_cells": 82,
             "status": "answerable",
             "zero_source_absolute_error": 0
@@ -736,16 +692,16 @@
           },
           {
             "max_relative_error": 1.0,
-            "median_relative_error": 0.256578947368421,
+            "median_relative_error": 0.3333333333333333,
             "query": "headcount_by_branch_joined_year",
-            "release_cells": 60,
+            "release_cells": 62,
             "source_cells": 64,
             "status": "answerable",
             "zero_source_absolute_error": 0
           }
         ],
         "query_count": 10,
-        "retained_ordinary_fraction": 0.8476710666059778,
+        "retained_ordinary_fraction": 0.846797897924646,
         "unanswerable_query_count": 2
       }
     },
@@ -761,8 +717,8 @@
         "median_relative_error": 0.0,
         "passed": false,
         "query_count": 10,
-        "schema_flags": 645,
-        "strict_violations": 24,
+        "schema_flags": 600,
+        "strict_violations": 38,
         "unanswerable_query_count": 2
       },
       "move": {
@@ -770,45 +726,41 @@
         "collision_units": 0,
         "inherited_edges": 0,
         "mirror_pair_collision_units": 0,
-        "moved_edges": 645,
+        "moved_edges": 600,
         "moved_edges_by_relation": {
-          "age_band": 28,
-          "belongs_to_department": 21,
-          "born_in": 31,
-          "collaborates_with": 90,
-          "graduated_from": 18,
-          "graduated_year": 33,
-          "has_job_title": 28,
-          "has_level": 37,
-          "has_skill": 148,
-          "heads_department": 1,
-          "hometown": 33,
-          "joined_year": 27,
+          "age_band": 30,
+          "belongs_to_department": 28,
+          "born_in": 32,
+          "graduated_from": 29,
+          "graduated_year": 35,
+          "has_job_title": 30,
+          "has_level": 33,
+          "has_skill": 154,
+          "hometown": 34,
+          "joined_year": 32,
           "leads_project": 1,
-          "leads_team": 2,
-          "member_of_team": 24,
-          "reports_to": 46,
-          "works_at_branch": 24,
-          "works_in_city": 22,
-          "works_on_project": 31
+          "leads_team": 3,
+          "member_of_team": 38,
+          "works_at_branch": 40,
+          "works_in_city": 41,
+          "works_on_project": 40
         },
         "moved_edges_per_subject": {
-          "1": 555,
-          "2": 45
+          "1": 600
         },
         "requested_edges": 600,
         "single_edge_collision_units": 0,
-        "subjects_over_quota": 45,
+        "subjects_over_quota": 0,
         "subjects_under_quota": 0
       },
       "utility": {
-        "exact_ordinary_facts": 12537,
+        "exact_ordinary_facts": 10627,
         "median_relative_error": 0.0,
-        "ordinary_facts": 13182,
+        "ordinary_facts": 11227,
         "queries": [
           {
             "max_relative_error": 0.1,
-            "median_relative_error": 0.027777777777777776,
+            "median_relative_error": 0.03888888888888889,
             "query": "headcount_by_department",
             "release_cells": 12,
             "source_cells": 12,
@@ -816,8 +768,8 @@
             "zero_source_absolute_error": 0
           },
           {
-            "max_relative_error": 0.16666666666666666,
-            "median_relative_error": 0.10153482880755609,
+            "max_relative_error": 0.3333333333333333,
+            "median_relative_error": 0.09778357235984356,
             "query": "headcount_by_branch_level",
             "release_cells": 12,
             "source_cells": 12,
@@ -828,7 +780,7 @@
             "max_relative_error": 1.0,
             "median_relative_error": 0.0,
             "query": "headcount_by_department_skill",
-            "release_cells": 631,
+            "release_cells": 629,
             "source_cells": 651,
             "status": "answerable",
             "zero_source_absolute_error": 0
@@ -844,9 +796,9 @@
           },
           {
             "max_relative_error": 1.0,
-            "median_relative_error": 0.0,
+            "median_relative_error": 0.07692307692307693,
             "query": "headcount_by_branch_skill",
-            "release_cells": 190,
+            "release_cells": 189,
             "source_cells": 191,
             "status": "answerable",
             "zero_source_absolute_error": 0
@@ -861,155 +813,8 @@
             "zero_source_absolute_error": 0
           },
           {
-            "max_relative_error": 1.0,
+            "max_relative_error": 0.6363636363636364,
             "median_relative_error": 0.0,
-            "query": "headcount_by_department_age",
-            "release_cells": 81,
-            "source_cells": 82,
-            "status": "answerable",
-            "zero_source_absolute_error": 0
-          },
-          {
-            "median_relative_error": null,
-            "query": "headcount_by_branch_salary_band",
-            "reason": "requires_cross_key_link",
-            "status": "unanswerable"
-          },
-          {
-            "median_relative_error": null,
-            "query": "condition_count_by_department_age",
-            "reason": "requires_cross_key_link",
-            "status": "unanswerable"
-          },
-          {
-            "max_relative_error": 1.0,
-            "median_relative_error": 0.0,
-            "query": "headcount_by_branch_joined_year",
-            "release_cells": 63,
-            "source_cells": 64,
-            "status": "answerable",
-            "zero_source_absolute_error": 0
-          }
-        ],
-        "query_count": 10,
-        "retained_ordinary_fraction": 0.9510696404187529,
-        "unanswerable_query_count": 2
-      }
-    },
-    "fix2": {
-      "gate": {
-        "checks": {
-          "approval": false,
-          "relative_error": true,
-          "retained": true,
-          "schema": false,
-          "strict": false
-        },
-        "median_relative_error": 0.0,
-        "passed": false,
-        "query_count": 10,
-        "schema_flags": 1239,
-        "strict_violations": 42,
-        "unanswerable_query_count": 2
-      },
-      "move": {
-        "collision_edges": 5,
-        "collision_units": 4,
-        "inherited_edges": 0,
-        "mirror_pair_collision_units": 1,
-        "moved_edges": 1239,
-        "moved_edges_by_relation": {
-          "age_band": 57,
-          "belongs_to_department": 43,
-          "born_in": 60,
-          "collaborates_with": 190,
-          "graduated_from": 52,
-          "graduated_year": 52,
-          "has_job_title": 56,
-          "has_level": 53,
-          "has_skill": 257,
-          "hometown": 61,
-          "joined_year": 51,
-          "leads_project": 1,
-          "leads_team": 1,
-          "member_of_team": 58,
-          "reports_to": 79,
-          "works_at_branch": 49,
-          "works_in_city": 48,
-          "works_on_project": 71
-        },
-        "moved_edges_per_subject": {
-          "1": 4,
-          "2": 553,
-          "3": 43
-        },
-        "requested_edges": 1200,
-        "single_edge_collision_units": 3,
-        "subjects_over_quota": 43,
-        "subjects_under_quota": 4
-      },
-      "utility": {
-        "exact_ordinary_facts": 11943,
-        "median_relative_error": 0.0,
-        "ordinary_facts": 13182,
-        "queries": [
-          {
-            "max_relative_error": 0.1,
-            "median_relative_error": 0.06666666666666667,
-            "query": "headcount_by_department",
-            "release_cells": 12,
-            "source_cells": 12,
-            "status": "answerable",
-            "zero_source_absolute_error": 0
-          },
-          {
-            "max_relative_error": 0.2619047619047619,
-            "median_relative_error": 0.1451048951048951,
-            "query": "headcount_by_branch_level",
-            "release_cells": 12,
-            "source_cells": 12,
-            "status": "answerable",
-            "zero_source_absolute_error": 0
-          },
-          {
-            "max_relative_error": 1.0,
-            "median_relative_error": 0.0,
-            "query": "headcount_by_department_skill",
-            "release_cells": 628,
-            "source_cells": 651,
-            "status": "answerable",
-            "zero_source_absolute_error": 0
-          },
-          {
-            "max_relative_error": 0.5,
-            "median_relative_error": 0.04,
-            "query": "headcount_by_project",
-            "release_cells": 60,
-            "source_cells": 60,
-            "status": "answerable",
-            "zero_source_absolute_error": 0
-          },
-          {
-            "max_relative_error": 1.0,
-            "median_relative_error": 0.125,
-            "query": "headcount_by_branch_skill",
-            "release_cells": 188,
-            "source_cells": 191,
-            "status": "answerable",
-            "zero_source_absolute_error": 0
-          },
-          {
-            "max_relative_error": 1.0,
-            "median_relative_error": 0.14285714285714285,
-            "query": "headcount_by_branch_hometown",
-            "release_cells": 83,
-            "source_cells": 87,
-            "status": "answerable",
-            "zero_source_absolute_error": 0
-          },
-          {
-            "max_relative_error": 0.5,
-            "median_relative_error": 0.09090909090909091,
             "query": "headcount_by_department_age",
             "release_cells": 82,
             "source_cells": 82,
@@ -1029,21 +834,21 @@
             "status": "unanswerable"
           },
           {
-            "max_relative_error": 1.0,
-            "median_relative_error": 0.1455026455026455,
+            "max_relative_error": 0.5,
+            "median_relative_error": 0.09545454545454546,
             "query": "headcount_by_branch_joined_year",
-            "release_cells": 63,
+            "release_cells": 64,
             "source_cells": 64,
             "status": "answerable",
             "zero_source_absolute_error": 0
           }
         ],
         "query_count": 10,
-        "retained_ordinary_fraction": 0.9060081929904416,
+        "retained_ordinary_fraction": 0.9465574062527835,
         "unanswerable_query_count": 2
       }
     },
-    "fix3": {
+    "fix2": {
       "gate": {
         "checks": {
           "approval": false,
@@ -1052,59 +857,53 @@
           "schema": false,
           "strict": false
         },
-        "median_relative_error": 0.2,
+        "median_relative_error": 0.15384615384615385,
         "passed": false,
         "query_count": 10,
-        "schema_flags": 1824,
-        "strict_violations": 63,
+        "schema_flags": 1200,
+        "strict_violations": 56,
         "unanswerable_query_count": 2
       },
       "move": {
-        "collision_edges": 11,
-        "collision_units": 8,
+        "collision_edges": 0,
+        "collision_units": 0,
         "inherited_edges": 0,
-        "mirror_pair_collision_units": 3,
-        "moved_edges": 1824,
+        "mirror_pair_collision_units": 0,
+        "moved_edges": 1200,
         "moved_edges_by_relation": {
-          "age_band": 83,
-          "belongs_to_department": 83,
-          "born_in": 69,
-          "collaborates_with": 268,
-          "graduated_from": 73,
-          "graduated_year": 76,
-          "has_job_title": 75,
-          "has_level": 78,
-          "has_skill": 380,
-          "heads_department": 1,
-          "hometown": 70,
-          "joined_year": 98,
-          "leads_project": 9,
-          "leads_team": 3,
-          "member_of_team": 83,
-          "reports_to": 109,
-          "works_at_branch": 82,
-          "works_in_city": 82,
-          "works_on_project": 102
+          "age_band": 61,
+          "belongs_to_department": 72,
+          "born_in": 78,
+          "graduated_from": 49,
+          "graduated_year": 73,
+          "has_job_title": 62,
+          "has_level": 54,
+          "has_skill": 338,
+          "hometown": 68,
+          "joined_year": 56,
+          "leads_project": 5,
+          "leads_team": 1,
+          "member_of_team": 59,
+          "works_at_branch": 67,
+          "works_in_city": 70,
+          "works_on_project": 87
         },
         "moved_edges_per_subject": {
-          "1": 1,
-          "2": 7,
-          "3": 559,
-          "4": 33
+          "2": 600
         },
-        "requested_edges": 1800,
-        "single_edge_collision_units": 5,
-        "subjects_over_quota": 33,
-        "subjects_under_quota": 8
+        "requested_edges": 1200,
+        "single_edge_collision_units": 0,
+        "subjects_over_quota": 0,
+        "subjects_under_quota": 0
       },
       "utility": {
-        "exact_ordinary_facts": 11358,
-        "median_relative_error": 0.2,
-        "ordinary_facts": 13182,
+        "exact_ordinary_facts": 10027,
+        "median_relative_error": 0.15384615384615385,
+        "ordinary_facts": 11227,
         "queries": [
           {
-            "max_relative_error": 0.21666666666666667,
-            "median_relative_error": 0.125,
+            "max_relative_error": 0.17777777777777778,
+            "median_relative_error": 0.11388888888888889,
             "query": "headcount_by_department",
             "release_cells": 12,
             "source_cells": 12,
@@ -1112,8 +911,8 @@
             "zero_source_absolute_error": 0
           },
           {
-            "max_relative_error": 0.36363636363636365,
-            "median_relative_error": 0.23757763975155277,
+            "max_relative_error": 0.5,
+            "median_relative_error": 0.23863636363636365,
             "query": "headcount_by_branch_level",
             "release_cells": 12,
             "source_cells": 12,
@@ -1122,16 +921,16 @@
           },
           {
             "max_relative_error": 1.0,
-            "median_relative_error": 0.16666666666666666,
+            "median_relative_error": 0.07692307692307693,
             "query": "headcount_by_department_skill",
-            "release_cells": 594,
+            "release_cells": 606,
             "source_cells": 651,
             "status": "answerable",
             "zero_source_absolute_error": 0
           },
           {
             "max_relative_error": 0.5,
-            "median_relative_error": 0.12,
+            "median_relative_error": 0.08,
             "query": "headcount_by_project",
             "release_cells": 60,
             "source_cells": 60,
@@ -1140,27 +939,27 @@
           },
           {
             "max_relative_error": 1.0,
-            "median_relative_error": 0.2222222222222222,
+            "median_relative_error": 0.2,
             "query": "headcount_by_branch_skill",
-            "release_cells": 187,
+            "release_cells": 185,
             "source_cells": 191,
             "status": "answerable",
             "zero_source_absolute_error": 0
           },
           {
             "max_relative_error": 1.0,
-            "median_relative_error": 0.23529411764705882,
+            "median_relative_error": 0.2,
             "query": "headcount_by_branch_hometown",
-            "release_cells": 80,
+            "release_cells": 83,
             "source_cells": 87,
             "status": "answerable",
             "zero_source_absolute_error": 0
           },
           {
             "max_relative_error": 1.0,
-            "median_relative_error": 0.25,
+            "median_relative_error": 0.16666666666666666,
             "query": "headcount_by_department_age",
-            "release_cells": 80,
+            "release_cells": 78,
             "source_cells": 82,
             "status": "answerable",
             "zero_source_absolute_error": 0
@@ -1179,7 +978,7 @@
           },
           {
             "max_relative_error": 1.0,
-            "median_relative_error": 0.25,
+            "median_relative_error": 0.2,
             "query": "headcount_by_branch_joined_year",
             "release_cells": 63,
             "source_cells": 64,
@@ -1188,7 +987,151 @@
           }
         ],
         "query_count": 10,
-        "retained_ordinary_fraction": 0.8616294947655895,
+        "retained_ordinary_fraction": 0.8931148125055669,
+        "unanswerable_query_count": 2
+      }
+    },
+    "fix3": {
+      "gate": {
+        "checks": {
+          "approval": false,
+          "relative_error": false,
+          "retained": false,
+          "schema": false,
+          "strict": false
+        },
+        "median_relative_error": 0.25,
+        "passed": false,
+        "query_count": 10,
+        "schema_flags": 1800,
+        "strict_violations": 70,
+        "unanswerable_query_count": 2
+      },
+      "move": {
+        "collision_edges": 0,
+        "collision_units": 0,
+        "inherited_edges": 0,
+        "mirror_pair_collision_units": 0,
+        "moved_edges": 1800,
+        "moved_edges_by_relation": {
+          "age_band": 104,
+          "belongs_to_department": 96,
+          "born_in": 103,
+          "graduated_from": 94,
+          "graduated_year": 96,
+          "has_job_title": 94,
+          "has_level": 122,
+          "has_skill": 478,
+          "heads_department": 3,
+          "hometown": 97,
+          "joined_year": 107,
+          "leads_project": 9,
+          "leads_team": 9,
+          "member_of_team": 87,
+          "works_at_branch": 99,
+          "works_in_city": 92,
+          "works_on_project": 110
+        },
+        "moved_edges_per_subject": {
+          "3": 600
+        },
+        "requested_edges": 1800,
+        "single_edge_collision_units": 0,
+        "subjects_over_quota": 0,
+        "subjects_under_quota": 0
+      },
+      "utility": {
+        "exact_ordinary_facts": 9427,
+        "median_relative_error": 0.25,
+        "ordinary_facts": 11227,
+        "queries": [
+          {
+            "max_relative_error": 0.3111111111111111,
+            "median_relative_error": 0.15,
+            "query": "headcount_by_department",
+            "release_cells": 12,
+            "source_cells": 12,
+            "status": "answerable",
+            "zero_source_absolute_error": 0
+          },
+          {
+            "max_relative_error": 1.0,
+            "median_relative_error": 0.3553889613211647,
+            "query": "headcount_by_branch_level",
+            "release_cells": 11,
+            "source_cells": 12,
+            "status": "answerable",
+            "zero_source_absolute_error": 0
+          },
+          {
+            "max_relative_error": 1.0,
+            "median_relative_error": 0.25,
+            "query": "headcount_by_department_skill",
+            "release_cells": 581,
+            "source_cells": 651,
+            "status": "answerable",
+            "zero_source_absolute_error": 0
+          },
+          {
+            "max_relative_error": 1.0,
+            "median_relative_error": 0.12,
+            "query": "headcount_by_project",
+            "release_cells": 59,
+            "source_cells": 60,
+            "status": "answerable",
+            "zero_source_absolute_error": 0
+          },
+          {
+            "max_relative_error": 1.0,
+            "median_relative_error": 0.28421052631578947,
+            "query": "headcount_by_branch_skill",
+            "release_cells": 181,
+            "source_cells": 191,
+            "status": "answerable",
+            "zero_source_absolute_error": 0
+          },
+          {
+            "max_relative_error": 1.0,
+            "median_relative_error": 0.2857142857142857,
+            "query": "headcount_by_branch_hometown",
+            "release_cells": 81,
+            "source_cells": 87,
+            "status": "answerable",
+            "zero_source_absolute_error": 0
+          },
+          {
+            "max_relative_error": 1.0,
+            "median_relative_error": 0.3038461538461539,
+            "query": "headcount_by_department_age",
+            "release_cells": 79,
+            "source_cells": 82,
+            "status": "answerable",
+            "zero_source_absolute_error": 0
+          },
+          {
+            "median_relative_error": null,
+            "query": "headcount_by_branch_salary_band",
+            "reason": "requires_cross_key_link",
+            "status": "unanswerable"
+          },
+          {
+            "median_relative_error": null,
+            "query": "condition_count_by_department_age",
+            "reason": "requires_cross_key_link",
+            "status": "unanswerable"
+          },
+          {
+            "max_relative_error": 1.0,
+            "median_relative_error": 0.3333333333333333,
+            "query": "headcount_by_branch_joined_year",
+            "release_cells": 63,
+            "source_cells": 64,
+            "status": "answerable",
+            "zero_source_absolute_error": 0
+          }
+        ],
+        "query_count": 10,
+        "retained_ordinary_fraction": 0.8396722187583504,
         "unanswerable_query_count": 2
       }
     }
@@ -1196,7 +1139,6 @@
   "employees": 600,
   "graph_density": {
     "added_triples_by_relation": {
-      "collaborates_with": 1356,
       "graduated_year": 600,
       "heads_department": 12,
       "leads_project": 60,
@@ -1205,38 +1147,38 @@
     },
     "before": {
       "mean_multiple_relation_pairs": 0.0,
-      "median_ordinary_degree": 18.0,
+      "median_ordinary_degree": 17.0,
       "multiple_relation_pairs": 0,
       "multiple_relation_pairs_between_subjects": 0,
-      "ordinary_triples": 10518,
+      "ordinary_triples": 9919,
       "subjects": 600,
       "subjects_with_multiple_relations_to_neighbor": 0
     },
-    "collaboration_pairs": 678,
+    "collaboration_pairs": 0,
     "distinct_duplicated_names": 22,
     "names_needing_suffix": 23,
     "people_with_duplicated_names": 45,
     "unresolved_teams": 0,
     "with_collaboration": {
-      "mean_multiple_relation_pairs": 0.5066666666666667,
-      "median_ordinary_degree": 22.0,
-      "multiple_relation_pairs": 304,
-      "multiple_relation_pairs_between_subjects": 3,
-      "ordinary_triples": 13182,
+      "mean_multiple_relation_pairs": 0.49666666666666665,
+      "median_ordinary_degree": 19.0,
+      "multiple_relation_pairs": 298,
+      "multiple_relation_pairs_between_subjects": 0,
+      "ordinary_triples": 11227,
       "subjects": 600,
-      "subjects_with_multiple_relations_to_neighbor": 229
+      "subjects_with_multiple_relations_to_neighbor": 228
     },
     "with_derived": {
       "mean_multiple_relation_pairs": 0.49666666666666665,
-      "median_ordinary_degree": 20.0,
+      "median_ordinary_degree": 19.0,
       "multiple_relation_pairs": 298,
       "multiple_relation_pairs_between_subjects": 0,
-      "ordinary_triples": 11826,
+      "ordinary_triples": 11227,
       "subjects": 600,
       "subjects_with_multiple_relations_to_neighbor": 228
     }
   },
-  "plan_sha256": "96ad58bf8d0bb77d11df80206f586aa451a9b1b5b6e4f4d2a8e915b8ae43cb3d",
+  "plan_sha256": "6430194410893acdb0380ba2e0aefca1340fdacf2ae69ab214111b2b7d90eca0",
   "seed": 101,
   "variant": "standard"
 }

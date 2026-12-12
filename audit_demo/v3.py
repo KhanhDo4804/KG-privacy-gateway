@@ -126,7 +126,7 @@ class Workspace:
 
     def folder(self, seed: int) -> Path:
         if seed not in SEEDS:
-            raise DataError("Seed không thuộc bộ dữ liệu Minh Hòa v3.")
+            raise DataError("Seed không thuộc bộ dữ liệu công ty giả lập v3.")
         return self.root / str(seed)
 
     def index(self, seed: int) -> dict:
@@ -450,7 +450,7 @@ def create_v3_router(service, ensure_local) -> APIRouter:
         actor = role(request, "steward")
         ensure_local(request)
         if payload.relation not in REGULAR_RELATIONS | SENSITIVE_RELATIONS:
-            raise DataError("Quan hệ ngoài danh mục Minh Hòa v3.")
+            raise DataError("Quan hệ ngoài danh mục công ty giả lập v3.")
         release, _ = workspace.graphs(payload.seed, "L3", "none")
         samples = sorted({tail for _, relation, tail in release["triples"] if relation == payload.relation})[:4]
         scope = {"seed": payload.seed, "relation": payload.relation}

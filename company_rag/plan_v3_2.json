@@ -765,7 +765,6 @@
       "works_on_project",
       "has_skill",
       "joined_year",
-      "reports_to",
       "hometown",
       "born_in",
       "graduated_from"
@@ -809,7 +808,7 @@
     "collaboration": {
       "relation": "collaborates_with",
       "status": "approved",
-      "enabled": true,
+      "enabled": false,
       "symmetric": true,
       "rule": "Ghép trưởng dự án với từng thành viên khác trong projects[].members. Khử trùng trên cặp nhân viên vô hướng qua các dự án, rồi xuất một triple theo mỗi chiều."
     }

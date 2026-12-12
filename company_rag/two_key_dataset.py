@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -21,10 +21,28 @@ PRIVATE_ROOT = ROOT / "data/private"
 DEFAULT_OUTPUT = PRIVATE_ROOT / "company_v3_2"
 VERSION = "3.2.0"
 STANDARD = "standard"
+# v3.3 is a structural variant of v3.2: the same source, public KG and MOVE, with seven organisational
+# relations also exported in the reverse direction. It has its own plan and its own data folder.
+INVERSE = "inverse"
+INVERSE_PLAN = Path(__file__).with_name("plan_v3_3.json")
+INVERSE_OUTPUT = PRIVATE_ROOT / "company_v3_3"
+INVERSE_VERSION = "3.3.0"
+
+
+def plan_path(variant):
+    return INVERSE_PLAN if variant == INVERSE else PLAN
+
+
+def version_for(variant):
+    return INVERSE_VERSION if variant == INVERSE else VERSION
 
 
 def dataset_configuration(plan, seed, variant):
     corpora = plan["move"]["corpora"]
+    if variant == INVERSE:
+        if "inverse_relations" not in plan["release"] or seed not in (plan["default_seed"], *plan["sensitivity_seeds"]):
+            raise ValueError("Seed hoặc kế hoạch không thuộc biến thể hai chiều v3.3.")
+        return plan, corpora
     if variant == STANDARD:
         if seed not in (plan["default_seed"], *plan["sensitivity_seeds"]):
             raise ValueError("Seed không có trong kế hoạch Minh Hòa v3.2.")
@@ -40,6 +58,8 @@ def dataset_configuration(plan, seed, variant):
 
 
 def destination_for(seed, variant):
+    if variant == INVERSE:
+        return INVERSE_OUTPUT / str(seed)
     return DEFAULT_OUTPUT / str(seed) if variant == STANDARD else DEFAULT_OUTPUT / variant / str(seed)
 
 
@@ -64,6 +84,7 @@ class BaseRelease:
     identities: list[dict]
     density: dict
     ordinary_relations: set[str]
+    inverses: dict = field(default_factory=dict)
 
 
 def build_base(source, plan, seed):
@@ -73,7 +94,8 @@ def build_base(source, plan, seed):
     masked = {row["employee_id"]: row["masked_key"] for row in identities}
     people = source["employees"]
     entities = {row["id"]: row["type"] for row in source["entities"]}
-    base = {triple for person in people for triple in ordinary_facts(person)}
+    kept = set(definition["ordinary_relations"])
+    base = {triple for person in people for triple in ordinary_facts(person) if triple[1] in kept}
     derived, unresolved = derived_ordinary_facts(source)
     definitions = definition["derived_ordinary_relations"]
     if any(head not in named or entities.get(tail) != definitions[relation]["expected_tail_type"]
@@ -86,6 +108,13 @@ def build_base(source, plan, seed):
         regular_relations.add(definition["collaboration"]["relation"])
     if not {relation for _, relation, _ in ordinary} <= regular_relations:
         raise ValueError("Danh mục quan hệ thường không khớp kế hoạch.")
+    inverses = definition.get("inverse_relations", {})
+    if set(inverses) - regular_relations or set(inverses.values()) & (regular_relations | set(definition["sensitive_relations"])):
+        raise ValueError("Quan hệ chiều ngược trùng tên hoặc không có chiều xuôi trong kế hoạch.")
+    forward = ordinary
+    reverse = {(tail, inverses[relation], head) for head, relation, tail in forward if relation in inverses}
+    ordinary = forward | reverse
+    regular_relations |= set(inverses.values())
 
     roles = {key: "value" for key in entities}
     for keys, role in ((named.values(), "identified"), (masked.values(), "masked")):
@@ -99,19 +128,22 @@ def build_base(source, plan, seed):
     sensitive = {(masked[head], relation, tail) for person in people
                  for head, relation, tail in sensitive_facts(person)}
     hierarchy = set(map(tuple, source["hierarchy_triples"]))
-    triples = sorted(sensitive | hierarchy | {(named[head], relation, named.get(tail, tail))
+    triples = sorted(sensitive | hierarchy | {(named.get(head, head), relation, named.get(tail, tail))
                                               for head, relation, tail in ordinary})
     used = set(named.values()) | set(masked.values()) | {node for h, _, t in triples for node in (h, t)}
     nodes = [{"id": key, "label": key, "type": entities[key], "key_role": roles[key]} for key in sorted(used)]
     subjects = set(named)
     density = {"before": graph_density(base, subjects), "with_derived": graph_density(base | derived, subjects),
-               "with_collaboration": graph_density(ordinary, subjects), "unresolved_teams": unresolved,
+               "with_collaboration": graph_density(forward, subjects), "unresolved_teams": unresolved,
                "added_triples_by_relation": Counter(relation for _, relation, _ in derived | collaboration),
                "collaboration_pairs": len(collaboration) // 2,
                "distinct_duplicated_names": sum(count > 1 for count in names.values()),
                "people_with_duplicated_names": sum(count for count in names.values() if count > 1),
                "names_needing_suffix": len(people) - len(names)}
-    return BaseRelease(nodes, triples, identities, density, regular_relations)
+    if inverses:
+        density["with_inverse"] = graph_density(ordinary, subjects)
+        density["added_inverse_triples_by_relation"] = Counter(relation for _, relation, _ in reverse)
+    return BaseRelease(nodes, triples, identities, density, regular_relations, dict(inverses))
 
 
 def move_pools(base):
@@ -181,7 +213,8 @@ def apply_move(base, pools, seed, corpus, parameters, inherited=None):
 
 
 def check_reference(plan, seed, variant, files):
-    pins = plan["reference_inputs"]["company_v3_1_artifact_sha256"].get(str(seed), {}) if variant == STANDARD else {}
+    pins = (plan["reference_inputs"]["company_v3_1_artifact_sha256"].get(str(seed), {})
+            if variant in (STANDARD, INVERSE) else {})
     if any(fingerprint(files[name])["sha256"] != digest for name, digest in pins.items()):
         raise ValueError("Dữ liệu nguồn hoặc KG công khai không khớp các mốc SHA-256 v3.1.")
 
@@ -220,7 +253,7 @@ def build_artifacts(seed, variant, plan_raw, geography_raw):
     files = {"plan.json": plan_raw, "geography.json": geography_raw,
              **{name: json_bytes(value) for name, value in objects.items()}}
     check_reference(plan, seed, variant, files)
-    manifest = {"dataset": DATASET, "profile": "v3", "version": VERSION, "seed": seed, "variant": variant,
+    manifest = {"dataset": DATASET, "profile": "v3", "version": version_for(variant), "seed": seed, "variant": variant,
                 "employees": len(source["employees"]), "corpora": sorted(corpora),
                 "requirement_change": plan["requirement_change"], "plan_sha256": sha256(plan_raw).hexdigest(),
                 "geography_sha256": sha256(geography_raw).hexdigest(),
@@ -241,8 +274,9 @@ def read_dataset(data_dir):
     if not manifest_path.resolve().is_relative_to(root):
         raise ValueError("Manifest nằm ngoài thư mục dữ liệu v3.2.")
     manifest = json.loads(manifest_path.read_bytes())
-    if (manifest.get("dataset"), manifest.get("profile"), manifest.get("version")) != (DATASET, "v3", VERSION):
-        raise ValueError("Manifest không thuộc dữ liệu Minh Hòa v3.2.")
+    if (manifest.get("dataset"), manifest.get("profile"), manifest.get("version")) != (
+            DATASET, "v3", version_for(manifest.get("variant"))):
+        raise ValueError("Manifest không thuộc dữ liệu Minh Hòa v3.2 hoặc v3.3.")
     if type(manifest.get("seed")) is not int or not isinstance(manifest.get("variant"), str):
         raise ValueError("Manifest thiếu seed hoặc biến thể.")
     corpora = manifest["corpora"]
@@ -271,7 +305,7 @@ def read_dataset(data_dir):
 
 
 def generate(seed=None, out=None, variant=STANDARD):
-    plan_raw = PLAN.read_bytes()
+    plan_raw = plan_path(variant).read_bytes()
     if seed is None:
         seed = json.loads(plan_raw)["default_seed"]
     destination = private_path(out if out is not None else destination_for(seed, variant))
