@@ -2,6 +2,8 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { PEOPLE, evaluatePerson, hitCount } from "./data";
 import AdminLayout from "./AdminLayout";
 import EvidenceGraph from "./EvidenceGraph";
+import FullMaskGateTable from "./FullMaskGateTable";
+import { readFullThreshold } from "./gates";
 
 const METRICS = [
   { label: "Nối đúng · PPR mạnh nhất", value: "61 / 600", note: "ρ 10,17% · Wilson 8,00–12,84%", color: "#B91C1C" },
@@ -134,6 +136,8 @@ export default function AdminRun() {
           </div>
         </section>
       </div>
+
+      <FullMaskGateTable threshold={readFullThreshold()} />
     </AdminLayout>
   );
 }

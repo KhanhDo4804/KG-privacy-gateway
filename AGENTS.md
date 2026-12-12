@@ -30,6 +30,9 @@ Backend (`audit_demo/`, `risk_engine/`, `company_rag/`) giữ nguyên để làm
   CSV xuất ra hay prompt LLM.
 - Không chỉnh bộ sinh hay ngưỡng theo kết quả chấm. Không tạo kết quả LLM giả; chưa chạy thì ghi
   `pending`.
+  - Ngoại lệ duy nhất, ngày 12/12/2026, sau khi đã xem kết quả: cổng bản che hết đổi sang ngưỡng %
+    (cận trên Wilson 95% của tỉ lệ đoán đúng top-1 ≤ 9%, không truy vấn nào mất). Lý do và cổng cũ:
+    `reports/v3/phase_FM.md`. Quy tắc trên vẫn áp dụng cho mọi thứ khác, kể cả ngưỡng 9% này từ nay về sau.
 - Mọi lời gọi LLM đi qua `llm_client/` (provider mặc định: OpenRouter; không dùng model local). Không gọi trực tiếp SDK của nhà
   cung cấp ở chỗ khác.
 - Minh Hòa v3.2 phát hành theo corpus hai khóa. `ANO_` là khóa nhạy cảm `m_v`, node tên là

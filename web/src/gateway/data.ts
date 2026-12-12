@@ -1,6 +1,7 @@
 // Dữ liệu trình diễn cho giao diện Gateway khi chưa nối API.
 // Số liệu nghiên cứu lấy từ báo cáo Phase N, UI7, FM và README (seed 4242).
 // Tên người, các lần kiểm định và điểm từng người là dữ liệu minh họa.
+// Cổng phát hành và số của thang Fix bản che hết nằm ở gates.ts.
 
 export type DataType = "two" | "full";
 
@@ -8,57 +9,18 @@ export interface ExposedRow { code: string; attrs: string; cause: string }
 export interface Factor { name: string; share: number; count: string }
 export interface FixStep { label: string; value: string; note: string }
 
-/** Trạng thái cổng sau Fix. "pending": chưa có số thật thì không được hiện Đạt hay Chưa đạt. */
-export type GateStatus = "pass" | "fail" | "pending";
-
+/** Phần mô tả của một lần kiểm định. Số %, Đạt / Chưa đạt và kết quả Fix lấy từ gates.outcomeFor. */
 export interface CheckResult {
-  /** Xét theo RELEASE_GATES của loại dữ liệu; "pending" khi chưa có số thật. Bản che hết: reports/v3/phase_FM.md. */
-  gateAfterFix: GateStatus;
-  pendingNote?: string;
   /** Gợi ý hiện sau Fix khi bản vẫn Chưa đạt. */
   failHint?: string;
-  pctBefore: string;
-  pctAfter: string;
-  countBefore: string;
-  countAfter: string;
   rows: ExposedRow[];
   more: string;
   factorTitle: string;
   factors: Factor[];
-  fixSteps: FixStep[];
   fixHint: string;
   explainBefore: string;
   explainAfter: string;
 }
-
-// Cổng phát hành, chốt ngày 12/12/2026 (docs/GATEWAY_APP.md mục 6). Chỉ có Đạt / Chưa đạt.
-// "Chỉ che nhạy cảm" theo đúng policy.release_gate trong company_rag/plan_v3_2.json.
-// "Che hết" theo cổng kỹ thuật của luồng thẩm định che hết (báo cáo UI7).
-export interface ReleaseGate { label: string; conditions: string[]; short: string }
-
-export const RELEASE_GATES: Record<DataType, ReleaseGate> = {
-  two: {
-    label: "Chỉ che nhạy cảm",
-    conditions: [
-      "0 vi phạm luật một node trung gian",
-      "0 cờ kiểm tra schema G",
-      "Giữ ít nhất 85% fact thường",
-      "Sai số trung vị của truy vấn nghiệp vụ ≤ 20%",
-    ],
-    short: "0 vi phạm · 0 cờ schema · giữ ≥ 85% fact thường · sai số trung vị ≤ 20%",
-  },
-  full: {
-    label: "Che hết",
-    conditions: [
-      "Phương pháp cấu trúc mạnh nhất không đoán đúng nhiều hơn kỳ vọng đoán ngẫu nhiên hai bước",
-      "Mọi truy vấn nghiệp vụ còn trả lời được: sai số trung vị ≤ 20% hoặc trả lời ở mức gộp",
-    ],
-    short: "không đúng hơn đoán ngẫu nhiên hai bước · mọi truy vấn còn trả lời được",
-  },
-};
-
-export const RELEASE_GATE_NOTE =
-  "% người có thể bị nhận ra chỉ để tham khảo, không quyết định Đạt. Chưa đạt thì Fix hoặc gửi ngoại lệ cho Bảo vệ dữ liệu duyệt.";
 
 export const DEMO_FILES: Record<DataType, string> = {
   two: "ban_nhap_hai_khoa.tsv",
@@ -67,11 +29,6 @@ export const DEMO_FILES: Record<DataType, string> = {
 
 export const CHECKS: Record<DataType, CheckResult> = {
   two: {
-    gateAfterFix: "pass",
-    pctBefore: "10,2%",
-    pctAfter: "0%",
-    countBefore: "61 trên 600 nhân viên",
-    countAfter: "0 trên 600 nhân viên",
     rows: [
       { code: "ANO_00393", attrs: "Phòng ban, dự án, nhóm", cause: "Cạnh thường bị gắn nhầm vào mã ẩn danh" },
       { code: "ANO_00117", attrs: "Dự án, chức danh", cause: "Cạnh thường bị gắn nhầm vào mã ẩn danh" },
@@ -86,25 +43,14 @@ export const CHECKS: Record<DataType, CheckResult> = {
       { name: "Dự án", share: 0, count: "làm dự án · dự án có thành viên" },
       { name: "Nhóm", share: 0, count: "thuộc nhóm · nhóm có thành viên" },
     ],
-    fixSteps: [
-      { label: "Đã chuyển về node có tên", value: "1.959 fact thường", note: "Phát hiện bằng kiểm tra schema theo chính sách" },
-      { label: "Người có thể bị nhận ra", value: "10,2% → 0%", note: "61 → 0 trên 600 nhân viên" },
-      { label: "Fact thường giữ lại", value: "100%", note: "Không mất thông tin nghiệp vụ" },
-    ],
     fixHint: "Fix chuyển các fact thường đang nằm trên mã ẩn danh về node có tên.",
     explainBefore:
       "Bản này che đúng thông tin sức khỏe và lương, nhưng pipeline đã gắn nhầm một số thông tin thường như phòng ban, dự án vào mã ẩn danh. Vì chung phòng ban, chung dự án với node có tên, mã ẩn danh bị nối lại về đúng người: khoảng 61 trên 600 nhân viên có thể bị lộ sức khỏe hoặc dải lương. Bấm Fix để đưa thông tin thường về đúng chỗ.",
     explainAfter:
       "Sau Fix, mọi thông tin thường đã về đúng node có tên. Không còn mã ẩn danh nào bị nối với người thật bằng 9 phương pháp. Bản đã sửa đạt ngưỡng, bạn có thể xuất.",
   },
-  // Số sau Fix: reports/v3/phase_FM.md, seed 4242, KG công khai mức vừa. Thang Fix không đạt cổng che hết.
   full: {
-    gateAfterFix: "fail",
     failHint: "Có thể bớt trường gửi đi, chuyển sang dữ liệu chỉ che nhạy cảm, hoặc gửi yêu cầu ngoại lệ.",
-    pctBefore: "32,7%",
-    pctAfter: "3,7%",
-    countBefore: "196 trên 600 nhân viên",
-    countAfter: "22 trên 600 nhân viên · đoán ngẫu nhiên ≈ 8",
     rows: [
       { code: "ANO_00145", attrs: "Kỹ năng hiếm, năm vào làm, chức danh", cause: "Tổ hợp giá trị trùng với một hồ sơ trong KG công khai" },
       { code: "ANO_00512", attrs: "Chức danh, dự án", cause: "Tổ hợp giá trị trùng với một hồ sơ trong KG công khai" },
@@ -121,17 +67,11 @@ export const CHECKS: Record<DataType, CheckResult> = {
       { name: "Phòng ban", share: 21, count: "62 người" },
       { name: "Dự án", share: 19, count: "57 người" },
     ],
-    fixSteps: [
-      { label: "Bước 1 · Tổng quát hóa", value: "4,2%", note: "25 người · kỹ năng → nhóm kỹ năng, nhóm → phòng ban, năm → khoảng 3 năm" },
-      { label: "Bước 2 · Lược bỏ giá trị hiếm", value: "3,7%", note: "22 người · bỏ giá trị chỉ 1–2 hồ sơ công khai có" },
-      { label: "Truy vấn nghiệp vụ", value: "6 đúng · 3 gộp · 0 mất", note: "Ba truy vấn theo kỹ năng và năm vào làm trả lời ở mức gộp" },
-      { label: "Giữ nguyên giá trị chi tiết", value: "47%", note: "Phần còn lại đã được gộp lên mức chung hơn hoặc lược bỏ" },
-    ],
-    fixHint: "Fix tổng quát hóa trước, chưa đủ thì lược bỏ giá trị hiếm.",
+    fixHint: "Fix tổng quát hóa trước, chưa đủ thì lược bỏ giá trị hiếm. Dừng ở bước đầu tiên Đạt.",
     explainBefore:
       "Bản này không còn tên ai, nhưng tổ hợp kỹ năng, chức danh và năm vào làm vẫn khớp với hồ sơ trong KG công khai. Khoảng 196 trên 600 nhân viên có thể bị nhận ra cùng thông tin nhạy cảm của họ. Fix sẽ tổng quát hóa các trường này trước, chưa đủ thì bỏ các giá trị hiếm.",
     explainAfter:
-      "Fix đã chạy hai bước: tổng quát hóa rồi lược bỏ giá trị hiếm. Số người còn bị nhận ra sau mỗi bước sẽ hiện ở đây khi có kết quả chạy thật.",
+      "Fix chạy theo thang: tổng quát hóa, chưa đạt thì lược bỏ giá trị hiếm.",
   },
 };
 

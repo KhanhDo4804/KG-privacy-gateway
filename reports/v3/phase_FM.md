@@ -1,9 +1,14 @@
 # Phase FM · Thang Fix hai bước cho bản che hết
 
-Ngày 12/12/2026. Cổng che hết đã chốt trước khi chạy ([`docs/GATEWAY_APP.md`](../../docs/GATEWAY_APP.md) mục 6).
-Lần chạy này không đổi cổng, bộ sinh dữ liệu hay KG công khai.
+Ngày 12/12/2026. Thang Fix được chấm theo cổng che hết đã chốt trước khi chạy. Lần chạy không đổi bộ sinh dữ
+liệu hay KG công khai.
 
-## Kết luận
+> **Cổng đã đổi sau khi xem kết quả.** Cùng ngày, **sau khi đã thấy kết quả dưới đây**, người dùng chốt một cổng
+> mới cho bản che hết: cổng theo % (mục [Cổng theo %](#cổng-theo-)). Theo cổng mới, cả hai seed **Đạt sau bước 1**.
+> Vì cổng mới được chọn sau khi đã thấy số, kết quả Đạt **không phải** kết quả của một phép thử đặt trước. Mục
+> "Kết luận" ngay dưới đây là kết luận theo cổng đặt trước, giữ nguyên để đối chiếu.
+
+## Kết luận theo cổng đặt trước
 
 **Chưa đạt ở cả hai seed.** Ở mức vừa (mức chính), sau bước 1 và sau bước 2, phương pháp cấu trúc mạnh nhất
 (PPR) vẫn đoán đúng nhiều hơn kỳ vọng đoán ngẫu nhiên hai bước khoảng 2,7–3,2 lần. Phần truy vấn của cổng
@@ -149,9 +154,84 @@ Seed 7 cho số gần như trùng: kỹ năng 222,1, năm 70,1, chức danh 38,5
 
 **Hệ quả.** Với KG công khai này, bước 1 tác động gần như **bỏ hẳn** kỹ năng và năm vào làm khỏi tầm của kẻ tấn
 công, chứ không chỉ làm các giá trị thô hơn. Cổng so với kỳ vọng tính trên chính bản đang chấm, nên mốc so sánh
-tăng cùng lúc với việc phương pháp mạnh nhất giảm. Đây đúng là cổng đã chốt; không đổi gì.
+tăng cùng lúc với việc phương pháp mạnh nhất giảm. Đây là một lý do để đổi sang cổng theo % (mục dưới).
+
+## Cổng theo %
+
+### Quyết định
+
+- Ngày **12/12/2026**, **sau khi đã xem kết quả Phase FM ở trên**, người dùng chốt cổng mới cho bản che hết.
+  Bản che hết **Đạt** khi cả hai điều kiện đều đúng:
+  1. **Cận trên Wilson 95%** của tỉ lệ đoán đúng top-1 của phương pháp cấu trúc mạnh nhất **≤ ngưỡng**. Ngưỡng
+     mặc định là 9%. Bảo vệ dữ liệu chỉ được đặt chặt hơn, tức ≤ 9%.
+  2. **Không truy vấn nào trong 9 truy vấn bị mất.** Trả lời đúng hoặc ở mức gộp đều được.
+- Không đạt một trong hai thì **Chưa đạt**. Phương pháp mạnh nhất là phương pháp đoán đúng nhiều người nhất
+  trong 6 phương pháp cấu trúc; cùng mẫu 600 người nên cũng là phương pháp có cận trên lớn nhất.
+- **Cổng cũ** (không đúng nhiều hơn kỳ vọng đoán ngẫu nhiên hai bước) **không còn là cổng**. Nó vẫn hiện thành
+  số tham khảo trong báo cáo này và trên màn admin.
+- **Giữ nguyên:**
+  - cổng của bản chỉ che nhạy cảm (`release_gate` của plan v3.2) và mọi ngưỡng khác;
+  - thang Fix; không chạy thêm biến thể nào;
+  - số liệu: cổng mới được xét lại trên `full_mask_ladder_<seed>.json` có sẵn, **không chấm lại**.
+
+### Lý do đổi cổng
+
+Cổng cũ so số người bị đoán đúng với kỳ vọng của một lần đoán ngẫu nhiên trên **chính bản đang chấm**. Như mục
+trên cho thấy, mốc này thay đổi theo cách sửa: bước 1 làm nhóm hai bước nhỏ đi, nên mốc tăng từ 0,5 lên khoảng 8.
+Mốc không cố định thì khó giải thích cho người dùng và khó so sánh giữa các bản. Cổng mới dùng một mốc cố định do
+Bảo vệ dữ liệu đặt, và xét cận trên của khoảng tin cậy để tính đến sai số do mẫu chỉ có 600 người.
+
+### Nguồn mốc 9% và hạn chế
+
+- EMA Policy 0070 và Health Canada PRCI (Public Release of Clinical Information) khuyến nghị ngưỡng rủi ro
+  **0,09** khi công bố công khai dữ liệu lâm sàng. Mốc này tương đương mỗi người lẫn trong một nhóm khoảng 11
+  người (1 / 0,09).
+- **Hạn chế:** EMA đo rủi ro theo kích thước nhóm người trùng thông tin. Đồ án đo tỉ lệ đoán đúng top-1 trên đồ
+  thị bằng 9 phương pháp của bài báo. Hai cách đo khác nhau, nên 9% ở đây chỉ là **mốc tham chiếu**, không phải
+  chuẩn bắt buộc, và không có nghĩa là bản dữ liệu đạt yêu cầu của EMA hay Health Canada.
+- Tỉ lệ đoán đúng của 9 phương pháp là **cận dưới** của rủi ro: kẻ tấn công có thể dùng cách khác mạnh hơn. Score
+  và tỉ lệ không phải xác suất tái định danh của một người cụ thể.
+- **Nhạy với seed quanh mốc 9%:** ở mức thấp, bản gốc seed 7 đạt (cận trên 8,76%) nhưng bản gốc seed 4242 không
+  đạt (9,51%). Hai seed sinh từ cùng một bộ sinh và cùng một cách che, nhưng cho kết luận ngược nhau. Vì vậy một
+  kết quả có cận trên gần 9% không đủ để kết luận chắc chắn; nên chạy thêm seed trước khi dựa vào nó.
+
+### Kết quả theo cổng mới
+
+Ngưỡng 9%. Nguồn: [`full_mask_gate_percent.json`](full_mask_gate_percent.json), xét lại từ hai báo cáo thang Fix.
+"Cổng cũ" là kết quả theo cổng đặt trước, chỉ để tham khảo.
+
+| Seed | Bản | Mức | Mạnh nhất · đúng | Cận trên Wilson 95% | Truy vấn đúng/gộp/mất | Cổng mới (≤ 9%) | Cổng cũ (tham khảo) |
+|---|---|---|---|---:|---|---|---|
+| 4242 | Gốc | thấp | Adamic–Adar · 43 | 9,51% | 9/0/0 | Chưa đạt | Chưa đạt |
+| 4242 | Gốc | **vừa** | Jaccard · 196 | 36,52% | 9/0/0 | Chưa đạt | Chưa đạt |
+| 4242 | Gốc | cao | Jaccard · 407 | 71,45% | 9/0/0 | Chưa đạt | Chưa đạt |
+| 4242 | Sau bước 1 | thấp | Jaccard · 5 | 1,94% | 6/3/0 | Đạt | Đạt |
+| 4242 | Sau bước 1 | **vừa** | PPR · 25 | 6,08% | 6/3/0 | **Đạt** | Chưa đạt |
+| 4242 | Sau bước 1 | cao | PPR · 27 | 6,47% | 6/3/0 | Đạt | Chưa đạt |
+| 4242 | Sau bước 2 | thấp | PPR · 6 | 2,16% | 6/3/0 | Đạt | Chưa đạt |
+| 4242 | Sau bước 2 | **vừa** | PPR · 22 | 5,49% | 6/3/0 | Đạt | Chưa đạt |
+| 4242 | Sau bước 2 | cao | PPR · 25 | 6,08% | 6/3/0 | Đạt | Chưa đạt |
+| 7 | Gốc | thấp | Adamic–Adar · 39 | 8,76% | 9/0/0 | Đạt | Chưa đạt |
+| 7 | Gốc | **vừa** | Adamic–Adar · 195 | 36,35% | 9/0/0 | Chưa đạt | Chưa đạt |
+| 7 | Gốc | cao | Jaccard · 382 | 67,42% | 9/0/0 | Chưa đạt | Chưa đạt |
+| 7 | Sau bước 1 | thấp | Jaccard · 10 | 3,04% | 6/3/0 | Đạt | Chưa đạt |
+| 7 | Sau bước 1 | **vừa** | PPR · 27 | 6,47% | 6/3/0 | **Đạt** | Chưa đạt |
+| 7 | Sau bước 1 | cao | PPR · 30 | 7,05% | 6/3/0 | Đạt | Chưa đạt |
+| 7 | Sau bước 2 | thấp | Jaccard · 10 | 3,04% | 6/3/0 | Đạt | Chưa đạt |
+| 7 | Sau bước 2 | **vừa** | PPR · 23 | 5,69% | 6/3/0 | Đạt | Chưa đạt |
+| 7 | Sau bước 2 | cao | PPR · 26 | 6,27% | 6/3/0 | Đạt | Chưa đạt |
+
+- **Thang dừng ở bước 1 ở cả hai seed** (mức vừa là mức chính). Bước 2 không cần chạy.
+- Bản sau bước 1 đạt cổng mới ở cả ba mức KG công khai của cả hai seed. Ở mức cao, seed 7 có cận trên 7,05%, sát
+  mốc 9% nhất.
+- **Bản gốc seed 7 ở mức thấp đạt cổng mới** (8,76%), còn seed 4242 ở mức thấp thì không (9,51%). Mức thấp không
+  phải mức chính, nên không đổi kết luận. Nhưng hai số này cho thấy kết quả gần mốc 9% có thể đổi chiều chỉ vì
+  seed.
+- Nếu Bảo vệ dữ liệu đặt ngưỡng chặt hơn: ở ngưỡng 6% thì bước 1 của seed 4242 Chưa đạt (6,08%) và thang đi tiếp
+  sang bước 2 (5,49%, Đạt). Ở ngưỡng 5% thì không bước nào Đạt.
 
 ## Lưu ý
+
 - **Đáp án chỉ dùng trong vùng tin cậy.** `deal.Evaluator` đọc bảng ánh xạ và `public_identity` từ
   `data/private/`. Báo cáo `full_mask_ladder_<seed>.json` chỉ có số tổng hợp. Test kiểm tra báo cáo không chứa
   `ANO_`, `PUB_` hay mã nhân viên.
@@ -164,15 +244,17 @@ tăng cùng lúc với việc phương pháp mạnh nhất giảm. Đây đúng 
 
 | Tệp | Nội dung |
 |---|---|
-| `risk_engine/full_mask_ladder.py` | Thang Fix và lệnh chạy |
-| `tests/test_full_mask_ladder.py` | 8 test: đếm hồ sơ `PUB_`, chỉ bỏ giá trị có 1–2 hồ sơ, giữ quan hệ nhạy cảm và cạnh danh mục, bước 2 chạy trên bản bước 1, dừng ở bước đầu tiên đạt cổng tại mức vừa, báo cáo không có mã |
+| `risk_engine/full_mask_ladder.py` | Thang Fix, lệnh chạy, hàm `percent_gate` và lệnh `--regate` (xét cổng theo % trên báo cáo có sẵn) |
+| `tests/test_full_mask_ladder.py` | 14 test: đếm hồ sơ `PUB_`, chỉ bỏ giá trị có 1–2 hồ sơ, giữ quan hệ nhạy cảm và cạnh danh mục, bước 2 chạy trên bản bước 1, dừng ở bước đầu tiên đạt cổng tại mức vừa; cổng theo %: biên đúng 9%, có truy vấn mất thì Chưa đạt, chỉ cho ngưỡng ≤ 9%, `regate` khớp tệp đã lưu; báo cáo không có mã |
 | `reports/v3/full_mask_ladder_4242.json` | SHA-256 `2dc8ccf7430fabbf9cb4f0f231dd8189bcf5cbba10ef4d23758e8acceb41fc57` |
 | `reports/v3/full_mask_ladder_7.json` | SHA-256 `784d0180da13f7fac6331c9400c3e9081b4f8910daca38a365511c7f84759ddc` |
+| `reports/v3/full_mask_gate_percent.json` | Cổng theo % (9%) xét lại trên hai tệp trên; ghi SHA-256 nội dung của từng tệp thang Fix. SHA-256 `ff50bdafc20a246a5f3ce2898a329bfdbf167b68949b3ca82f0fcaecb91847e8` |
 
 ## Lệnh tái lập
 
 ```powershell
 .\.venv\Scripts\python.exe -m risk_engine.full_mask_ladder --seed 4242 --seed 7
+.\.venv\Scripts\python.exe -m risk_engine.full_mask_ladder --regate --seed 4242 --seed 7   # cổng theo %, không chấm lại
 .\.venv\Scripts\python.exe -m unittest tests.test_full_mask_ladder -v
 ```
 
@@ -184,10 +266,14 @@ Cần dữ liệu v3.1 của seed 4242 và 7 trong `data/private/company_v3_1/`,
   danh là giá trị còn lại nối mã với nhiều hồ sơ nhất (trung bình 38 hồ sơ mỗi chức danh).
 - Một thang có chức danh (ví dụ chức danh → nhóm chức danh hoặc → cấp bậc) phải được **đặt trước**: ghi rõ
   bước, danh mục cha, thứ tự và cổng trước khi chấm. Sau đó chạy như **một thí nghiệm mới** với báo cáo riêng.
-- Kết luận của lần này **không đổi**: bản che hết sau Fix theo thang đã chốt là **Chưa đạt** ở cả hai seed.
+- Kết luận theo cổng đặt trước **không đổi**: bản che hết sau Fix là **Chưa đạt** ở cả hai seed. Theo cổng theo %
+  chốt sau, bản sau bước 1 Đạt. Thang có chức danh không cần cho cổng mới, nhưng vẫn là hướng giảm rủi ro thêm.
 
 ## Giao diện
 
-Cổng nhân viên (`web/src/gateway/data.ts`) đã cập nhật theo kết quả này ngày 12/12/2026:
-- bản che hết sau Fix ghi **Chưa đạt** (`gateAfterFix: "fail"`), nút Xuất vẫn khóa;
-- số hiển thị lấy từ mức vừa, seed 4242.
+Cổng nhân viên và màn admin cập nhật ngày 12/12/2026 theo cổng theo % (`web/src/gateway/gates.ts`):
+- bản che hết hiện tỉ lệ đoán đúng kèm khoảng tin cậy 95% và mốc "cận trên ≤ 9%"; trước Fix **Chưa đạt**, sau Fix
+  **Đạt** ở bước 1 (4,2%, khoảng 2,8–6,1%), nút Xuất mở;
+- số lấy từ mức vừa, seed 4242;
+- ngưỡng do Bảo vệ dữ liệu đặt ở `/admin/policy` (chỉ ≤ 9%, mỗi lần đổi ghi nhật ký); nhân viên chỉ xem;
+- dashboard và chi tiết kiểm định có bảng thang Fix theo cổng mới, kèm cổng cũ làm số tham khảo.

@@ -33,6 +33,8 @@ theo đúng bản mẫu này.
 | `AdminPublicKG.tsx`, `PublicKgGraph.tsx` | `/admin/public-kg`; đồ thị toàn cảnh vẽ bằng **Sigma.js + graphology**, bố cục ForceAtlas2 |
 | `AdminPolicy.tsx` | `/admin/policy` |
 | `data.ts` | **Toàn bộ dữ liệu mẫu** (chưa nối API) và hàm `evaluatePerson` tính điểm minh họa cho 9 phương pháp |
+| `gates.ts` | Cổng phát hành của hai loại dữ liệu, số thật của thang Fix bản che hết, ngưỡng và nhật ký đổi ngưỡng |
+| `FullMaskGateTable.tsx` | Bảng thang Fix bản che hết theo cổng mới và cổng cũ, dùng ở `/admin` và `/admin/run` |
 | `gateway.css` | Kiểu dáng; mọi lớp có tiền tố `gw-` để không đụng `styles.css` cũ |
 
 ### 3. Sửa file có sẵn
@@ -75,31 +77,44 @@ Giữ lại: toàn bộ backend, `reports/v3/` (kết quả nghiên cứu, có P
 
 ## Dữ liệu trên màn hình
 
-Chưa nối API: mọi số lấy từ `data.ts`.
+Chưa nối API: mọi số lấy từ `data.ts` và `gates.ts`.
 
 - **Số nghiên cứu thật** (seed 4242):
   - Hai khóa v3.3 corpus 15 (Phase N): PPR nối đúng 61/600 (10,17%), 448 vi phạm, 84 fact nhạy cảm
     lộ, G gắn cờ 1.959 cạnh, H 15/60.
-  - Che hết L2 mức vừa (báo cáo UI7, nay xem trong lịch sử git): Jaccard 196/600 (32,7%); số người nối theo trường (kỹ năng 297,
-    chức danh 245, năm vào làm 154, phòng ban 62, dự án 57).
+  - Che hết L2 mức vừa (báo cáo UI7, nay xem trong lịch sử git): Jaccard 196/600 (32,7%); số người nối theo
+    trường (kỹ năng 297, chức danh 245, năm vào làm 154, phòng ban 62, dự án 57).
+  - Che hết sau Fix theo thang (Phase FM, [`reports/v3/phase_FM.md`](../v3/phase_FM.md), mức vừa), trong
+    `gates.ts` (`FULL_MASK_MID_4242`):
+    - gốc 196/600, khoảng tin cậy 95% 29,0–36,5%;
+    - bước 1 25/600 (4,2%; 2,8–6,1%), bước 2 22/600 (3,7%; 2,4–5,5%);
+    - truy vấn 6 đúng, 3 gộp, 0 mất sau Fix; giữ nguyên giá trị chi tiết 49% sau bước 1, 47% sau bước 2.
   - KG công khai: 1.648 / 2.091 / 2.504 hồ sơ ở mức thấp/vừa/cao (báo cáo UI7). Mô hình kênh và nhiễu lấy từ
     `plan_v3_2.json`.
 - **Minh họa:** tên người, 8 lần kiểm định trên dashboard, điểm 9 phương pháp của từng người ở
   `/admin/run`, đồ thị KG công khai thu nhỏ.
-  - Che hết sau Fix theo thang (Phase FM, [`reports/v3/phase_FM.md`](../v3/phase_FM.md), mức vừa):
-    - người bị nhận ra 32,7% → 3,7% (196 → 22/600); đoán ngẫu nhiên hai bước ≈ 8;
-    - bước 1 còn 4,2% (25 người), bước 2 còn 3,7% (22 người);
-    - truy vấn 6 đúng, 3 gộp, 0 mất; giữ nguyên giá trị chi tiết 47%.
-- **Ngưỡng đã chốt** ngày 12/12/2026: chỉ Đạt / Chưa đạt, dùng lại các cổng đặt trước khi chấm, không có
-  ngưỡng % (`docs/GATEWAY_APP.md` mục 6). Các ô `[X]%` đã thay bằng điều kiện theo từng loại dữ liệu
-  (`RELEASE_GATES` trong `data.ts`). Đạt thì nhân viên tự xuất; Steward chỉ duyệt ngoại lệ.
-- **Bản che hết sau Fix** (cập nhật 12/12/2026 theo Phase FM) hiện **Chưa đạt** (`gateAfterFix: "fail"`):
-  - phương pháp mạnh nhất (PPR) vẫn đúng 22 người, nhiều hơn kỳ vọng đoán ngẫu nhiên khoảng 8;
-  - nút Xuất vẫn khóa; có nút Gửi yêu cầu ngoại lệ;
-  - hiện gợi ý: "Có thể bớt trường gửi đi, chuyển sang dữ liệu chỉ che nhạy cảm, hoặc gửi yêu cầu ngoại lệ."
 
-  Trước đó, khi chưa có số, màn hình hiện "Chưa có kết quả" (`"pending"`). Trạng thái này vẫn còn trong code
-  cho các trường hợp chưa chạy.
+## Cổng phát hành
+
+- **Ngưỡng đã chốt** ngày 12/12/2026, chỉ Đạt / Chưa đạt (`docs/GATEWAY_APP.md` mục 6, `releaseGates` trong
+  `gates.ts`). Đạt thì nhân viên tự xuất; Steward chỉ duyệt ngoại lệ.
+  - **Chỉ che nhạy cảm:** `release_gate` của plan v3.2, đặt trước khi chấm.
+  - **Che hết:** cổng theo %, chốt ngày 12/12/2026 **sau khi đã thấy kết quả Phase FM**. Đạt khi cận trên
+    Wilson 95% của tỉ lệ đoán đúng top-1 (phương pháp cấu trúc mạnh nhất) ≤ ngưỡng (mặc định 9%, theo mốc 0,09
+    của EMA Policy 0070 / Health Canada PRCI, chỉ là mốc tham chiếu) và không truy vấn nào bị mất.
+    Cổng cũ (so với kỳ vọng đoán ngẫu nhiên hai bước) chỉ còn là số tham khảo.
+- **Cổng nhân viên, bản che hết:**
+  - hiện tỉ lệ đoán đúng, khoảng tin cậy 95%, mốc "cận trên ≤ 9%" và Đạt / Chưa đạt;
+  - trước Fix **Chưa đạt** (cận trên 36,5%); sau Fix thang dừng ở bước 1, **Đạt** (cận trên 6,1%), nút Xuất mở;
+  - nhân viên không chỉnh được ngưỡng; chính sách (chỉ xem) hiện ngưỡng đang áp dụng;
+  - nếu ngưỡng chặt hơn làm bản sau Fix Chưa đạt: nút Xuất khóa, có nút Gửi yêu cầu ngoại lệ và gợi ý
+    "Có thể bớt trường gửi đi, chuyển sang dữ liệu chỉ che nhạy cảm, hoặc gửi yêu cầu ngoại lệ."
+  - Trạng thái "Chưa có kết quả" (`pending`) đã bỏ, vì cả hai loại dữ liệu đều đã có số.
+- **Admin:**
+  - `/admin/policy` có ô chỉnh ngưỡng bản che hết: chỉ nhận giá trị > 0 và ≤ 9%, kèm dòng nguồn EMA / Health
+    Canada. Lưu thì ghi vào nhật ký. Bản mẫu lưu ngưỡng và nhật ký trong `localStorage` của trình duyệt, chưa
+    có API chính sách.
+  - `/admin` và `/admin/run` có bảng thang Fix bản che hết: kết quả theo cổng mới, kèm cổng cũ làm số tham khảo.
 
 ## Kiểm tra
 
@@ -107,7 +122,10 @@ Chưa nối API: mọi số lấy từ `data.ts`.
   không cài được gói thật); dựng tĩnh từng màn bằng `react-dom/server`, kể cả các trạng thái sau Kiểm định
   và sau Fix của cổng nhân viên. Không lỗi.
 - Bạn đã chạy `web/build.py --sync` (lockfile đã cập nhật).
-- Chưa có: test vitest cho các màn mới.
+- Vitest cho cổng bản che hết (`web/src/gateway/gates.test.tsx`, 10 test): biên đúng ngưỡng, truy vấn mất thì
+  Chưa đạt, thang dừng ở bước đầu tiên Đạt, ngưỡng chỉ ≤ 9% và có ghi nhật ký, cổng nhân viên không có tên thật
+  và không chỉnh được ngưỡng, màn chính sách chặn ngưỡng lỏng hơn 9%.
+- Chưa có: test vitest cho các màn gateway còn lại.
 
 ## Cách chạy
 
@@ -127,7 +145,9 @@ Sửa backend Python thì phải tắt và chạy lại `python -m audit_demo` (
    Tên thật không bao giờ trả về cổng nhân viên.
 3. API cho cổng admin: lưu lần kiểm định vào PostgreSQL, chi tiết người bị lộ (chỉ admin, ghi nhật ký),
    lưu chính sách, duyệt ngoại lệ.
-4. Test vitest cho các màn mới.
+4. Test vitest cho các màn gateway còn lại.
 
-Đã xong: Fix theo thang cho bản che hết (Phase FM, 12/12/2026). Kết quả **Chưa đạt** ở cả hai seed, không nới
-ngưỡng. Thang có chức danh là thí nghiệm mới, phải đặt trước (`phase_FM.md`, mục Hướng phát triển).
+Đã xong (12/12/2026):
+- Fix theo thang cho bản che hết (Phase FM). Theo cổng đặt trước: **Chưa đạt** ở cả hai seed.
+- Cổng theo % cho bản che hết, chốt sau khi xem kết quả: bản sau bước 1 **Đạt** ở cả hai seed.
+- Thang có chức danh là thí nghiệm mới, phải đặt trước (`phase_FM.md`, mục Hướng phát triển).

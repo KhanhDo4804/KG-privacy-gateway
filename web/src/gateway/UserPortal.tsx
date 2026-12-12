@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { CHECKS, DEMO_FILES, RELEASE_GATE_NOTE, RELEASE_GATES, type DataType } from "./data";
+import { CHECKS, DEMO_FILES, type DataType } from "./data";
+import { outcomeFor, readFullThreshold, releaseGates } from "./gates";
 import { Logo, currentAccount, initials, signOut } from "./Logo";
 import PolicyView from "./PolicyView";
 
@@ -39,14 +40,16 @@ export default function UserPortal() {
   const [files, setFiles] = useState<Record<SlotKey, string>>({ main: DEMO_FILES.two, source: "kg_goc.tsv", mapping: "anh_xa.tsv" });
 
   const result = CHECKS[type];
+  // Ngưỡng do Bảo vệ dữ liệu đặt; nhân viên chỉ xem, không chỉnh được.
+  const threshold = readFullThreshold();
+  const gates = releaseGates(threshold);
+  const outcome = outcomeFor(type, threshold);
   const checked = stage !== "idle";
   const fixed = stage === "fixed";
-  // Trạng thái cổng: trước Fix là Chưa đạt; sau Fix lấy từ dữ liệu, "pending" khi chưa có số thật.
-  const gate = fixed ? result.gateAfterFix : "fail";
-  const passed = gate === "pass";
-  const pending = gate === "pending";
-  const gateChip = passed ? { cls: "gw-chip ok", text: "Đạt" } : pending ? { cls: "gw-chip neutral", text: "Chưa có kết quả" } : { cls: "gw-chip bad", text: "Chưa đạt" };
-  const pctColor = passed ? "#15803D" : pending ? "#475569" : "#B91C1C";
+  const passed = fixed ? outcome.afterPass : outcome.beforePass;
+  const shown = fixed ? outcome.after : outcome.before;
+  const gateChip = passed ? { cls: "gw-chip ok", text: "Đạt" } : { cls: "gw-chip bad", text: "Chưa đạt" };
+  const pctColor = passed ? "#15803D" : "#B91C1C";
   const ready = Boolean(files.main && files.source && files.mapping);
 
   const pickType = (next: DataType) => {
@@ -149,27 +152,28 @@ export default function UserPortal() {
               <div className="gw-card" style={{ gap: 10, padding: 20 }}>
                 <span className="gw-small" style={{ fontWeight: 600, color: "#475569" }}>Mức phát hành</span>
                 <span className={gateChip.cls} style={{ alignSelf: "flex-start", fontSize: 18, padding: "6px 14px" }}>{gateChip.text}</span>
-                {pending && result.pendingNote && <span className="gw-small" style={{ fontWeight: 600, color: "#334155" }}>{result.pendingNote}</span>}
-                <span className="gw-small" style={{ color: "#475569" }}>Đạt khi ({RELEASE_GATES[type].label.toLowerCase()}):</span>
+                <span className="gw-small" style={{ color: "#475569" }}>Đạt khi ({gates[type].label.toLowerCase()}):</span>
                 <ul className="gw-small" style={{ margin: 0, paddingLeft: 18, color: "#475569" }}>
-                  {RELEASE_GATES[type].conditions.map((condition) => <li key={condition}>{condition}</li>)}
+                  {gates[type].conditions.map((condition) => <li key={condition}>{condition}</li>)}
                 </ul>
-                <span className="gw-small">{RELEASE_GATE_NOTE}</span>
+                <span className="gw-small">{gates[type].note}</span>
               </div>
               <div className="gw-card" style={{ gap: 6, padding: 20 }}>
-                <span className="gw-small" style={{ fontWeight: 600, color: "#475569" }}>Người có thể bị nhận ra</span>
-                <span style={{ fontSize: 40, lineHeight: 1.1, fontWeight: 700, letterSpacing: "-0.02em", color: pctColor }}>{fixed ? result.pctAfter : result.pctBefore}</span>
-                <span className="gw-muted" style={{ fontSize: 14 }}>{fixed ? result.countAfter : result.countBefore}</span>
+                <span className="gw-small" style={{ fontWeight: 600, color: "#475569" }}>{type === "full" ? "Tỉ lệ đoán đúng" : "Người có thể bị nhận ra"}</span>
+                <span style={{ fontSize: 40, lineHeight: 1.1, fontWeight: 700, letterSpacing: "-0.02em", color: pctColor }}>{shown.pct}</span>
+                <span className="gw-muted" style={{ fontSize: 14 }}>{shown.count}</span>
+                {shown.interval && <span className="gw-small" style={{ fontSize: 14, color: "#334155" }}>{shown.interval}</span>}
+                {shown.mark && <span className="gw-small" style={{ fontSize: 14, fontWeight: 600, color: "#334155" }}>{shown.mark}</span>}
               </div>
             </div>
 
-            {sent && !passed && !pending && <div role="status" className="gw-banner info">Đã gửi yêu cầu ngoại lệ. Bộ phận Bảo vệ dữ liệu sẽ xem xét và phản hồi trong cổng này.</div>}
+            {sent && !passed && <div role="status" className="gw-banner info">Đã gửi yêu cầu ngoại lệ. Bộ phận Bảo vệ dữ liệu sẽ xem xét và phản hồi trong cổng này.</div>}
 
             {fixed && (
               <div className="gw-card" style={{ borderColor: passed ? "#BBF7D0" : "#E2E8F0" }}>
                 <h2 className="gw-h2" style={{ fontSize: 18 }}>Kết quả sau Fix</h2>
-                <div className={`gw-grid ${result.fixSteps.length === 4 ? "gw-grid-4" : "gw-grid-3"}`} style={{ gap: 14 }}>
-                  {result.fixSteps.map((step) => (
+                <div className={`gw-grid ${outcome.fixSteps.length === 4 ? "gw-grid-4" : "gw-grid-3"}`} style={{ gap: 14 }}>
+                  {outcome.fixSteps.map((step) => (
                     <div key={step.label} className="gw-stat">
                       <span className="gw-small" style={{ color: "#475569" }}>{step.label}</span>
                       <span style={{ fontSize: 20, fontWeight: 700 }}>{step.value}</span>
@@ -223,8 +227,8 @@ export default function UserPortal() {
                 <>
                   <button type="button" className="gw-btn-sec" disabled><Lock size={16} />Xuất bản đã sửa</button>
                   <button type="button" className="gw-btn-sec" onClick={() => { setStage("idle"); setExported(false); }}>Kiểm định lại</button>
-                  {!pending && <button type="button" className="gw-btn-sec" onClick={() => setSent(true)}>Gửi yêu cầu ngoại lệ</button>}
-                  <span className="gw-small" style={{ fontSize: 14 }}>{pending ? result.pendingNote : result.failHint ?? "Bản sau Fix chưa đạt cổng phát hành."}</span>
+                  <button type="button" className="gw-btn-sec" onClick={() => setSent(true)}>Gửi yêu cầu ngoại lệ</button>
+                  <span className="gw-small" style={{ fontSize: 14 }}>{result.failHint ?? "Bản sau Fix chưa đạt cổng phát hành."}</span>
                 </>
               ) : (
                 <>

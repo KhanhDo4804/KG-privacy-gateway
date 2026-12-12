@@ -1,13 +1,27 @@
 import { useState } from "react";
-import { CATALOG_RELATIONS, ORDINARY_RELATIONS, RELEASE_GATE_NOTE, RELEASE_GATES, SENSITIVE_RELATIONS } from "./data";
+import { CATALOG_RELATIONS, ORDINARY_RELATIONS, SENSITIVE_RELATIONS } from "./data";
 import AdminLayout from "./AdminLayout";
+import { currentAccount } from "./Logo";
+import { THRESHOLD_SOURCE, readFullThreshold, releaseGates, saveFullThreshold, validThreshold } from "./gates";
+
+const toText = (value: number) => String(Math.round(value * 10000) / 100).replace(".", ",");
+const parsePercent = (text: string) => Number(text.trim().replace(",", ".")) / 100;
 
 export default function AdminPolicy() {
   const [known, setKnown] = useState<Record<string, boolean>>(() => Object.fromEntries(ORDINARY_RELATIONS.map((r) => [r.id, r.known])));
   const [level, setLevel] = useState("Vừa");
   const [rare, setRare] = useState("2");
   const [saved, setSaved] = useState(false);
+  const [thresholdText, setThresholdText] = useState(() => toText(readFullThreshold()));
   const touch = () => setSaved(false);
+  const threshold = parsePercent(thresholdText);
+  const thresholdOk = validThreshold(threshold);
+  const gates = releaseGates(thresholdOk ? threshold : readFullThreshold());
+  const save = () => {
+    if (!thresholdOk) return;
+    saveFullThreshold(threshold, currentAccount("admin").name);
+    setSaved(true);
+  };
 
   return (
     <AdminLayout current="/admin/policy">
@@ -19,24 +33,40 @@ export default function AdminPolicy() {
         </div>
         <div className="gw-row" style={{ gap: 8 }}>
           <button type="button" className="gw-btn-sec" style={{ height: 42, fontSize: 14 }}>Tải quan_he.csv</button>
-          <button type="button" className="gw-btn" style={{ height: 42, fontSize: 14 }} onClick={() => setSaved(true)}>Lưu thành v4</button>
+          <button type="button" className="gw-btn" style={{ height: 42, fontSize: 14 }} disabled={!thresholdOk} onClick={save}>Lưu thành v4</button>
         </div>
       </div>
-      {saved && <div role="status" className="gw-banner info">Bản mẫu giao diện: thay đổi chưa được lưu vào máy chủ. Nút này sẽ gọi API chính sách ở bước sau.</div>}
+      {saved && <div role="status" className="gw-banner info">Đã lưu ngưỡng bản che hết trong trình duyệt này và ghi vào nhật ký. Các thay đổi khác chưa được lưu vào máy chủ: bản mẫu giao diện, API chính sách làm ở bước sau.</div>}
 
       <div className="gw-row" style={{ alignItems: "stretch", gap: 18 }}>
         <section className="gw-card" style={{ flex: "1 1 360px" }}>
           <h2 className="gw-h2">Ngưỡng phát hành</h2>
-          <span className="gw-small">Chỉ có Đạt / Chưa đạt. Cổng đặt trước khi chấm, chỉ để đọc · chốt 12/12/2026</span>
-          {(["two", "full"] as const).map((key) => (
-            <div key={key} className="gw-stack" style={{ border: "1px solid #E2E8F0", borderRadius: 12, padding: "14px 16px", gap: 4 }}>
-              <span style={{ fontSize: 14, fontWeight: 600 }}>Dữ liệu {RELEASE_GATES[key].label.toLowerCase()} · đạt khi</span>
-              <ul className="gw-muted" style={{ margin: 0, paddingLeft: 18, fontSize: 14 }}>
-                {RELEASE_GATES[key].conditions.map((condition) => <li key={condition}>{condition}</li>)}
-              </ul>
+          <span className="gw-small">Chỉ có Đạt / Chưa đạt.</span>
+          <div className="gw-stack" style={{ border: "1px solid #E2E8F0", borderRadius: 12, padding: "14px 16px", gap: 4 }}>
+            <span style={{ fontSize: 14, fontWeight: 600 }}>Dữ liệu chỉ che nhạy cảm · đạt khi</span>
+            <ul className="gw-muted" style={{ margin: 0, paddingLeft: 18, fontSize: 14 }}>
+              {gates.two.conditions.map((condition) => <li key={condition}>{condition}</li>)}
+            </ul>
+            <span className="gw-small">Theo release_gate của plan v3.2, đặt trước khi chấm · chỉ để đọc</span>
+          </div>
+          <div className="gw-stack" style={{ border: "1px solid #E2E8F0", borderRadius: 12, padding: "14px 16px", gap: 8 }}>
+            <span style={{ fontSize: 14, fontWeight: 600 }}>Dữ liệu che hết · đạt khi</span>
+            <ul className="gw-muted" style={{ margin: 0, paddingLeft: 18, fontSize: 14 }}>
+              {gates.full.conditions.map((condition) => <li key={condition}>{condition}</li>)}
+            </ul>
+            <div className="gw-field">
+              <label htmlFor="gw-threshold">Ngưỡng cận trên (chỉ được đặt chặt hơn, tối đa 9%)</label>
+              <div className="gw-row" style={{ gap: 8 }}>
+                <input id="gw-threshold" className="gw-input" style={{ width: 90, height: 40 }} inputMode="decimal" value={thresholdText}
+                  aria-invalid={!thresholdOk} aria-describedby="gw-threshold-note"
+                  onChange={(event) => { setThresholdText(event.target.value); touch(); }} />
+                <span>%</span>
+              </div>
+              {!thresholdOk && <p className="gw-error" role="alert">Ngưỡng phải lớn hơn 0 và không vượt 9%.</p>}
             </div>
-          ))}
-          <span className="gw-small">{RELEASE_GATE_NOTE}</span>
+            <span id="gw-threshold-note" className="gw-small">{THRESHOLD_SOURCE}</span>
+            <span className="gw-small">Cổng theo % chốt ngày 12/12/2026, sau khi đã xem kết quả thang Fix (Phase FM). Mỗi lần đổi ngưỡng được ghi vào nhật ký.</span>
+          </div>
           <div className="gw-field">
             <label htmlFor="gw-level">Mức KG công khai dùng cho bản che hết</label>
             <select id="gw-level" className="gw-select" style={{ height: 40, fontSize: 14 }} value={level} onChange={(event) => { setLevel(event.target.value); touch(); }}>

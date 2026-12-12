@@ -113,11 +113,53 @@ class Ladder(unittest.TestCase):
         self.assertFalse(cell["technical_gate"])
 
 
+def gate_cell(upper, lost=0, exact=6, coarse=3):
+    return {"wilson_95": [0.0, upper], "queries": {"exact": exact, "coarse": coarse, "lost": lost}}
+
+
+class PercentGate(unittest.TestCase):
+    def test_upper_bound_exactly_at_the_threshold_passes(self):
+        self.assertTrue(ladder.percent_gate(gate_cell(0.09))["passed"])
+        self.assertTrue(ladder.percent_gate(gate_cell(0.0899))["passed"])
+        self.assertFalse(ladder.percent_gate(gate_cell(0.0901))["passed"])
+
+    def test_a_lost_query_fails_even_with_low_risk(self):
+        result = ladder.percent_gate(gate_cell(0.01, lost=1))
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["checks"], {"wilson_upper": True, "queries": False})
+
+    def test_coarse_queries_are_allowed(self):
+        self.assertTrue(ladder.percent_gate(gate_cell(0.05, exact=0, coarse=9))["passed"])
+
+    def test_threshold_may_only_be_stricter_than_nine_percent(self):
+        self.assertFalse(ladder.percent_gate(gate_cell(0.06), 0.05)["passed"])
+        for threshold in (0.0901, 0.2, 0.0, -0.1):
+            with self.assertRaises(ValueError):
+                ladder.percent_gate(gate_cell(0.01), threshold)
+
+    def test_regate_stops_at_the_first_step_passing_at_the_main_exposure(self):
+        def cell(upper, old=False):
+            return {**gate_cell(upper), "strongest": "jaccard", "hits": 1, "subjects": 600, "rho": 0.0,
+                    "retained_ordinary_fraction": 1.0, "control_expected": 0.5, "technical_gate": old}
+
+        uppers = {"original": 0.30, "generalize": 0.07, "rare_values": 0.05}
+        report = {"seed": 1, "main_exposure": "mid", "stop": None, "result": "fail",
+                  "cells": {step: {exposure: cell(value if exposure == "mid" else 0.5)
+                                   for exposure in ("low", "mid", "high")} for step, value in uppers.items()}}
+        self.assertEqual(ladder.regate(report)["stop"], "generalize")
+        self.assertEqual(ladder.regate(report, 0.06)["stop"], "rare_values")
+        stricter = ladder.regate(report, 0.04)
+        self.assertEqual((stricter["stop"], stricter["result"]), (None, "fail"))
+        # The old gate is kept as a reference, not used.
+        self.assertEqual(stricter["reference_random_2hop"], {"stop": None, "result": "fail"})
+
+
 class PublishedReports(unittest.TestCase):
     """The committed reports hold aggregates only: no `ANO_`, `PUB_` or employee identifiers."""
 
     def test_reports_carry_no_identifiers(self):
-        reports = sorted((ROOT / "reports" / "v3").glob("full_mask_ladder_*.json"))
+        reports = sorted([*(ROOT / "reports" / "v3").glob("full_mask_ladder_*.json"),
+                          *(ROOT / "reports" / "v3").glob(ladder.PERCENT_GATE)])
         if not reports:
             self.skipTest("Chưa chạy risk_engine.full_mask_ladder.")
         for path in reports:
@@ -125,8 +167,18 @@ class PublishedReports(unittest.TestCase):
             for marker in ("ANO_", "PUB_", "employee_id", "identified_key", "masked_key"):
                 self.assertNotIn(marker, text, path.name)
             report = json.loads(text)
-            self.assertEqual(set(report["cells"]), set(ladder.STEPS))
-            self.assertEqual(report["result"], "pass" if report["stop"] else "fail")
+            for entry in report["seeds"].values() if "seeds" in report else [report]:
+                self.assertEqual(set(entry["cells"]), set(ladder.STEPS))
+                self.assertEqual(entry["result"], "pass" if entry["stop"] else "fail")
+
+    def test_percent_gate_report_matches_the_ladder_reports(self):
+        path = ROOT / "reports" / "v3" / ladder.PERCENT_GATE
+        if not path.is_file():
+            self.skipTest("Chưa xét cổng theo %.")
+        stored = json.loads(path.read_text(encoding="utf-8"))
+        for seed, entry in stored["seeds"].items():
+            report = json.loads((ROOT / "reports" / "v3" / f"full_mask_ladder_{seed}.json").read_text(encoding="utf-8"))
+            self.assertEqual(ladder.regate(report, stored["threshold"]), entry)
 
 
 if __name__ == "__main__":

@@ -32,6 +32,10 @@ from .full_mask_auditoring import _apply, generalize
 
 VERSION = 1
 RARE_MIN, RARE_MAX = 1, 2
+# Percent gate for the fully masked release, set on 12/12/2026 after the ladder results were seen (phase_FM.md).
+# 0.09: risk threshold of EMA Policy 0070 / Health Canada PRCI for public clinical data, used as a reference only.
+PERCENT_THRESHOLD = 0.09
+PERCENT_GATE = "full_mask_gate_percent.json"
 STEPS = ("original", "generalize", "rare_values")
 REPORTS = ROOT / "reports" / "v3"
 RELEASES = ROOT / "data" / "public" / "company_deal"
@@ -102,6 +106,38 @@ def stop_step(cells: dict) -> str | None:
     return next((step for step in STEPS if cells[step][MAIN_EXPOSURE]["technical_gate"]), None)
 
 
+def percent_gate(cell: dict, threshold: float = PERCENT_THRESHOLD) -> dict:
+    """Đạt when the Wilson 95% upper bound of the strongest structural method's top-1 rate is at most the threshold
+    and no due-diligence query is lost. The threshold may only be stricter than the 9% reference."""
+    if not 0 < threshold <= PERCENT_THRESHOLD:
+        raise ValueError("Ngưỡng cổng che hết phải lớn hơn 0 và không vượt 9%.")
+    upper = cell["wilson_95"][1]
+    lost = cell["queries"]["lost"]
+    checks = {"wilson_upper": upper <= threshold, "queries": lost == 0}
+    return {"wilson_upper": upper, "threshold": threshold, "lost": lost, "checks": checks, "passed": all(checks.values())}
+
+
+def regate(report: dict, threshold: float = PERCENT_THRESHOLD) -> dict:
+    """Apply the percent gate to an existing ladder report, without scoring again. The old gate stays as reference."""
+    cells = {}
+    for step in STEPS:
+        cells[step] = {}
+        for exposure in ATTACK_EXPOSURES:
+            cell = report["cells"][step][exposure]
+            cells[step][exposure] = {
+                "strongest": cell["strongest"], "hits": cell["hits"], "subjects": cell["subjects"], "rho": cell["rho"],
+                "wilson_95": cell["wilson_95"], "queries": cell["queries"],
+                "retained_ordinary_fraction": cell["retained_ordinary_fraction"],
+                "percent_gate": percent_gate(cell, threshold),
+                "reference_random_2hop": {"control_expected": cell["control_expected"], "passed": cell["technical_gate"]},
+            }
+    stop = next((step for step in STEPS if cells[step][MAIN_EXPOSURE]["percent_gate"]["passed"]), None)
+    return {"seed": report["seed"], "ladder_sha256": digest(report), "threshold": threshold,
+            "main_exposure": report["main_exposure"], "cells": cells,
+            "stop": stop, "result": "pass" if stop is not None else "fail",
+            "reference_random_2hop": {"stop": report["stop"], "result": report["result"]}}
+
+
 def run(seed: int, *, folder: Path | None = None, releases: Path | None = None, progress=print) -> dict:
     manifest, data = load_dataset(folder or DEFAULT_OUTPUT / str(seed))
     if manifest["seed"] != seed:
@@ -142,7 +178,19 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Thang Fix hai bước cho bản che hết (vùng tin cậy)")
     parser.add_argument("--seed", type=int, action="append", required=True)
     parser.add_argument("--out", type=Path, default=REPORTS)
+    parser.add_argument("--regate", action="store_true",
+                        help="Chỉ xét lại cổng theo %% trên báo cáo đã có trong --out, không chấm lại")
+    parser.add_argument("--threshold", type=float, default=PERCENT_THRESHOLD)
     args = parser.parse_args(argv)
+    if args.regate:
+        result = {"version": VERSION, "decided": "2026-12-12", "threshold": args.threshold, "seeds": {}}
+        for seed in args.seed:
+            report = json.loads((args.out / f"full_mask_ladder_{seed}.json").read_text(encoding="utf-8"))
+            result["seeds"][str(seed)] = regate(report, args.threshold)
+            print(json.dumps({"seed": seed, "stop": result["seeds"][str(seed)]["stop"],
+                              "result": result["seeds"][str(seed)]["result"]}, ensure_ascii=False))
+        write_json(args.out / PERCENT_GATE, result)
+        return 0
     for seed in args.seed:
         report = run(seed)
         write_json(args.out / f"full_mask_ladder_{seed}.json", report)

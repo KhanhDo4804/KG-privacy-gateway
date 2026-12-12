@@ -1,7 +1,10 @@
-import { ORDINARY_RELATIONS, RELEASE_GATE_NOTE, RELEASE_GATES, SENSITIVE_RELATIONS } from "./data";
+import { ORDINARY_RELATIONS, SENSITIVE_RELATIONS } from "./data";
+import { pct, readFullThreshold, releaseGates } from "./gates";
 
 /** Chính sách hiện hành, bản chỉ xem dành cho nhân viên. Bảo vệ dữ liệu sửa ở /admin/policy. */
 export default function PolicyView({ id, onClose }: { id: string; onClose: () => void }) {
+  const threshold = readFullThreshold();
+  const gates = releaseGates(threshold);
   return (
     <div id={id} role="region" aria-label="Chính sách hiện hành" className="gw-stack"
       style={{ border: "1px solid #C7D2FE", background: "#F8FAFF", borderRadius: 14, padding: 20 }}>
@@ -18,14 +21,14 @@ export default function PolicyView({ id, onClose }: { id: string; onClose: () =>
           <span style={{ fontWeight: 600 }}>Thế nào là đạt</span>
           {(["two", "full"] as const).map((key) => (
             <div key={key} className="gw-stack" style={{ gap: 2 }}>
-              <span style={{ fontWeight: 500 }}>{RELEASE_GATES[key].label}</span>
+              <span style={{ fontWeight: 500 }}>{gates[key].label}</span>
               <ul className="gw-muted" style={{ margin: 0, paddingLeft: 18 }}>
-                {RELEASE_GATES[key].conditions.map((condition) => <li key={condition}>{condition}</li>)}
+                {gates[key].conditions.map((condition) => <li key={condition}>{condition}</li>)}
               </ul>
             </div>
           ))}
           <span className="gw-muted">Bản che hết được thử với KG công khai mức vừa</span>
-          <span className="gw-small">{RELEASE_GATE_NOTE}</span>
+          <span className="gw-small">Ngưỡng bản che hết đang áp dụng: <b>{pct(threshold)}</b> · do Bảo vệ dữ liệu đặt</span>
         </div>
         <div className="gw-stack" style={{ background: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: 12, padding: "14px 16px", gap: 6, fontSize: 14 }}>
           <span style={{ fontWeight: 600 }}>Fix sẽ làm gì</span>

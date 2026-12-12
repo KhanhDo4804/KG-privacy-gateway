@@ -1,5 +1,7 @@
-import { LOG, RELEASE_GATES, RUNS, type RunStatus } from "./data";
+import { RUNS, type RunStatus } from "./data";
 import AdminLayout from "./AdminLayout";
+import FullMaskGateTable from "./FullMaskGateTable";
+import { readFullThreshold, readLog, releaseGates } from "./gates";
 
 const STATUS: Record<RunStatus, { label: string; tone: string }> = {
   exported: { label: "Đã xuất", tone: "ok" },
@@ -8,6 +10,9 @@ const STATUS: Record<RunStatus, { label: string; tone: string }> = {
 };
 
 export default function AdminDashboard() {
+  const threshold = readFullThreshold();
+  const gates = releaseGates(threshold);
+  const log = readLog();
   const total = RUNS.length;
   const exported = RUNS.filter((run) => run.status === "exported").length;
   const waiting = RUNS.filter((run) => run.status === "waiting").length;
@@ -63,14 +68,16 @@ export default function AdminDashboard() {
         <section className="gw-card" style={{ flex: "1 1 280px" }}>
           <h2 className="gw-h2">Ngưỡng đang áp dụng</h2>
           <dl style={{ margin: 0, display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "10px 16px", fontSize: 14 }}>
-            <dt className="gw-muted">{RELEASE_GATES.two.label}</dt><dd style={{ margin: 0, fontWeight: 600 }}>{RELEASE_GATES.two.short}</dd>
-            <dt className="gw-muted">{RELEASE_GATES.full.label}</dt><dd style={{ margin: 0, fontWeight: 600 }}>{RELEASE_GATES.full.short}</dd>
+            <dt className="gw-muted">{gates.two.label}</dt><dd style={{ margin: 0, fontWeight: 600 }}>{gates.two.short}</dd>
+            <dt className="gw-muted">{gates.full.label}</dt><dd style={{ margin: 0, fontWeight: 600 }}>{gates.full.short}</dd>
             <dt className="gw-muted">KG công khai</dt><dd style={{ margin: 0, fontWeight: 600 }}>P(e) · mức vừa</dd>
             <dt className="gw-muted">Chính sách</dt><dd style={{ margin: 0, fontWeight: 600 }}>phiên bản v3</dd>
           </dl>
           <a href="/admin/policy" style={{ fontSize: 14, fontWeight: 500 }}>Sửa chính sách</a>
         </section>
       </div>
+
+      <FullMaskGateTable threshold={threshold} />
 
       <section className="gw-card">
         <h2 className="gw-h2">Các lần kiểm định gần đây</h2>
@@ -117,8 +124,8 @@ export default function AdminDashboard() {
         <section id="nhat-ky" className="gw-card" style={{ flex: "1 1 420px" }}>
           <h2 className="gw-h2">Nhật ký thao tác</h2>
           <ol style={{ margin: 0, padding: 0, listStyle: "none", fontSize: 14 }}>
-            {LOG.map((item, index) => (
-              <li key={index} style={{ display: "flex", gap: 14, padding: "10px 0", borderBottom: index < LOG.length - 1 ? "1px solid #F1F5F9" : "none" }}>
+            {log.map((item, index) => (
+              <li key={index} style={{ display: "flex", gap: 14, padding: "10px 0", borderBottom: index < log.length - 1 ? "1px solid #F1F5F9" : "none" }}>
                 <span className="gw-num" style={{ width: 80, flex: "none", color: "#64748B" }}>{item.time}</span><span>{item.text}</span>
               </li>
             ))}

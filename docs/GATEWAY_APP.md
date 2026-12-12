@@ -72,35 +72,51 @@ cột "Nguyên nhân" trong bảng mã.
 - `/admin/public-kg` KG công khai: mức thấp/vừa/cao, mô hình kênh, nhiễu, đồ thị toàn cảnh.
 - `/admin/policy` Chính sách: ngưỡng, cách Fix, bảng loại quan hệ.
 
-## 6. Ngưỡng phát hành (chốt ngày 12/12/2026)
+## 6. Ngưỡng phát hành
 
-Chỉ có hai trạng thái: **Đạt** / **Chưa đạt**. Không có ngưỡng %, không có ba mức xanh/vàng/đỏ
-(đề xuất cũ trong bản trước của mục này đã bỏ).
+Chỉ có hai trạng thái: **Đạt** / **Chưa đạt**. Không có ba mức xanh/vàng/đỏ.
 
-| Loại dữ liệu | Đạt khi thỏa đủ |
-|---|---|
-| Chỉ che nhạy cảm | Đúng `policy.release_gate` trong `company_rag/plan_v3_2.json`: 0 vi phạm luật một node trung gian; 0 cờ kiểm tra schema G; giữ ≥ 85% fact thường; sai số trung vị truy vấn ≤ 20% |
-| Che hết | Phương pháp cấu trúc mạnh nhất không đoán đúng nhiều hơn kỳ vọng đoán ngẫu nhiên hai bước; mọi truy vấn nghiệp vụ còn trả lời được (sai số trung vị ≤ 20% hoặc trả lời ở mức gộp) |
+| Loại dữ liệu | Đạt khi thỏa đủ | Chốt |
+|---|---|---|
+| Chỉ che nhạy cảm | Đúng `policy.release_gate` trong `company_rag/plan_v3_2.json`: 0 vi phạm luật một node trung gian; 0 cờ kiểm tra schema G; giữ ≥ 85% fact thường; sai số trung vị truy vấn ≤ 20% | 12/12/2026, dùng lại cổng đặt trước khi chấm |
+| Che hết | (1) Cận trên Wilson 95% của tỉ lệ đoán đúng top-1 của phương pháp cấu trúc mạnh nhất ≤ ngưỡng, mặc định **9%**; (2) không truy vấn nào trong 9 truy vấn bị mất (đúng hoặc gộp đều được) | 12/12/2026, **sau khi đã thấy kết quả Phase FM** |
 
-- **% người bị nhận ra** vẫn hiện trên màn hình để tham khảo, nhưng **không quyết định** Đạt.
+### Bản chỉ che nhạy cảm
+
+- Dùng lại cổng đặt **trước khi chấm**, không sửa `plan_v3_2.json`.
+- **% người bị nhận ra** hiện để tham khảo, không quyết định Đạt.
+
+### Bản che hết: cổng theo %
+
+- **Thời điểm chốt.** Cổng này thay cho cổng cũ (không đoán đúng nhiều hơn kỳ vọng đoán ngẫu nhiên hai bước).
+  Người dùng chốt nó ngày 12/12/2026, **sau khi** thang Fix đã cho kết quả Chưa đạt theo cổng cũ.
+  - Theo cổng mới, bản sau bước 1 **Đạt** ở cả hai seed.
+  - Vì vậy kết quả Đạt **không phải** kết quả của một phép thử đặt trước. Điều này trái với quy tắc
+    "không chỉnh ngưỡng theo kết quả chấm" trong `AGENTS.md`; đây là quyết định có chủ ý của người dùng, được
+    ghi rõ ở đây, trong `reports/v3/phase_FM.md` và thành dòng ngoại lệ trong `AGENTS.md`. Từ nay ngưỡng 9% này
+    cũng không được chỉnh theo kết quả chấm.
+- **Lý do đổi:** mốc của cổng cũ là kỳ vọng tính trên chính bản đang chấm, nên đổi theo cách sửa (0,5 → khoảng 8
+  sau bước 1). Cổng mới dùng mốc cố định, và xét cận trên của khoảng tin cậy để tính sai số do mẫu 600 người.
+- **Nguồn mốc 9%:** EMA Policy 0070 và Health Canada PRCI khuyến nghị ngưỡng rủi ro 0,09 khi công bố công khai
+  dữ liệu lâm sàng, tương đương mỗi người lẫn trong nhóm khoảng 11 người (1 / 0,09).
+- **Hạn chế:** EMA đo theo kích thước nhóm trùng thông tin; Gateway đo tỉ lệ đoán đúng top-1 trên đồ thị. Hai
+  cách đo khác nhau, nên 9% chỉ là mốc tham chiếu, không phải chuẩn bắt buộc. Số của Gateway là cận dưới của rủi ro.
+- **Ai đặt ngưỡng:** Bảo vệ dữ liệu chỉnh ngưỡng ở `/admin/policy`, chỉ được đặt chặt hơn (≤ 9%). Mỗi lần đổi
+  ghi vào nhật ký. Nhân viên chỉ xem ngưỡng đang áp dụng.
+- **Cổng cũ** vẫn hiện thành số tham khảo trong báo cáo và trên màn admin, không quyết định phát hành.
+- **Kết quả hiện tại** (mức vừa, ngưỡng 9%): gốc Chưa đạt (cận trên 36,5%); thang dừng ở bước 1 với 25/600,
+  cận trên 6,1%, truy vấn 6 đúng · 3 gộp · 0 mất: **Đạt**. Seed 7: 27/600, cận trên 6,5%, Đạt.
+
+### Chung cho hai loại
+
 - **Chưa đạt** thì người dùng Fix hoặc gửi ngoại lệ cho Bảo vệ dữ liệu (admin) duyệt.
-- **Lý do:** dùng lại các cổng đã đặt **trước khi chấm**: `release_gate` của v3.2, và cổng kỹ thuật
-  của luồng che hết (báo cáo UI7). Không đặt con số mới, đúng quy tắc trong `AGENTS.md`: không chỉnh
-  ngưỡng theo kết quả chấm. Không sửa `plan_v3_2.json`.
-- Nếu sau này Fix cho bản che hết vẫn không đạt thì ghi **Chưa đạt**, không nới ngưỡng.
 - **Steward duyệt (`requires_steward_approval: true`):** giữ nguyên trong file plan, nhưng trên Gateway được
   áp dụng như sau: **Đạt thì nhân viên tự xuất**; Bảo vệ dữ liệu (Steward) chỉ duyệt **ngoại lệ** cho bản
   Chưa đạt. Lý do: duyệt là bước của quy trình (ai được cho phát hành), không phải một điều kiện chấm.
   Nó không thêm hay bớt gì vào phép đo, nên không nằm trong cổng Đạt / Chưa đạt.
-- **Chưa có số thì không kết luận:** khi Fix chưa chạy trên dữ liệu thật, màn hình hiện **Chưa có kết quả**
-  và khóa nút Xuất (`gateAfterFix: "pending"` trong `web/src/gateway/data.ts`).
-- **Bản che hết đã có số** từ `reports/v3/phase_FM.md` (12/12/2026). Thang Fix hai bước **Chưa đạt** ở cả hai
-  seed, vì PPR vẫn đúng 22/600, nhiều hơn kỳ vọng ngẫu nhiên khoảng 8. Cổng nhân viên hiện Chưa đạt
-  (`"fail"`).
-- **Tham chiếu khi trình bày, không thuộc cổng:** ngưỡng 0,09 của EMA Policy 0070 và Health Canada (xác
-  suất tái định danh trung bình khi công bố báo cáo lâm sàng). Số của Gateway là cận dưới của rủi ro.
 
-Định nghĩa dùng chung trên giao diện: `RELEASE_GATES` trong `web/src/gateway/data.ts`.
+Định nghĩa dùng chung trên giao diện: `releaseGates` và số thang Fix trong `web/src/gateway/gates.ts`.
+Phía Python: `percent_gate` trong `risk_engine/full_mask_ladder.py`.
 
 ## 7. Câu hỏi hội đồng hay hỏi
 
