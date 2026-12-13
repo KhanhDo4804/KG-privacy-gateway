@@ -559,7 +559,6 @@ fb15k_demo/       Tái lập bài báo trên FB15k-237
 external/paper/   Mã nguồn gốc của bài báo, giữ nguyên
 audit_storage/    PostgreSQL và Neo4j
 llm_client/       Lối duy nhất để gọi LLM
-local_llm/        Chạy Qwen3-8B trên máy cho một thí nghiệm
 web/              Giao diện React; src/gateway/ là cổng nhân viên và admin
 tests/            Test Python
 docs/, reports/   Tài liệu thiết kế và báo cáo kết quả

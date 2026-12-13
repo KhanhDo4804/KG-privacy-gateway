@@ -119,7 +119,7 @@ def run_local(seed, variant, corpus="15", limit=40, progress=None):
     chosen = sample_targets(targets, limit, seed, variant, corpus)
     client = LLMClient("qwen_local", max_calls=limit * ROUNDS)
     if not client.can_call:
-        raise ValueError("Model local chưa bật: chạy `python -m local_llm serve` và đặt LLM_LIVE=1 cho lệnh này.")
+        raise ValueError("Thí nghiệm cần Qwen chạy trên máy và LLM_LIVE=1.")
     bundle = run(graph, chosen, client, purpose="two_key_agent", progress=progress, constrained=True)
     bundle.update(seed=seed, variant=variant, corpus=corpus, model_sha256=client.model_sha256,
                   plan_sha256=manifest["plan_sha256"], sample_rule=SAMPLE_RULE,

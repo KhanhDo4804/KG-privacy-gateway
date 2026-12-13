@@ -16,7 +16,7 @@ PURPOSES = {"two_key_agent"}
 
 
 def runtime_manifest() -> dict | None:
-    """Model name and SHA-256 written by `python -m local_llm setup`, or None if the runtime is absent."""
+    """Read the model metadata from the optional runtime on this machine."""
     if not RUNTIME.is_file():
         return None
     manifest = json.loads(RUNTIME.read_text(encoding="utf-8"))

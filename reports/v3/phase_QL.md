@@ -73,7 +73,9 @@ Bảng ánh xạ và đáp án chỉ dùng sau khi chạy, để chấm, và kh�
   - `llm-report` từ chối trace có danh sách mục tiêu khác mẫu này.
 - Câu trả lời bị loại được lưu nguyên văn trong trace riêng (`text`), để phân tích lý do. `verify` không đọc trường này.
 
-## Chạy lại
+## Các lệnh đã dùng trong thí nghiệm
+
+Lệnh `local_llm serve` bên dưới thuộc bộ công cụ riêng trên máy chạy thí nghiệm.
 
 ```powershell
 .\.venv\Scripts\python.exe -m local_llm serve --port 8081 --context 16384           # cửa sổ riêng, chạy tới khi tắt
