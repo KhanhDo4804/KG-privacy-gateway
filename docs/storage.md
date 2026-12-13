@@ -58,10 +58,7 @@ Freebase hoặc Wikidata vào vault.
 
 Alias theo phiên được sinh bằng nguồn ngẫu nhiên mật mã, ổn định trong cùng
 phiên/thực thể/trường và khác nhau giữa hai trường. Alias hết hạn hoặc được hỏi
-từ phiên khác không khôi phục ra giá trị. Gateway dùng alias này để khôi phục
-trường liên hệ của phiên nội bộ. Tài liệu tổng hợp nằm ở `knowledge.snapshots`,
-với trỏ phiên bản hiện hành theo seed trong `knowledge.active_snapshots`.
-[Chatbot Minh Hòa v3](company_chat_v3.md).
+từ phiên khác không khôi phục ra giá trị.
 
 ## Quyền truy cập
 

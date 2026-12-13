@@ -67,7 +67,7 @@ class LLMClientTests(unittest.TestCase):
 
     def test_prompt_gate_blocks_private_identifiers_and_secret_values(self):
         for text in ("SRC_00011", "EXT_00011", "/m/0123", "answer_key", "data/private/input.json",
-                     "worker@example.test", "VAULT_ENCRYPTION_KEY", "secret-test-token"):
+                     "worker@example.test", "VAULT_ENCRYPTION_KEY", "secret-test-token", "PII_" + "A" * 24):
             with self.subTest(text=text), self.assertRaises(LLMError):
                 guard_prompt([{"role": "user", "content": text}], "classify_relation", ("secret-test-token",))
         with self.assertRaises(LLMError):

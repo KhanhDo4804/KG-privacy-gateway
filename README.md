@@ -423,7 +423,7 @@ risk_engine/      Đo rủi ro
   policy_*.py           Thống kê quan hệ, prompt, soạn nháp và thí nghiệm LLM
   full_mask_*.py        Nghiên cứu bản che hết
   two_key_*.py          Nghiên cứu bản chỉ che nhạy cảm
-company_rag/      Sinh dữ liệu Minh Hòa; chatbot nội bộ (tùy chọn)
+company_rag/      Sinh dữ liệu Minh Hòa
 fb15k_demo/       Tái lập bài báo trên FB15k-237
 external/paper/   Mã nguồn gốc của bài báo, giữ nguyên
 audit_storage/    PostgreSQL và Neo4j
@@ -478,7 +478,6 @@ Test không gọi LLM thật.
 | [`docs/TASK_LLM_POLICY.md`](docs/TASK_LLM_POLICY.md) | Đặc tả phần LLM soạn nháp chính sách |
 | [`docs/company_v3.md`](docs/company_v3.md) | Dữ liệu Minh Hòa và lệnh tái lập |
 | [`docs/storage.md`](docs/storage.md) | PostgreSQL, Neo4j, quyền truy cập và sao lưu |
-| [`docs/company_chat_v3.md`](docs/company_chat_v3.md) | Chatbot nội bộ Minh Hòa |
 | [`reports/ui/phase_LP.md`](reports/ui/phase_LP.md) | Yêu cầu chính sách: hợp đồng API, thí nghiệm, kịch bản demo |
 | [`reports/ui/phase_UI8.md`](reports/ui/phase_UI8.md) | Báo cáo xây dựng giao diện. Phần che hết mô tả bản cũ |
 | [`reports/v3/phase_M.md`](reports/v3/phase_M.md), [`phase_N.md`](reports/v3/phase_N.md) | Kết quả nghiên cứu bản chỉ che nhạy cảm (v3.2, v3.3) |

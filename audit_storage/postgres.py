@@ -206,8 +206,10 @@ class PostgresStore:
             audit, vault = sql.Identifier(audit_user), sql.Identifier(vault_user)
             connection.execute(sql.SQL("REVOKE ALL ON SCHEMA vault FROM {}").format(audit))
             connection.execute(sql.SQL("REVOKE ALL ON ALL TABLES IN SCHEMA vault FROM {}").format(audit))
-            connection.execute(sql.SQL("REVOKE ALL ON SCHEMA knowledge FROM {}").format(audit))
-            connection.execute(sql.SQL("REVOKE ALL ON ALL TABLES IN SCHEMA knowledge FROM {}").format(audit))
+            # Older installations keep their snapshots. Retire the runtime roles' access on upgrade.
+            if connection.execute("SELECT to_regnamespace('knowledge') IS NOT NULL AS present").fetchone()["present"]:
+                connection.execute(sql.SQL("REVOKE ALL ON SCHEMA knowledge FROM {}, {}").format(audit, vault))
+                connection.execute(sql.SQL("REVOKE ALL ON ALL TABLES IN SCHEMA knowledge FROM {}, {}").format(audit, vault))
             connection.execute(sql.SQL("GRANT USAGE ON SCHEMA app TO {}").format(audit))
             connection.execute(sql.SQL("GRANT SELECT ON app.releases, app.corpora, app.active_corpora, app.predictions TO {}").format(audit))
             connection.execute(sql.SQL("GRANT INSERT ON app.audit_log TO {}").format(audit))
@@ -218,8 +220,6 @@ class PostgresStore:
             connection.execute(sql.SQL("GRANT SELECT, INSERT, UPDATE ON vault.pii_entities, vault.release_aliases, vault.session_aliases TO {}").format(vault))
             connection.execute(sql.SQL("GRANT SELECT ON app.releases TO {}").format(vault))
             connection.execute(sql.SQL("GRANT INSERT ON app.audit_log TO {}").format(vault))
-            connection.execute(sql.SQL("GRANT USAGE ON SCHEMA knowledge TO {}").format(vault))
-            connection.execute(sql.SQL("GRANT SELECT ON knowledge.snapshots, knowledge.active_snapshots TO {}").format(vault))
 
     def register_release(self, dataset: str, release_id: str, manifest_sha256: str) -> None:
         _identifier(dataset, "dataset")

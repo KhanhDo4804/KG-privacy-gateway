@@ -43,7 +43,7 @@ Luồng kiểm định chỉ che nhạy cảm nhận bản nháp, KG gốc và b
 người dùng chỉ xem; máy chủ tự ghép bản hiện hành vào lần kiểm định và từ chối nếu client gửi kèm. Cùng định dạng triple với corpus FB15k (`data/demo/corpora/`).
 
 Minh Hòa là dữ liệu giả lập. Bản chỉ che nhạy cảm v3.3 và v3.2 giữ họ tên giả lập cùng hậu tố phân biệt người trùng tên
-theo corpus gốc. Fix đưa thông tin thường về khóa tên để bản TSV xuất ra dùng được cho chatbot và tra cứu nội bộ.
+theo corpus gốc. Fix đưa thông tin thường về khóa tên để bản TSV xuất ra dùng được cho tra cứu nội bộ.
 Thông tin nhạy cảm trong bản phát hành gắn với `ANO_`. Bảng `anh_xa.tsv` và `kg_goc.tsv` dùng riêng ở máy chủ.
 Người tải file xem được những người Gateway đoán đúng trong phản hồi ngay sau Kiểm định và Fix. Bảng ánh xạ nằm ở
 máy chủ. Admin xem bằng chứng theo từng mã trong chi tiết kiểm định. Bản TSV chỉ che nhạy cảm sau Fix giữ khóa tên.

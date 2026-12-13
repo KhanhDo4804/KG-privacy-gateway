@@ -1,5 +1,7 @@
 # Mạch v3 — Báo cáo Phase 6
 
+Đây là báo cáo lịch sử. CLI nội bộ của Phase 6 đã được gỡ khỏi Gateway.
+
 Ngày 03/12/2026. Đã triển khai chatbot RAG và Gateway alias theo phiên dưới dạng CLI nội bộ. Đã kiểm thử với PostgreSQL thật và phản hồi model mô phỏng trong bộ test. Smoke test OpenRouter thật đang `pending` vì máy chưa có `LLM_API_KEY` và `LLM_MODEL`.
 
 ## Kết quả triển khai
@@ -16,7 +18,7 @@ Ngày 03/12/2026. Đã triển khai chatbot RAG và Gateway alias theo phiên d�
 
 CLI đã truy xuất tài liệu `MH-04` với 60 dự án, gồm 52 đang hoạt động và 8 đã hoàn thành. Dry run của Gateway dự kiến một lượt gọi với 249 byte prompt và ghi nhận 0 lượt gửi. Dry run tác nhân FB15k và Minh Hòa cũng ghi nhận 0 lượt gửi.
 
-## Kiểm tra lại
+## Các lệnh đã chạy trong Phase 6
 
 ```powershell
 .\.venv\Scripts\python.exe -m audit_storage start-local
@@ -38,4 +40,4 @@ Python chạy 94 ca, 93 đạt và 1 bỏ qua vì thiếu fixture chú thích de
 - D6 trong đặc tả hiện tại chuyển provider mặc định từ bản thử Qwen của Phase 5 sang OpenRouter. Smoke test thật chờ model được chọn, khóa API và quyền gọi.
 - D3 hiện mô tả `R(L)` chỉ dùng `IND_`. Bộ phát hành, lưới và báo cáo các Phase trước đang dùng `R(x)` với `EMP_` và `IND_`. Phase 6 xây tri thức trực tiếp từ nguồn v3 và dùng alias riêng cho danh bạ, độc lập với định dạng bản phát hành.
 
-[Cách dùng chatbot và Gateway](../../docs/company_chat_v3.md) · [Cấu hình OpenRouter](../../docs/llm_v3.md).
+[Cấu hình OpenRouter](../../docs/llm_v3.md).

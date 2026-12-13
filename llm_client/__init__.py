@@ -74,7 +74,7 @@ def guard_prompt(messages: Sequence[Mapping[str, object]], purpose: str, forbidd
             raise LLMError("Prompt phải gồm các tin nhắn văn bản hợp lệ.")
         text = row["content"]
         if (_PRIVATE.search(text) or any(value in text for value in forbidden)
-                or purpose != "gateway_contact" and re.search(r"\bPII_[a-zA-Z0-9_-]{24}", text)
+                or re.search(r"\bPII_[a-zA-Z0-9_-]{24}", text)
                 or purpose == "fb15k_agent" and re.search(r"\bIND_\d{5}\b", text)):
             raise LLMError("Prompt bị chặn do chứa dấu hiệu dữ liệu riêng.")
     return json_bytes(list(messages))
@@ -177,7 +177,7 @@ class LLMClient:
                    "response_format": response_format, "seed": seed}
         params = self._adapter.options(purpose, {name: value for name, value in options.items() if value is not None})
         key = sha256(json_bytes([purpose, self.provider, self.model, self._adapter.base_url, digest, params])).hexdigest()
-        cache = purpose not in {"gateway_contact", "policy_draft"}
+        cache = purpose != "policy_draft"
         if cache:
             with self._db() as db:
                 cached = db.execute("SELECT value FROM responses WHERE key=?", (key,)).fetchone()

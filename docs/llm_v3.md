@@ -1,4 +1,4 @@
-# OpenRouter cho kiểm toán và chatbot Minh Hòa v3
+# OpenRouter cho kiểm toán Minh Hòa v3
 
 Dùng `.env.example` làm mẫu để điền `LLM_API_KEY` và `LLM_MODEL` vào `.env`.
 Model do người vận hành chọn trên OpenRouter và cần hỗ trợ structured outputs.
@@ -44,6 +44,4 @@ gốc và dùng được khi tắt `LLM_LIVE` nếu cấu hình cùng model. Aud
 metadata của lời gọi. Client thử lại tối đa ba lần với HTTP 429 hoặc 5xx.
 Mỗi lần thử tính vào `LLM_MAX_CALLS_PER_RUN`.
 
-Prompt được quét trước khi gửi. Luồng chatbot chỉ gửi tài liệu đã duyệt, còn
-Gateway gửi alias có hiệu lực một phiên và bỏ qua cache phản hồi liên hệ.
-[Hướng dẫn chatbot và Gateway](company_chat_v3.md).
+Client kiểm tra dấu hiệu dữ liệu riêng trong prompt trước khi gửi.
