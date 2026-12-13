@@ -509,6 +509,8 @@ Viết **trước** mọi lời gọi thật bằng `lp-policy-v2`. Điều ki�
 | (b) | Như (a), thêm lời mô tả trung tính viết sẵn trong code |
 | (c) | Chỉ tên quan hệ và thống kê của `kg_goc`. Ẩn toàn bộ số liệu `ban_nhap` |
 
+- **Phiên bản code của thí nghiệm:** commit `4db3c73ffc8628a5a4d5f7101207b5e2d336732f`, nhánh `phase-lp`. Dùng cho cả kiểm tra giới hạn và
+  thí nghiệm. Commit ghi dòng này chỉ sửa báo cáo, không đổi code.
 - **Số lần:** 5 lần mỗi điều kiện, tổng 15 lời gọi. Chạy xen kẽ từng vòng a, b, c, để thay đổi ở nhà cung cấp trong lúc chạy ảnh hưởng đều cả ba.
 - **Số đo chính:** recall `nhay_cam` theo nhãn LLM đề xuất, báo trung bình, thấp nhất và cao nhất. Đáp án là chính sách Nhân sự v3.3 đã duyệt, có
   4 quan hệ nhạy cảm, nên mỗi quan hệ ứng với 25 điểm %.
