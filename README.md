@@ -4,27 +4,28 @@ Gateway là công cụ nội bộ giúp doanh nghiệp kiểm tra một Knowledg
 Hệ thống dùng chính các phép tấn công trong bài báo về *over-masking* để thử nối mã ẩn danh trở lại người thật, báo kết quả,
 sửa bản dữ liệu rồi kiểm tra lại.
 
-Đây là đồ án tốt nghiệp. Dữ liệu nhân sự trong repo là của **Công ty Minh Hòa, một công ty hư cấu**; mọi họ tên đều là giả lập.
+Đây là đồ án tốt nghiệp. Dữ liệu nhân sự trong repo là của **một công ty giả lập**; mọi họ tên cũng là giả lập.
 
 **Mục lục**
 
 1. [Bài toán](#1-bài-toán)
-2. [Luồng hoạt động](#2-luồng-hoạt-động)
-3. [Cài đặt và chạy](#3-cài-đặt-và-chạy)
-4. [Đường đi demo](#4-đường-đi-demo)
-5. [Các màn giao diện](#5-các-màn-giao-diện)
-6. [File đầu vào](#6-file-đầu-vào)
-7. [Cổng phát hành và cách đo](#7-cổng-phát-hành-và-cách-đo)
-8. [Bản che hết: tạo thẳng bản chia sẻ](#8-bản-che-hết-tạo-thẳng-bản-chia-sẻ)
-9. [LLM soạn nháp chính sách](#9-llm-soạn-nháp-chính-sách)
-10. [PostgreSQL và Neo4j (tùy chọn)](#10-postgresql-và-neo4j-tùy-chọn)
-11. [Luồng bài báo trên FB15k-237](#11-luồng-bài-báo-trên-fb15k-237)
-12. [API chính](#12-api-chính)
-13. [Cấu trúc thư mục](#13-cấu-trúc-thư-mục)
-14. [Kiểm thử](#14-kiểm-thử)
-15. [Dữ liệu riêng tư](#15-dữ-liệu-riêng-tư)
-16. [Giới hạn](#16-giới-hạn)
-17. [Tài liệu và nguồn](#17-tài-liệu-và-nguồn)
+2. [Ứng dụng: dùng nội bộ và chia sẻ ra ngoài](#2-ứng-dụng-dùng-nội-bộ-và-chia-sẻ-ra-ngoài)
+3. [Luồng hoạt động](#3-luồng-hoạt-động)
+4. [Cài đặt và chạy](#4-cài-đặt-và-chạy)
+5. [Đường đi demo](#5-đường-đi-demo)
+6. [Các màn giao diện](#6-các-màn-giao-diện)
+7. [File đầu vào](#7-file-đầu-vào)
+8. [Cổng phát hành và cách đo](#8-cổng-phát-hành-và-cách-đo)
+9. [Bản che hết: tạo thẳng bản chia sẻ](#9-bản-che-hết-tạo-thẳng-bản-chia-sẻ)
+10. [LLM soạn nháp chính sách](#10-llm-soạn-nháp-chính-sách)
+11. [PostgreSQL và Neo4j (tùy chọn)](#11-postgresql-và-neo4j-tùy-chọn)
+12. [Luồng bài báo trên FB15k-237](#12-luồng-bài-báo-trên-fb15k-237)
+13. [API chính](#13-api-chính)
+14. [Cấu trúc thư mục](#14-cấu-trúc-thư-mục)
+15. [Kiểm thử](#15-kiểm-thử)
+16. [Dữ liệu riêng tư](#16-dữ-liệu-riêng-tư)
+17. [Giới hạn](#17-giới-hạn)
+18. [Tài liệu và nguồn](#18-tài-liệu-và-nguồn)
 
 ## 1. Bài toán
 
@@ -52,7 +53,81 @@ Gateway coi việc này như *pentest cho dữ liệu*: doanh nghiệp tự tấ
 **Gateway không tự che dữ liệu.** Quy trình của doanh nghiệp dựng KG và che trước. Gateway nhận bản nháp đã che, kiểm tra và sửa lỗi
 che thừa. Vai trò **Bảo vệ dữ liệu** (admin) quản lý chính sách và duyệt ngoại lệ.
 
-## 2. Luồng hoạt động
+## 2. Ứng dụng: dùng nội bộ và chia sẻ ra ngoài
+
+Cùng một KG nhân sự có hai nơi đến, và mỗi nơi cần một cách che khác nhau.
+
+| | Dùng nội bộ, ví dụ cho chatbot | Chia sẻ ra bên ngoài |
+|---|---|---|
+| Loại dữ liệu | Chỉ che nhạy cảm (hai khóa) | Che hết |
+| Vì sao chọn loại này | Chatbot cần tên thật để trả lời "An thuộc phòng nào" | Bên nhận cần số liệu, không cần biết ai là ai |
+| Rủi ro chính | Fact gán nhầm nối tên thật với mã `ANO_` | Tổ hợp thông tin thường trùng với hồ sơ công khai |
+| Gateway làm gì | Kiểm định, sửa, kiểm định lại | Tổng quát hóa, bỏ giá trị hiếm |
+
+Chatbot ở đây là một trường hợp sử dụng của file đầu ra. Repo không có chatbot.
+
+### Vì sao phải sửa bản hai khóa trước khi đưa lên chatbot
+
+Bản hai khóa có cả tên thật lẫn mã `ANO_` trong cùng một KG. Nếu đưa thẳng bản nháp lên chatbot thì có hai vấn đề.
+
+**Lộ thông tin nhạy cảm.** Chatbot trả lời bằng cách truy xuất các fact nối với nhau. Ví dụ minh họa:
+
+1. Dự án X có thành viên là Nguyễn Minh An. Một fact gán nhầm ghi `ANO_00001` cũng làm dự án X.
+2. Hai node còn chung phòng ban và kỹ năng, nên người hỏi đoán được `ANO_00001` là An.
+3. `ANO_00001` giữ dải lương và bệnh. Người hỏi biết luôn lương và bệnh của An, dù không fact nào ghi thẳng điều đó.
+
+Người hỏi không cần quyền đọc file KG, chỉ cần hỏi đủ câu. KG dùng cho trợ lý AI còn thường lưu quan hệ theo cả hai chiều. Che nhầm một
+chiều thì chiều còn lại vẫn nối về tên thật. Trong dữ liệu giả lập, lưu hai chiều làm số người bị nối đúng tăng từ 8 lên 61
+([Phase N](reports/v3/phase_N.md)).
+
+**Trả lời thiếu.** Fact thường bị chuyển sang mã `ANO_` thì không còn gắn với tên. Hỏi kỹ năng của An, chatbot sẽ bỏ sót kỹ năng đã bị gán nhầm.
+
+Sửa đưa các fact thường về đúng node tên, nên xử lý được cả hai vấn đề. Kết quả trên bộ demo (seed 4242):
+
+| | Bản nháp | Sau khi sửa |
+|---|---:|---:|
+| Fact thường nằm nhầm trên mã `ANO_` | 1.959 | 0 |
+| Số người bị phương pháp mạnh nhất nối đúng | 61/600 (10,2%) | 0/600 |
+| Fact nhạy cảm bị lộ theo các lần nối đúng | 84 | 0 |
+| Fact thường được giữ | 87,9% | 100% |
+
+Ba điểm cần nhớ khi dùng:
+
+- Bản sau khi sửa **vẫn có họ tên**, nên vẫn là dữ liệu cá nhân và chỉ dùng trong công ty. Nếu chatbot gọi LLM của nhà cung cấp bên ngoài, dữ liệu
+  đã rời công ty và phải xử lý như chia sẻ ra ngoài.
+- Gateway kiểm tra dữ liệu, không thay cho phân quyền của chatbot. Ai được hỏi gì vẫn phải quản lý riêng.
+- Các số trên đo bằng chín phương pháp tấn công trên đồ thị. Đồ án chưa thử tấn công qua một chatbot đang chạy.
+
+### Vì sao dữ liệu chia sẻ ra ngoài nên che hết
+
+Từ ngày 01/01/2026, việc này chịu sự điều chỉnh của
+[Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15](https://hethongphapluat.com/luat-bao-ve-du-lieu-ca-nhan-2025/dieu-2) và
+[Nghị định 356/2025/NĐ-CP](https://hethongphapluat.com/nghi-dinh-356-2025-nd-cp-huong-dan-luat-bao-ve-du-lieu-ca-nhan.html)
+(thay Nghị định 13/2023/NĐ-CP).
+
+| Quy định | Nội dung liên quan | Ý nghĩa với KG nhân sự |
+|---|---|---|
+| Nghị định, Điều 4 khoản 1 điểm d | Tình trạng sức khỏe là dữ liệu cá nhân nhạy cảm | Bệnh, điều trị, khuyết tật trong KG thuộc nhóm này |
+| Luật, [Điều 17](https://hethongphapluat.com/luat-bao-ve-du-lieu-ca-nhan-2025/dieu-17) khoản 1 | Chỉ chuyển giao dữ liệu cá nhân trong các trường hợp luật liệt kê, ví dụ khi người đó đồng ý | Không thể tự ý gửi KG có tên nhân viên cho đối tác |
+| Nghị định, Điều 7 khoản 1 | Khi chuyển giao theo sự đồng ý hoặc cho bên xử lý, bên thứ ba, phải có thỏa thuận với bên nhận | Phải ghi rõ mục đích, loại dữ liệu, thời hạn, trách nhiệm bảo vệ |
+| Nghị định, Điều 7 khoản 2 | Chuyển giao dữ liệu nhạy cảm phải có biện pháp mã hóa, ẩn danh và bảo mật khác | Không nên gửi bản còn tên thật như bản dùng nội bộ |
+| Nghị định, Điều 7 khoản 5 | Dữ liệu cá nhân phải được khử nhận dạng trước khi giao dịch trên sàn dữ liệu | Áp dụng nếu công ty đưa dữ liệu lên sàn |
+| Luật, [Điều 2](https://hethongphapluat.com/luat-bao-ve-du-lieu-ca-nhan-2025/dieu-2) khoản 1 và 11 | Dữ liệu đã khử nhận dạng, tức là không còn xác định được một người cụ thể, thì không còn là dữ liệu cá nhân | Đây là đích cần tới khi chia sẻ |
+
+**Luật không ghi nguyên văn "phải che hết".** Che hết là lựa chọn của đồ án để đáp ứng yêu cầu ẩn danh. Bản hai khóa còn họ tên nên không
+thể coi là đã ẩn danh. Bên nhận thường chỉ cần thống kê, nên bỏ tên không làm mất mục đích sử dụng.
+
+Dải lương không có tên trong danh mục nhạy cảm ở Điều 4. Đồ án xếp lương vào nhóm nhạy cảm theo chính sách của công ty giả lập, chặt hơn luật.
+
+**Che hết chưa chắc là khử nhận dạng.** Định nghĩa của luật xét việc còn xác định được người hay không, không xét việc đã xóa tên hay chưa.
+Trên bộ demo, bản đã xóa hết tên vẫn bị nối đúng 196/600 người. Vì vậy, khi chưa đánh giá được rủi ro còn lại, công ty vẫn nên coi bản che hết
+là dữ liệu cá nhân: có căn cứ chuyển giao, có thỏa thuận và có mã hóa khi gửi. Lý do và số đo ở
+[mục 9](#9-bản-che-hết-tạo-thẳng-bản-chia-sẻ).
+
+Phần này là cách hiểu của nhóm làm đồ án, không phải tư vấn pháp lý. Nội dung điều luật đọc từ trang tra cứu văn bản, cần đối chiếu Công báo trước khi trích
+dẫn chính thức.
+
+## 3. Luồng hoạt động
 
 Nhân viên chọn một trong hai loại dữ liệu. Hai loại đi theo hai đường khác nhau.
 
@@ -92,7 +167,7 @@ Hai điểm cần biết ở đường *chỉ che nhạy cảm*:
 - Nếu bản nháp còn fact nhạy cảm nằm trên tên thật, Gateway báo Chưa đạt, không sửa thay và không cho gửi ngoại lệ. Nhân viên phải
   xuất lại bản nháp từ quy trình che.
 
-## 3. Cài đặt và chạy
+## 4. Cài đặt và chạy
 
 Các lệnh dưới đây chạy trong PowerShell, từ thư mục gốc của repo. Toàn bộ chuỗi lệnh ở mục này đã được chạy thử ngày 14/12/2026 trên
 một bản chép sạch, không có sẵn `data/`.
@@ -178,7 +253,7 @@ Mở `http://127.0.0.1:8080/login`. Những lần sau chỉ cần lệnh này.
   `data/private/gateway_archive/`, không xóa.
 - Sửa code Python thì phải chạy lại máy chủ.
 
-## 4. Đường đi demo
+## 5. Đường đi demo
 
 | Tài khoản | Vai trò | Biến mật khẩu trong `.env` |
 |---|---|---|
@@ -208,7 +283,7 @@ Dùng `ban_nhap.tsv` trong `data/private/gateway_demo/4242/che_het/`.
 | Chỉ `ban_nhap.tsv` | Tổng quát hóa 4.451 dòng, còn 9.399 dòng sau khi gộp dòng trùng |
 | Thêm `kg_cong_khai.tsv` | Bỏ tiếp 192 dòng có giá trị hiếm, còn 9.207 dòng |
 
-Màn này không đưa ra kết luận an toàn hay không. Xem [mục 8](#8-bản-che-hết-tạo-thẳng-bản-chia-sẻ) để biết rủi ro còn lại.
+Màn này không đưa ra kết luận an toàn hay không. Xem [mục 9](#9-bản-che-hết-tạo-thẳng-bản-chia-sẻ) để biết rủi ro còn lại.
 
 ### Kịch bản 3. Dữ liệu có quan hệ chưa nằm trong chính sách
 
@@ -221,7 +296,7 @@ Dùng ba file trong `data_demo/nhan_su_them_truong/`. Bộ này có 15 quan hệ
 
 Kịch bản này chạy được cả khi chưa cấu hình LLM: bảng chính sách để mặc định là nhạy cảm và admin tự điền.
 
-## 5. Các màn giao diện
+## 6. Các màn giao diện
 
 | Đường dẫn | Ai dùng | Nội dung |
 |---|---|---|
@@ -237,7 +312,7 @@ Kịch bản này chạy được cả khi chưa cấu hình LLM: bảng chính 
 
 Chính sách đổi sau khi kiểm định thì phải kiểm định lại mới sửa được, vì kết quả cũ tính theo chính sách cũ.
 
-## 6. File đầu vào
+## 7. File đầu vào
 
 Các file `.tsv` dùng UTF-8, các cột cách nhau bằng tab, không có dòng tiêu đề. Mỗi file tối đa 8 MB.
 
@@ -260,7 +335,7 @@ Các file `.tsv` dùng UTF-8, các cột cách nhau bằng tab, không có dòng
 
 Gateway kiểm tra họ tên còn sót trong giá trị và từ chối file nếu tìm thấy. Lời báo lỗi nêu số dòng và quan hệ, không in lại họ tên.
 
-## 7. Cổng phát hành và cách đo
+## 8. Cổng phát hành và cách đo
 
 Phần này chỉ áp dụng cho bản **chỉ che nhạy cảm**. Bản dữ liệu **Đạt** khi thỏa mọi điều kiện:
 
@@ -288,7 +363,7 @@ Tỷ lệ người bị nhận ra chỉ để tham khảo, không quyết địn
 Bản Chưa đạt sau khi sửa vẫn có thể phát hành nếu admin duyệt ngoại lệ. File khi đó tên `ban_nhap_da_sua_ngoai_le.tsv`, dòng đầu ghi rõ
 bản này chưa đạt và ai đã duyệt.
 
-## 8. Bản che hết: tạo thẳng bản chia sẻ
+## 9. Bản che hết: tạo thẳng bản chia sẻ
 
 Gateway xử lý theo hai bước rồi trả file ngay:
 
@@ -296,25 +371,81 @@ Gateway xử lý theo hai bước rồi trả file ngay:
    sinh thành tỉnh, năm thành khoảng ba năm.
 2. **Bỏ giá trị hiếm**, chỉ khi có `kg_cong_khai.tsv`: bỏ fact thường có giá trị gắn với đúng 1 hoặc 2 hồ sơ công khai.
 
-**Bản chia sẻ này chưa được đo rủi ro.** Gateway chỉ báo số dòng đã sửa. File vẫn giữ các fact nhạy cảm trên mã `ANO_`, nên ai nối được
-mã với người thật sẽ biết cả phần nhạy cảm của người đó.
+**Bản chia sẻ này chưa được đo rủi ro.** Trên web, Gateway chỉ báo số dòng đã sửa và không kết luận Đạt hay Chưa đạt. Rủi ro của cách làm này
+được đo riêng trong phần nghiên cứu dưới đây.
 
-Để biết mức rủi ro còn lại, xem kết quả nghiên cứu trên bộ demo. Hai bản Gateway trả ra ở kịch bản 2 trùng từng byte với hai bản đã
-chấm dưới đây (seed 4242, KG công khai mức vừa):
+### Nghiên cứu mở rộng: rủi ro theo ba mức KG công khai
 
-| Bản dữ liệu | Số người bị nối đúng | Khoảng tin cậy 95% |
+Bài báo xét các đường nối nằm trong chính bản phát hành. Bản che hết không còn tên thật, nên đồ án mở rộng câu hỏi: kẻ tấn công có thêm hồ sơ công khai thì
+nối được bao nhiêu người?
+
+KG công khai được mô phỏng từ các kênh như mạng nghề nghiệp, trang đội ngũ của công ty và báo chí. Ba mức thể hiện lượng thông tin nhân viên để lộ
+trên mạng:
+
+| Mức | Hệ số lộ thông tin | Số hồ sơ (seed 4242) |
 |---|---:|---:|
-| Bản nháp ban đầu | 196/600 (32,7%) | 29,0–36,5% |
-| Sau tổng quát hóa | 25/600 (4,2%) | 2,8–6,1% |
-| Sau khi bỏ thêm giá trị hiếm | 22/600 (3,7%) | 2,4–5,5% |
+| Thấp | × 0,5 | 1.648 |
+| Vừa (mức chính) | × 1 | 2.091 |
+| Cao | × 1,5 | 2.504 |
 
-Các số này chỉ đúng cho bộ demo, không suy ra được cho file khác. Cách chấm và bản seed 7: [Phase FM](reports/v3/phase_FM.md). Chấm lại bằng lệnh:
+Mỗi ô là số người trên 600 mà phương pháp cấu trúc mạnh nhất nối đúng, kèm tỷ lệ và khoảng tin cậy 95%.
+
+**Seed 4242** (bộ demo)
+
+| Bản dữ liệu | Thấp | Vừa | Cao |
+|---|---:|---:|---:|
+| Bản nháp ban đầu | 43 (7,2%; 5,4–9,5%) | 196 (32,7%; 29,0–36,5%) | 407 (67,8%; 64,0–71,4%) |
+| Sau tổng quát hóa | 5 (0,8%; 0,4–1,9%) | 25 (4,2%; 2,8–6,1%) | 27 (4,5%; 3,1–6,5%) |
+| Bỏ thêm giá trị hiếm | 6 (1,0%; 0,5–2,2%) | 22 (3,7%; 2,4–5,5%) | 25 (4,2%; 2,8–6,1%) |
+
+**Seed 7** (bộ dữ liệu thứ hai, để kiểm tra độ bền)
+
+| Bản dữ liệu | Thấp | Vừa | Cao |
+|---|---:|---:|---:|
+| Bản nháp ban đầu | 39 (6,5%; 4,8–8,8%) | 195 (32,5%; 28,9–36,3%) | 382 (63,7%; 59,7–67,4%) |
+| Sau tổng quát hóa | 10 (1,7%; 0,9–3,0%) | 27 (4,5%; 3,1–6,5%) | 30 (5,0%; 3,5–7,0%) |
+| Bỏ thêm giá trị hiếm | 10 (1,7%; 0,9–3,0%) | 23 (3,8%; 2,6–5,7%) | 26 (4,3%; 3,0–6,3%) |
+
+Bản đã sửa chỉ được dựng một lần theo KG công khai mức vừa, rồi chấm ở cả ba mức. Hai bản Gateway trả ra ở kịch bản 2 trùng từng byte với hai bản đã
+chấm ở seed 4242.
+
+Nhận xét:
+
+- **Càng nhiều thông tin công khai, rủi ro càng cao.** Ở seed 4242, bản nháp bị nối đúng 43, 196 rồi 407 người, dù file không đổi.
+- **Tổng quát hóa là bước có tác dụng chính.** Ở mức vừa, số người bị nối đúng giảm từ 196 xuống 25. Bỏ thêm giá trị hiếm chỉ giảm tiếp còn 22.
+- **Đổi lại, dữ liệu kém chi tiết hơn.** Sau tổng quát hóa, khoảng 49% fact thường giữ đúng giá trị gốc. Trong 9 truy vấn nghiệp vụ, 6 truy vấn vẫn trả lời
+  đúng và 3 truy vấn chỉ trả lời được ở mức gộp.
+- **Rủi ro không về 0.** Ở mức vừa của seed 4242, các lần nối đúng còn làm lộ 37 fact nhạy cảm sau tổng quát hóa, so với 250 ở bản nháp.
+
+**Kết luận Đạt hay không phụ thuộc vào cổng.**
+
+- Theo cổng đặt trước khi chấm (không được đúng nhiều hơn đoán ngẫu nhiên trong nhóm ứng viên có chung giá trị), bản sau khi sửa **Chưa đạt** ở cả hai seed.
+- Ngày 12/12/2026, **sau khi đã xem kết quả**, cổng được đổi sang: cận trên của khoảng tin cậy ≤ 9% và không mất truy vấn nào. Theo cổng này, bản sau tổng quát
+  hóa Đạt ở cả ba mức. Kết quả Đạt này không có giá trị như một phép thử đặt trước.
+
+Cách chấm đầy đủ: [Phase FM](reports/v3/phase_FM.md). Chấm lại bằng lệnh:
 
 ```powershell
 .\.venv\Scripts\python.exe -m risk_engine.export_gateway --seed 4242 --kind che_het --check
 ```
 
-## 9. LLM soạn nháp chính sách
+### Vì sao bản che hết vẫn có thể không an toàn
+
+1. **Tổ hợp thông tin thường vẫn chỉ ra một người.** Kỹ năng, chức danh, năm vào làm, phòng ban và dự án đều có thể nằm trên hồ sơ công khai. Từng thông tin
+   thì nhiều người có, nhưng cả tổ hợp có thể chỉ khớp một người. Việc này không cần lỗi che nào.
+2. **Nối được mã là lộ cả phần nhạy cảm.** File vẫn giữ dải lương, bệnh, điều trị và khuyết tật trên mã `ANO_` để bên nhận phân tích.
+3. **Công ty không kiểm soát được thông tin bên ngoài.** Hồ sơ công khai tăng dần theo thời gian, còn file đã gửi thì không thu hồi được.
+4. **Chức danh, phòng ban và dự án chưa được làm thô.** Sau tổng quát hóa, đây là các giá trị còn nối trực tiếp mã với hồ sơ công khai.
+5. **Kẻ tấn công có thể tự làm thô hồ sơ công khai.** Số người bị nối đúng giảm mạnh một phần vì hồ sơ ghi "Python", còn file ghi tên nhóm kỹ năng. Nếu họ gộp hồ
+   sơ theo cùng danh mục, vốn nằm sẵn trong file, thì hai bên lại khớp nhau. Đồ án chưa đo trường hợp này.
+6. **Bước bỏ giá trị hiếm phụ thuộc vào KG công khai được đính kèm.** Không đính kèm thì bước này không chạy. Đính kèm bản thiếu thì bỏ sót.
+7. **Số đo là cận dưới.** Chỉ chín phương pháp được thử, trên dữ liệu giả lập. Các con số không suy ra được cho file khác.
+
+Trước khi gửi ra ngoài, nên chỉ gửi những trường bên nhận cần, đính kèm KG công khai đầy đủ nhất có thể, và ghi trong thỏa thuận rằng bên nhận không được
+tìm cách nhận dạng lại. [Điều 14](https://hethongphapluat.com/luat-bao-ve-du-lieu-ca-nhan-2025/dieu-14) khoản 6 của Luật cũng cấm tái nhận dạng dữ liệu đã khử nhận
+dạng, trừ khi pháp luật có quy định khác.
+
+## 10. LLM soạn nháp chính sách
 
 Khi bộ file chỉ che nhạy cảm có quan hệ chưa nằm trong chính sách, LLM soạn bản nháp phân loại (thường, nhạy cảm, danh mục) kèm lý do. Bảo
 vệ dữ liệu sửa và duyệt. **LLM không quyết định Đạt hay Chưa đạt**; việc chấm do thuật toán làm theo chính sách đã duyệt.
@@ -337,7 +468,7 @@ LLM_MODEL=gpt-6
 LLM_LIVE=1
 ```
 
-**Kết quả đo** trên 33 quan hệ của Minh Hòa, 5 lượt cho mỗi điều kiện:
+**Kết quả đo** trên 33 quan hệ của bộ Nhân sự giả lập, 5 lượt cho mỗi điều kiện:
 
 | LLM thấy gì | Tìm đúng quan hệ nhạy cảm |
 |---|---:|
@@ -356,7 +487,7 @@ chưa được đo với LLM thật (`pending`).
 
 Chi tiết: [đặc tả](docs/TASK_LLM_POLICY.md) và [báo cáo Phase LP](reports/ui/phase_LP.md).
 
-## 10. PostgreSQL và Neo4j (tùy chọn)
+## 11. PostgreSQL và Neo4j (tùy chọn)
 
 Mặc định, Gateway lưu mọi thứ bằng file trong `data/private/`. Dùng PostgreSQL khi cần thêm hoặc sửa tài khoản trên giao diện, lưu mật khẩu
 đã băm, và cập nhật kết quả cùng nhật ký trong một giao dịch. Neo4j chỉ phục vụ các công cụ nghiên cứu cũ.
@@ -373,7 +504,7 @@ Mặc định, Gateway lưu mọi thứ bằng file trong `data/private/`. Dùng
 
 File TSV tải lên vẫn nằm ở `data/private/gateway_runs/`, nên phải sao lưu cùng database.
 
-## 11. Luồng bài báo trên FB15k-237
+## 12. Luồng bài báo trên FB15k-237
 
 Phần này tái lập bài báo trên bộ dữ liệu công khai FB15k-237 (310.116 fact, 14.541 thực thể, 237 quan hệ) bằng mã nguồn gốc của tác giả ở
 `external/paper/`. Có năm bản dữ liệu với tỷ lệ che thừa khác nhau: `00`, `05`, `10`, `15` và `15_nested`, mỗi bản 2.836 người.
@@ -390,7 +521,7 @@ Lệnh `all` cần mạng để tải dữ liệu. Chưa chạy hai lệnh đầ
 - Khớp kết quả không chứng minh dữ liệu giống từng byte, vì tác giả không công bố mã băm của dữ liệu gốc.
 - Tác nhân LLM trong bài báo chưa có kết quả trên FB15k-237 ở repo này (`pending`).
 
-## 12. API chính
+## 13. API chính
 
 Mọi đường dẫn nằm dưới `/api/gateway`. Trừ `login`, tất cả đều cần phiên đăng nhập (cookie HttpOnly, hạn 8 giờ).
 
@@ -408,7 +539,7 @@ Mọi đường dẫn nằm dưới `/api/gateway`. Trừ `login`, tất cả đ
 
 `POST /fix-full-mask` ghi số dòng đã tổng quát hóa ở header `X-Fix-Changed` và số dòng đã bỏ ở `X-Fix-Removed`.
 
-## 13. Cấu trúc thư mục
+## 14. Cấu trúc thư mục
 
 ```text
 audit_demo/       Máy chủ web FastAPI
@@ -423,7 +554,7 @@ risk_engine/      Đo rủi ro
   policy_*.py           Thống kê quan hệ, prompt, soạn nháp và thí nghiệm LLM
   full_mask_*.py        Nghiên cứu bản che hết
   two_key_*.py          Nghiên cứu bản chỉ che nhạy cảm
-company_rag/      Sinh dữ liệu Minh Hòa
+company_rag/      Sinh dữ liệu công ty giả lập
 fb15k_demo/       Tái lập bài báo trên FB15k-237
 external/paper/   Mã nguồn gốc của bài báo, giữ nguyên
 audit_storage/    PostgreSQL và Neo4j
@@ -436,19 +567,19 @@ docs/, reports/   Tài liệu thiết kế và báo cáo kết quả
 
 Công nghệ: Python, FastAPI, NumPy, SciPy; React 19, TypeScript, Vite; Cytoscape.js cho đồ thị bằng chứng, Reagraph cho màn bài báo.
 
-## 14. Kiểm thử
+## 15. Kiểm thử
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests   # Python
 .\.venv\Scripts\python.exe web/build.py --test             # giao diện, rồi build
 ```
 
-Lần chạy ngày 14/12/2026 trên bản chép sạch chỉ có dữ liệu demo ở mục 3: 288 test Python, 0 lỗi, 79 test được bỏ qua; 65 test giao diện đạt.
+Lần chạy ngày 14/12/2026 trên bản chép sạch chỉ có dữ liệu demo ở mục 4: 288 test Python, 0 lỗi, 79 test được bỏ qua; 65 test giao diện đạt.
 Test Python tự bỏ qua khi máy thiếu dữ liệu hoặc dịch vụ mà nó cần. Đặt `GATEWAY_STORAGE_INTEGRATION=1` để chạy thêm test với PostgreSQL.
 
 Test không gọi LLM thật.
 
-## 15. Dữ liệu riêng tư
+## 16. Dữ liệu riêng tư
 
 - Không commit `.env`, `.env.storage`, `data/`, `data_demo/`, khóa API hay khóa mã hóa.
 - `anh_xa.tsv` và `kg_goc.tsv` là đáp án. Chúng chỉ nằm ở máy chủ, không có trong phản hồi API, nhật ký hay prompt LLM.
@@ -457,26 +588,26 @@ Test không gọi LLM thật.
 - Chỉ admin xem được bằng chứng theo từng mã `ANO_`. Mỗi lần xem ghi một dòng nhật ký.
 - Nhân viên không mở được lần kiểm định của người khác.
 
-## 16. Giới hạn
+## 17. Giới hạn
 
 - **Kết quả kiểm định là cận dưới của rủi ro.** Không phương pháp nào nối được không có nghĩa là không ai nối được.
-- **Bản che hết không được đo** trước khi tải về, như đã nêu ở mục 8.
-- **Dữ liệu Minh Hòa là mô phỏng**, nên các con số không đại diện cho một công ty thật.
+- **Bản che hết không được đo** trước khi tải về. Xem [mục 9](#9-bản-che-hết-tạo-thẳng-bản-chia-sẻ).
+- **Dữ liệu công ty là giả lập**, nên các con số không đại diện cho một công ty thật.
 - **Bộ lọc họ tên** không nhận ra tên viết tắt, sai chính tả hoặc người nằm ngoài danh sách đã biết. Tên người trùng địa danh có thể làm file
   bị từ chối nhầm.
-- **Ở bản che hết, danh sách tên để dò là danh bạ Minh Hòa.** Với dữ liệu của công ty khác, Gateway chỉ kiểm tra được rằng vị trí nhân viên dùng
+- **Ở bản che hết, danh sách tên để dò là danh bạ của công ty giả lập.** Với dữ liệu của công ty khác, Gateway chỉ kiểm tra được rằng vị trí nhân viên dùng
   mã `ANO_`, không phát hiện được họ tên nằm lẫn trong giá trị.
 - **Miền ngoài Nhân sự** không có điều kiện sai số truy vấn và chỉ nhận bản chỉ che nhạy cảm.
 - **Bản demo chạy trên máy cục bộ qua http.** Chưa giới hạn số lần đăng nhập sai. Khi chạy https phải đặt `cookie_secure: true` trong
   [`audit_demo/gateway_config.json`](audit_demo/gateway_config.json).
 
-## 17. Tài liệu và nguồn
+## 18. Tài liệu và nguồn
 
 | Tài liệu | Nội dung |
 |---|---|
 | [`docs/GATEWAY_APP.md`](docs/GATEWAY_APP.md) | Thiết kế Gateway và lý do của từng quyết định |
 | [`docs/TASK_LLM_POLICY.md`](docs/TASK_LLM_POLICY.md) | Đặc tả phần LLM soạn nháp chính sách |
-| [`docs/company_v3.md`](docs/company_v3.md) | Dữ liệu Minh Hòa và lệnh tái lập |
+| [`docs/company_v3.md`](docs/company_v3.md) | Dữ liệu công ty giả lập và lệnh tái lập |
 | [`docs/storage.md`](docs/storage.md) | PostgreSQL, Neo4j, quyền truy cập và sao lưu |
 | [`reports/ui/phase_LP.md`](reports/ui/phase_LP.md) | Yêu cầu chính sách: hợp đồng API, thí nghiệm, kịch bản demo |
 | [`reports/ui/phase_UI8.md`](reports/ui/phase_UI8.md) | Báo cáo xây dựng giao diện. Phần che hết mô tả bản cũ |
