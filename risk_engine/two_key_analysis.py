@@ -252,7 +252,7 @@ def _rate_ci(result):
 def write_tables(main, upper, size, size_upper, average, fb15k):
     standard_header = ["Seed", "Vi phạm", *LABELS.values()]
     lines = ["# Kết quả chi tiết M2", "", "Tỷ lệ tính theo %. Mỗi ô theo seed ghi ρ và khoảng Wilson 95%.",
-             "Dòng cuối dùng trung bình và độ lệch chuẩn mẫu của năm seed.", "", "## Minh Hòa 600 người · Chỉ bản phát hành"]
+             "Dòng cuối dùng trung bình và độ lệch chuẩn mẫu của năm seed.", "", "## Công ty giả lập 600 người · Chỉ bản phát hành"]
 
     def table(headers, rows):
         lines.extend(["", "| " + " | ".join(headers) + " |", "| " + " | ".join(["---", *(["---:"] * (len(headers) - 1))]) + " |"])
@@ -270,11 +270,11 @@ def write_tables(main, upper, size, size_upper, average, fb15k):
                                            for name in ("violation_rate", *METHODS))])
         table(standard_header, rows)
 
-    lines.extend(["", "## Minh Hòa 2.000 người · Chỉ bản phát hành · seed 4242"])
+    lines.extend(["", "## Công ty giả lập 2.000 người · Chỉ bản phát hành · seed 4242"])
     table(["Corpus", *standard_header[1:]], (cell_row(f"`{key}`", size[4242][key]) for key in ("00", "15", "fix3")))
 
     for title, collection in (("600 người", upper), ("2.000 người", size_upper)):
-        lines.extend(["", f"## Minh Hòa {title} · {UPPER_BOUND}"])
+        lines.extend(["", f"## Công ty giả lập {title} · {UPPER_BOUND}"])
         for seed, corpora in collection.items():
             lines.extend(["", f"### Seed {seed} · {UPPER_BOUND}"])
             table(["Corpus / e", *standard_header[1:]],

@@ -1,6 +1,6 @@
-# Dữ liệu mô phỏng Minh Hòa v3.2
+# Dữ liệu công ty giả lập v3.2
 
-Minh Hòa mô phỏng 600 nhân viên và 60 dự án. Seed chính là 4242 và 7. Ba seed 11, 23, 101 kiểm tra độ nhạy. Biến thể 2.000 người ở seed 4242 có corpus `00`, `15`, `fix3`. Email mô phỏng dùng miền `example.test`. [Kế hoạch đã chốt](../company_rag/plan_v3_2.json).
+Bộ dữ liệu mô phỏng 600 nhân viên và 60 dự án. Seed chính là 4242 và 7. Ba seed 11, 23, 101 kiểm tra độ nhạy. Biến thể 2.000 người ở seed 4242 có corpus `00`, `15`, `fix3`. Email mô phỏng dùng miền `example.test`. [Kế hoạch đã chốt](../company_rag/plan_v3_2.json).
 
 ## Bản hai khóa và các corpus
 
@@ -41,7 +41,7 @@ v3.3 giữ nguyên nguồn, KG công khai, MOVE, các corpus và cổng của v3
 
 ## Bản v3.1 lưu trữ theo Phase R
 
-Minh Hòa là công ty hư cấu với 600 nhân viên và 60 dự án. [Kế hoạch v3.1](../company_rag/plan_v3_1.json) ghi lại thay đổi do người dùng yêu cầu sau Phase 0–6. Dữ liệu nguồn và KG công khai của seed 4242 và 7 giữ nguyên từng byte. Email mô phỏng dùng miền `example.test`.
+Công ty giả lập có 600 nhân viên và 60 dự án. [Kế hoạch v3.1](../company_rag/plan_v3_1.json) ghi lại thay đổi do người dùng yêu cầu sau Phase 0–6. Dữ liệu nguồn và KG công khai của seed 4242 và 7 giữ nguyên từng byte. Email mô phỏng dùng miền `example.test`.
 
 ## Sinh, kiểm tra và nạp dữ liệu
 
@@ -71,7 +71,7 @@ Manifest ghi SHA-256 của kế hoạch, địa danh và từng tệp. Validator
 
 Mỗi nhân viên có đúng một khóa ẩn danh `ANO_` trong mọi bản phát hành. Hai đầu mút của `reports_to` đều dùng `ANO_`. Các corpus mô phỏng `L2_plus_hometown` và `L2_plus_born_in` thêm một quan hệ ngoài phạm vi L2 và ghi tại `evaluation/label_errors.json`.
 
-KG công khai P(e) gồm hồ sơ `PUB_` của nhân viên và người ngoài, với e từ `none` đến `high`. Bản phát hành và KG công khai nối qua ID thực thể chuẩn. Trong FB15k-237, `IND_` là mã người của bài báo. Dữ liệu Minh Hòa dùng tiền tố riêng `ANO_` cho khóa ẩn danh, nên hai dataset không dùng chung tiền tố.
+KG công khai P(e) gồm hồ sơ `PUB_` của nhân viên và người ngoài, với e từ `none` đến `high`. Bản phát hành và KG công khai nối qua ID thực thể chuẩn. Trong FB15k-237, `IND_` là mã người của bài báo. Dữ liệu công ty giả lập dùng tiền tố riêng `ANO_` cho khóa ẩn danh, nên hai dataset không dùng chung tiền tố.
 
 Neo4j lưu riêng snapshot release và public theo seed, hash manifest và mức tương ứng. PostgreSQL `datn_v3` giữ nguồn, policy và dữ liệu đánh giá riêng. Vault giữ ánh xạ khóa ẩn danh tới hồ sơ. Web đọc bản chiếu và cache của lưới, với số liệu xác nhận được tổng hợp offline.
 

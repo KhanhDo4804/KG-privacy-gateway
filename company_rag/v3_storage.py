@@ -1,4 +1,4 @@
-"""Nạp và đối chiếu dữ liệu Công ty Minh Hòa v3 trong vùng lưu trữ cục bộ."""
+"""Nạp và đối chiếu dữ liệu công ty giả lập v3 trong vùng lưu trữ cục bộ."""
 from __future__ import annotations
 
 import argparse

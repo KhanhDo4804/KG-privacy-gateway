@@ -162,7 +162,7 @@ def main():
     seeds = sorted(map(int, plan["reference_inputs"]["company_v3_1_artifact_sha256"]))
     result = {
         "plan_sha256": sha256(plan_bytes).hexdigest(),
-        "minh_hoa": {seed: profile_company(plan, seed) for seed in seeds},
+        "company": {seed: profile_company(plan, seed) for seed in seeds},
         "fb15k_00": profile_fb15k(plan["reference_inputs"]["fb15k_summary_sha256"]),
     }
     print(json.dumps(result, ensure_ascii=True, indent=2, sort_keys=True))

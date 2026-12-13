@@ -1,4 +1,4 @@
-"""Offline release checks and utility for the Minh Hòa two-key model."""
+"""Offline release checks and utility for the simulated-company two-key model."""
 from collections import defaultdict
 from statistics import median
 

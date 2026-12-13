@@ -1,4 +1,4 @@
-"""Offline aggregate evaluation of fictional two-key Minh Hòa releases."""
+"""Offline aggregate evaluation of simulated two-key company releases."""
 from __future__ import annotations
 
 from collections import Counter, defaultdict

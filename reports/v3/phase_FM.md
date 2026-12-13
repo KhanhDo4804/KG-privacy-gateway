@@ -19,7 +19,7 @@ rồi xuống 22 sau bước 2. Cái giá là chỉ còn khoảng 47–49% fact 
 
 ## Dữ liệu và cách làm
 
-- **Bản che hết** là bản L2 của dữ liệu Minh Hòa v3.1 (`release/L2.json`), bản `risk_engine/deal.py` đang
+- **Bản che hết** là bản L2 của dữ liệu công ty giả lập v3.1 (`release/L2.json`), bản `risk_engine/deal.py` đang
   kiểm toán. Số 196/600 trên Gateway lấy từ bản này. Bản này chỉ có mã `ANO_`, mỗi seed 600 người.
   - Không dùng bản "Masking hết" v3.2 của `full_mask_auditoring.py`. Bản đó chỉ có seed 4242, chưa có cổng
     và truy vấn. Lựa chọn này do người dùng chốt ngày 12/12/2026, trước khi chạy.

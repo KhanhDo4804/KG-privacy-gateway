@@ -1,4 +1,4 @@
-# Kiểm toán và phát hành dữ liệu Minh Hòa v3.2
+# Kiểm toán và phát hành dữ liệu công ty giả lập v3.2
 
 > **Từ UI8:** giao diện hiện tại là ba cổng `/login`, `/user`, `/admin/...`, `/paper` (xem [web/README.md](../web/README.md) và [docs/GATEWAY_APP.md](GATEWAY_APP.md)). Các mục nhắc tới màn `/company`, `/deal` mô tả giao diện cũ đã xóa; lệnh backend trong đó vẫn dùng được.
 

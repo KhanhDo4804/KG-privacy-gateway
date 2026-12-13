@@ -2,7 +2,7 @@
 
 Ngày 03/12/2026. Hai seed `4242` và `7` đã sinh, qua V1–V6 và được đối chiếu
 với bản nạp PostgreSQL và Neo4j. Tài liệu và lệnh chạy lại nằm ở
-[hướng dẫn dữ liệu Minh Hòa v3](../../docs/company_v3.md).
+[hướng dẫn dữ liệu công ty giả lập v3](../../docs/company_v3.md).
 
 ## Dữ liệu và kiểm tra
 

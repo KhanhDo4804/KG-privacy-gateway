@@ -30,7 +30,7 @@ def main() -> int:
     reveal = commands.add_parser("reveal-file", help="Chuẩn bị một tệp danh tính để đọc cục bộ trong trình duyệt")
     reveal.add_argument("--seed", type=int, choices=(4242, 7), default=4242)
     reveal.add_argument("--target", required=True)
-    agent = commands.add_parser("llm-agent", help="Thí nghiệm tác nhân trên đồ thị Minh Hòa đã công bố")
+    agent = commands.add_parser("llm-agent", help="Thí nghiệm tác nhân trên đồ thị công ty giả lập đã công bố")
     agent.add_argument("--seed", type=int, choices=(4242, 7), default=4242)
     agent.add_argument("--level", choices=RELEASE_LEVELS, default="L3")
     agent.add_argument("--exposure", choices=EXPOSURE_LEVELS, default="mid")
@@ -40,7 +40,7 @@ def main() -> int:
     agent_mode.add_argument("--verify", type=Path, help="Chấm lại từ bản ghi bằng chứng đã lưu")
     deal = commands.add_parser("deal", help="Thẩm định M&A: bản che hết L2 ghép với KG công khai của bên mua")
     deal.add_argument("--seed", type=int, choices=(4242, 7), default=4242)
-    two_key = commands.add_parser("twokey", help="Đánh giá offline bản phát hành Minh Hòa hai khóa")
+    two_key = commands.add_parser("twokey", help="Đánh giá offline bản phát hành hai khóa của công ty giả lập")
     two_key.add_argument("operation", choices=("grid", "analysis", "llm-dry-run", "llm-verify", "llm-run", "llm-report", "diagnostic",
                                                "mitigate", "mitigation-report", "approve-mitigation", "followup",
                                                "prepare-web", "worker", "reveal-file", "audit-reveal-file", "audit-fix",

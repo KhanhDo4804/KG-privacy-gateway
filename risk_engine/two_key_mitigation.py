@@ -1,4 +1,4 @@
-"""Propose, evaluate and re-audit offline mitigations for Minh Hòa two-key releases."""
+"""Propose, evaluate and re-audit offline mitigations for simulated-company two-key releases."""
 from __future__ import annotations
 
 from collections import Counter, defaultdict

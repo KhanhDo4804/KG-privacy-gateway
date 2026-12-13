@@ -1,4 +1,4 @@
-# OpenRouter cho kiểm toán Minh Hòa v3
+# OpenRouter cho kiểm toán công ty giả lập v3
 
 Dùng `.env.example` làm mẫu để điền `LLM_API_KEY` và `LLM_MODEL` vào `.env`.
 Model do người vận hành chọn trên OpenRouter và cần hỗ trợ structured outputs.
@@ -34,7 +34,7 @@ thêm bằng chứng hoặc báo thiếu bằng chứng.
 
 Bộ kiểm chứng phát lại truy xuất, kiểm tra trích dẫn và đối chiếu nhãn offline.
 Dùng đường dẫn do lần chạy OpenRouter in ra với `llm-verify` cho FB15k hoặc
-`llm-agent --verify` cho Minh Hòa. Tác nhân Minh Hòa nhận hồ sơ `PUB_` làm ứng viên.
+`llm-agent --verify` cho công ty giả lập. Tác nhân này nhận hồ sơ `PUB_` làm ứng viên.
 
 ## Cache và quyền riêng tư
 

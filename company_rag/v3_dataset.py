@@ -1,4 +1,4 @@
-"""Build and open deterministic, manifest-bound Minh Hòa v3 datasets."""
+"""Build and open deterministic, manifest-bound simulated-company v3 datasets."""
 from __future__ import annotations
 
 from hashlib import sha256
@@ -100,7 +100,7 @@ def read_dataset(data_dir: Path | str) -> tuple[dict, dict[str, bytes]]:
         raise ValueError("Manifest nằm ngoài thư mục dữ liệu v3.")
     manifest = json.loads(manifest_path.read_bytes())
     if (manifest.get("profile"), manifest.get("dataset"), manifest.get("version")) != ("v3", DATASET, VERSION):
-        raise ValueError("Manifest không thuộc dữ liệu Minh Hòa v3.")
+        raise ValueError("Manifest không thuộc dữ liệu công ty giả lập v3.")
     if type(manifest.get("seed")) is not int or manifest["files"].keys() != ARTIFACT_NAMES:
         raise ValueError("Manifest thiếu seed hoặc danh mục tệp v3.")
     discovered = {path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file()}

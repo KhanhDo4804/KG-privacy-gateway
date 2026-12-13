@@ -1,7 +1,7 @@
 """Evidence for a Gateway run (trusted zone).
 
 The admin sees one key at a time, including shared values, the top candidates, the correct candidate and the
-nine method scores. Minh Hòa employees are shown by their corpus named key and employee code.
+nine method scores. Employees of the simulated company are shown by their corpus named key and employee code.
 `PUB_` and `SRC_` identifiers stay server-side.
 The uploader's audit and Fix responses contain the submitted names and types of ordinary information shared by
 the correctly identified people.

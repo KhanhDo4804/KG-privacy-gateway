@@ -201,7 +201,7 @@ mô hình kênh và nhiễu của KG công khai. Danh sách dưới đây là c�
 
 ## Bộ file demo
 
-Ngày 12/12/2026. Bộ 4 file đầu vào thật cho Gateway, xuất từ dữ liệu Minh Hòa (định dạng: `docs/GATEWAY_APP.md`
+Ngày 12/12/2026. Bộ 4 file đầu vào thật cho Gateway, xuất từ dữ liệu công ty giả lập (định dạng: `docs/GATEWAY_APP.md`
 mục 4). Chưa sửa giao diện, chưa làm API.
 
 ```powershell
@@ -760,7 +760,7 @@ tài khoản đã tạo nó.
   - cột `chieu_xuoi`: chỉ v3.3 có, đúng 6 cặp, và đọc lại thì từ chối chiều xuôi không hợp lệ;
   - kiểm tra vòng lại seed 4242 khớp cho cả ba bộ.
 
-  Các test cần dữ liệu sẽ bỏ qua nếu máy không có bộ Minh Hòa. Toàn bộ: 198 test, OK (11 bỏ qua).
+  Các test cần dữ liệu sẽ bỏ qua nếu máy không có bộ dữ liệu công ty giả lập. Toàn bộ: 198 test, OK (11 bỏ qua).
 - `deal.Evaluator` nhận thêm `identities` và `facts` (tùy chọn), để chấm từ file Gateway thay cho `source.json`.
   Khi không truyền hai tham số này, kết quả như cũ (`test_deal`, `test_full_mask_ladder` vẫn đạt).
 - API màn nhân viên (12/12/2026):
@@ -836,5 +836,5 @@ Sửa backend Python thì phải tắt và chạy lại `python -m audit_demo` (
 - Fix theo thang cho bản che hết (Phase FM). Theo cổng đặt trước: **Chưa đạt** ở cả hai seed.
 - Cổng theo % cho bản che hết, chốt sau khi xem kết quả: bản sau bước 1 **Đạt** ở cả hai seed.
 - Thang có chức danh là thí nghiệm mới, phải đặt trước (`phase_FM.md`, mục Hướng phát triển).
-- Lệnh xuất 4 file từ Minh Hòa, có kiểm tra vòng lại (mục "Bộ file demo"). Bộ chính cho bản chỉ che nhạy cảm là
+- Lệnh xuất 4 file từ dữ liệu công ty giả lập, có kiểm tra vòng lại (mục "Bộ file demo"). Bộ chính cho bản chỉ che nhạy cảm là
   v3.3: Fix về Đạt ở cả hai seed.

@@ -2,7 +2,7 @@
 
 ## M0 — Cấu trúc đồ thị và kế hoạch trước khi chấm
 
-Ngày 06/12/2026. Phase M là thay đổi yêu cầu của người dùng sau Phase R, được ghi vào kế hoạch trước khi chấm và không dựa trên kết quả chấm. Minh Hòa sẽ dùng bản phát hành hai khóa theo từng triple. Node tên giữ toàn bộ quan hệ thường trước MOVE. Khóa `ANO_` giữ bốn quan hệ nhạy cảm. Over-masking là **che thừa**, tức chuyển nhầm fact thường sang `ANO_`. Hai corpus `L2_plus_*` của Phase R mô phỏng **thiếu che**. [Đặc tả Phase M](../../docs/CODEX_PHASE_M.md)
+Ngày 06/12/2026. Phase M là thay đổi yêu cầu của người dùng sau Phase R, được ghi vào kế hoạch trước khi chấm và không dựa trên kết quả chấm. Dữ liệu công ty giả lập sẽ dùng bản phát hành hai khóa theo từng triple. Node tên giữ toàn bộ quan hệ thường trước MOVE. Khóa `ANO_` giữ bốn quan hệ nhạy cảm. Over-masking là **che thừa**, tức chuyển nhầm fact thường sang `ANO_`. Hai corpus `L2_plus_*` của Phase R mô phỏng **thiếu che**. [Đặc tả Phase M](../../docs/CODEX_PHASE_M.md)
 
 M0 bổ sung phép suy ra năm quan hệ thường từ nguồn và đo trên đồ thị trong bộ nhớ. Kết quả chẩn đoán chỉ có số đếm tổng hợp. Việc dựng `R(x)`, sinh `move_events`, nạp snapshot và ghi hash kế hoạch vào manifest của bản phát hành thuộc M1. [Mã chẩn đoán](../../company_rag/two_key_profile.py) · [Kế hoạch v3.2](../../company_rag/plan_v3_2.json)
 
@@ -12,13 +12,13 @@ Một cặp là `(đối tượng, node kề)` có ít nhất hai tên quan hệ
 
 | Đồ thị | Đối tượng có ≥ 1 cặp | Tổng cặp | Cặp trung bình mỗi đối tượng | Bậc thường trung vị | Triple thường |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Minh Hòa 4242, L3 trước bổ sung | 0/600 (0%) | 0 | 0,000 | 18 | 10.555 |
-| Minh Hòa 4242, sau bổ sung | 219/600 (36,50%) | 270 | 0,450 | 20 | 11.865 |
-| Minh Hòa 7, L3 trước bổ sung | 0/600 (0%) | 0 | 0,000 | 18 | 10.534 |
-| Minh Hòa 7, sau bổ sung | 224/600 (37,33%) | 290 | 0,483 | 20 | 11.846 |
+| Công ty giả lập 4242, L3 trước bổ sung | 0/600 (0%) | 0 | 0,000 | 18 | 10.555 |
+| Công ty giả lập 4242, sau bổ sung | 219/600 (36,50%) | 270 | 0,450 | 20 | 11.865 |
+| Công ty giả lập 7, L3 trước bổ sung | 0/600 (0%) | 0 | 0,000 | 18 | 10.534 |
+| Công ty giả lập 7, sau bổ sung | 224/600 (37,33%) | 290 | 0,483 | 20 | 11.846 |
 | FB15k, corpus `00` | 2.385/2.836 (84,10%) | 13.865 | 4,889 | 32 | 303.603 |
 
-Các mẫu khác nhau về loại quan hệ và cách chọn đối tượng. Minh Hòa có ít cặp đa quan hệ hơn FB15k theo cả hai thước đo. Cột triple đếm các fact thường gắn với nhân viên ở Minh Hòa và toàn bộ triple thường của corpus `00` ở FB15k. Bảng mô tả cấu trúc trước MOVE và không đo tỷ lệ tái định danh.
+Các mẫu khác nhau về loại quan hệ và cách chọn đối tượng. Dữ liệu công ty giả lập có ít cặp đa quan hệ hơn FB15k theo cả hai thước đo. Cột triple đếm các fact thường gắn với nhân viên ở công ty giả lập và toàn bộ triple thường của corpus `00` ở FB15k. Bảng mô tả cấu trúc trước MOVE và không đo tỷ lệ tái định danh.
 
 | Quan hệ thêm | Node dùng chung với quan hệ sẵn có | Triple thêm / tạo cặp (4242) | Triple thêm / tạo cặp (7) |
 | --- | --- | ---: | ---: |
@@ -68,14 +68,14 @@ Với H, nếu lấy gần đúng theo mô hình độc lập có tỷ lệ lỗ
 
 ### Khác biệt và mở rộng so với bài báo
 
-| Phạm vi | Cách áp dụng ở Minh Hòa |
+| Phạm vi | Cách áp dụng ở công ty giả lập |
 | --- | --- |
 | Dữ liệu và khóa định danh | Người hư cấu, bốn quan hệ nhạy cảm. Node định danh dùng tên gốc và hậu tố khi trùng. FB15k dùng mã `IND_` và bảy quan hệ nhạy cảm. |
 | Dữ liệu công khai | Luồng chính chấm trên bản phát hành. Mở rộng M2 chỉ gộp hồ sơ `PUB_` theo đáp án trong evaluator, với nhãn **cận trên — giả định kẻ tấn công khớp mọi hồ sơ công khai đúng người**. Để gộp theo tên ở hướng phát triển vì kết quả phụ thuộc bộ gộp và bị lẫn với mức x. |
 | Kiểm toán và giải pháp | Thêm luật node kề chung, truy vấn nghiệp vụ, cổng phê duyệt và các giải pháp A–K cho tình huống doanh nghiệp. |
 | Mẫu cố định có cạnh hai chiều | Chỉ tiêu `fixK` giữ số cạnh tối đa K và ghi nhận thiếu nếu vướng tính nguyên tử hoặc va chạm. |
 
-`statsmodels` chưa có trong `requirements-lock.txt`. Phân tích hồi quy M2 cần duyệt trước khi bổ sung thư viện. M0 chưa chấm bất kỳ corpus Minh Hòa v3.2 nào. LLM ở trạng thái `pending`.
+`statsmodels` chưa có trong `requirements-lock.txt`. Phân tích hồi quy M2 cần duyệt trước khi bổ sung thư viện. M0 chưa chấm bất kỳ corpus công ty giả lập v3.2 nào. LLM ở trạng thái `pending`.
 
 ### Kiểm tra lại
 
@@ -108,7 +108,7 @@ SHA-256 cuối của kế hoạch là `96ad58bf8d0bb77d11df80206f586aa451a9b1b5b
 
 ### Độ dày sau khi bật cộng tác
 
-Ở tất cả các bộ Minh Hòa, đồ thị thường trước khi thêm năm quan hệ có 0 cặp đa quan hệ và bậc thường trung vị 18. Sau khi thêm năm quan hệ và trước cộng tác, bậc trung vị là 20. Cột cặp giữa hai người khử trùng hai chiều. Cột cặp trung bình đếm theo từng đối tượng như M0, nên một cặp giữa hai người góp một lần cho mỗi người. Một cặp `collaborates_with` hai chiều chỉ trở thành đa quan hệ khi có thêm một tên quan hệ khác trên cùng cặp.
+Ở tất cả các bộ công ty giả lập, đồ thị thường trước khi thêm năm quan hệ có 0 cặp đa quan hệ và bậc thường trung vị 18. Sau khi thêm năm quan hệ và trước cộng tác, bậc trung vị là 20. Cột cặp giữa hai người khử trùng hai chiều. Cột cặp trung bình đếm theo từng đối tượng như M0, nên một cặp giữa hai người góp một lần cho mỗi người. Một cặp `collaborates_with` hai chiều chỉ trở thành đa quan hệ khi có thêm một tên quan hệ khác trên cùng cặp.
 
 | Bộ dữ liệu | Đối tượng có ≥ 1 cặp trước → sau cộng tác | Cặp trung bình sau cộng tác | Bậc thường trung vị sau cộng tác | Cặp cộng tác | Cặp đa quan hệ giữa hai người |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -120,7 +120,7 @@ SHA-256 cuối của kế hoạch là `96ad58bf8d0bb77d11df80206f586aa451a9b1b5b
 | [4242, 2.000 người](two_key_profile_4242_size_2000.json) | 694 → 698 (34,90%) | 0,420 | 22 | 2.228 | 6 |
 | FB15k `00`, 2.836 đối tượng | 2.385 (84,10%) | 4,889 | 32 | — | 1.865 |
 
-Ở FB15k, cột cuối chỉ đếm cặp có cả hai đầu trong tập 2.836 đối tượng được đánh giá. Trong các bộ Minh Hòa, số tên cần hậu tố lần lượt là 21, 15, 27, 19, 23 và 205 theo thứ tự bảng.
+Ở FB15k, cột cuối chỉ đếm cặp có cả hai đầu trong tập 2.836 đối tượng được đánh giá. Trong các bộ công ty giả lập, số tên cần hậu tố lần lượt là 21, 15, 27, 19, 23 và 205 theo thứ tự bảng.
 
 ### MOVE và chỉ tiêu của `fixK`
 
@@ -205,7 +205,7 @@ Lệnh `verify` kiểm tra snapshot đã có. Dùng `import` cùng với các đ
 
 Ngày 06/12/2026. Đã chấm chín phương pháp trên 40 ô của bộ 600 người và 3 ô của biến thể 2.000 người. Thí nghiệm gộp KG công khai có 129 ô riêng. Mỗi ô ghi tỷ lệ vi phạm luật, strict top-1, Wilson 95%, coverage, precision, MRR, số fact nhạy cảm lộ qua khớp đúng và utility. MRR cấu trúc lấy nghịch đảo của hạng giữa khi hòa như mã bài báo. Với đối chứng ngẫu nhiên, MRR là kỳ vọng của nghịch đảo hạng trong tập rút. [Bảng chi tiết theo seed và phương pháp](two_key_m2_tables.md) · [Phân tích tổng hợp](two_key_m2_analysis.json)
 
-Đã liệt kê đủ 35 khóa Neo4j trước khi xóa. `release_id` của từng khóa khớp manifest dựng lại từ SHA-256 plan trước khi sửa UTF-8. Sau khi xóa, metadata của 49 snapshot v3.1, 43 snapshot v3.2 chính thức và 26 snapshot Minh Hòa khác khớp nguyên trạng. [Danh sách khóa trước khi xóa và kết quả đối chiếu](phase_M2_snapshot_cleanup.json)
+Đã liệt kê đủ 35 khóa Neo4j trước khi xóa. `release_id` của từng khóa khớp manifest dựng lại từ SHA-256 plan trước khi sửa UTF-8. Sau khi xóa, metadata của 49 snapshot v3.1, 43 snapshot v3.2 chính thức và 26 snapshot công ty giả lập khác khớp nguyên trạng. [Danh sách khóa trước khi xóa và kết quả đối chiếu](phase_M2_snapshot_cleanup.json)
 
 ### Vì sao `15_nested` chuyển ít cạnh hơn `15`
 
@@ -238,7 +238,7 @@ Seed 4242 có 52, 70 và 68 vi phạm lần lượt ở `10`, `15_nested` và `1
 
 **Corpus `15` seed 4242 trượt cổng vì trung vị sai số utility là 25,00%, vượt ngưỡng 20,00%, trước khi xét kết quả tấn công.** Bản 600 người giữ nguyên 83,21% fact thường, dưới ngưỡng 85%. Ở seed 101, sai số của `15` là 22,22%, vẫn vượt ngưỡng. Bốn seed chuẩn còn lại và biến thể 2.000 người đều có sai số 25,00%. Cổng tiếp tục ghi 2 trên 10 truy vấn không trả lời được cạnh sai số trung vị. [Kế hoạch đã chốt](../../company_rag/plan_v3_2.json) · [Ô đánh giá seed 4242](two_key_grid_4242.json)
 
-### Bảng chính · Minh Hòa 600 người, chỉ bản phát hành
+### Bảng chính · Công ty giả lập 600 người, chỉ bản phát hành
 
 Bảng sau trích PPR, phương pháp có ρ trung bình cao nhất ở `15`. Mỗi ô là tỷ lệ % với khoảng Wilson 95%. Dòng cuối là trung bình ± độ lệch chuẩn mẫu qua năm seed, đều theo điểm %. Bảng đầy đủ có đủ chín phương pháp, vi phạm luật và các corpus cố định cho từng seed. [Bảng chính đầy đủ](two_key_m2_tables.md)
 
@@ -388,7 +388,7 @@ Một người có thể xuất hiện ở nhiều dòng. Bảng số liệu kè
 
 ## M4 — Giao diện, kiểm thử tích hợp và bàn giao
 
-Giao diện Minh Hòa dùng corpus hai khóa. Knowledge Graph có chế độ chỉ bản phát hành và chế độ cận trên có KG công khai theo e, phân biệt bốn vai trò node và tô cạnh thường trên `ANO_`. Đồ thị mở rộng hiển thị `PUB_` quan sát được. Số đo cận trên dùng phép gộp offline. Màn hình đánh giá có ρ theo corpus và phương pháp, khoảng Wilson 95%, số vi phạm và bảng FB15k-237. Màn hình điều tra có số vi phạm theo nguồn và đề xuất theo M3. [Hướng dẫn giao diện](../../docs/audit_workflow_v3.md) · [Hướng dẫn dữ liệu](../../docs/company_v3.md).
+Giao diện công ty giả lập dùng corpus hai khóa. Knowledge Graph có chế độ chỉ bản phát hành và chế độ cận trên có KG công khai theo e, phân biệt bốn vai trò node và tô cạnh thường trên `ANO_`. Đồ thị mở rộng hiển thị `PUB_` quan sát được. Số đo cận trên dùng phép gộp offline. Màn hình đánh giá có ρ theo corpus và phương pháp, khoảng Wilson 95%, số vi phạm và bảng FB15k-237. Màn hình điều tra có số vi phạm theo nguồn và đề xuất theo M3. [Hướng dẫn giao diện](../../docs/audit_workflow_v3.md) · [Hướng dẫn dữ liệu](../../docs/company_v3.md).
 
 Bản chiếu dùng cho web có 43 đồ thị phát hành, 18 đồ thị P(e) quan sát được và các số đo tổng hợp. Kiểm thử chặn API cho `move_events`, bảng gộp, ánh xạ và đường vi phạm theo từng người. Tệp hiện danh tính dựng offline, gắn với seed, corpus, hash bản phát hành và mã `ANO_`, được đọc trực tiếp trong bộ nhớ trình duyệt. M4 dùng số liệu chấm offline và không gọi LLM.
 
@@ -402,4 +402,4 @@ Bản chiếu dùng cho web có 43 đồ thị phát hành, 18 đồ thị P(e) 
 | HTTP v3.1 từng bỏ qua ở M2 | Chạy với `MACH_V31_REACT_HTTP=1` và evaluator cục bộ, duyệt và kiểm toán lại L3 trên dự án thử riêng |
 | HTTP hai khóa | Chạy luồng bảy bước với `MACH_V32_REACT_HTTP=1`, seed 7, `15`, trên dự án thử riêng. Có kiểm tra cả hai chế độ đồ thị, duyệt A, kiểm toán lại 73 → 0 vi phạm, tải HTML/PDF, kiểm tra quyền đối tác và phát hành thử sau khi đạt cổng. Đã dựng ảnh và kiểm tra trang PDF xuất ra |
 
-**Trạng thái M4.** Web và evaluator chạy cục bộ. Dự án chính `minh_hoa_v32` đang chờ bạn thực hiện luồng bảy bước với seed 4242, corpus `15`. Phê duyệt A, kiểm toán lại và in báo cáo của ca chính chưa được thực hiện. Dừng chờ xác nhận. [Mở giao diện Minh Hòa](http://127.0.0.1:8080/#/company).
+**Trạng thái M4.** Web và evaluator chạy cục bộ. Dự án chính v3.2 đang chờ bạn thực hiện luồng bảy bước với seed 4242, corpus `15`. Phê duyệt A, kiểm toán lại và in báo cáo của ca chính chưa được thực hiện. Dừng chờ xác nhận. [Mở giao diện công ty giả lập](http://127.0.0.1:8080/#/company).

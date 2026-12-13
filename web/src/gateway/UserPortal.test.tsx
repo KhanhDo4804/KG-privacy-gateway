@@ -383,8 +383,10 @@ describe("Cổng nhân viên nối API", () => {
     });
     render(<UserPortal />);
     await chooseFiles();
-    expect(screen.getByText(/Không ghi họ tên hay giá trị cụ thể của dữ liệu/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Mô tả dữ liệu"), { target: { value: " Hồ sơ khám bệnh. " } });
+    const description = screen.getByRole("textbox", { name: "Mô tả dữ liệu" });
+    expect(description.hasAttribute("placeholder")).toBe(false);
+    expect(screen.queryByText(/Không ghi họ tên hay giá trị cụ thể của dữ liệu/)).toBeNull();
+    fireEvent.change(description, { target: { value: " Hồ sơ khám bệnh. " } });
     fireEvent.click(await screen.findByRole("button", { name: "Gửi yêu cầu kiểm định" }));
 
     const card = await screen.findByRole("status", { name: "Yêu cầu kiểm định" });

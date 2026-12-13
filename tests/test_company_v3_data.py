@@ -8,7 +8,7 @@ from company_rag.v3_dataset import fingerprint, generate, json_bytes, load_datas
 from company_rag.v3_validation import validate_dataset
 
 
-class MinhHoaV3Data(unittest.TestCase):
+class CompanyV3Data(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         temp = TemporaryDirectory()

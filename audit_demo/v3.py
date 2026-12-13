@@ -540,7 +540,7 @@ def create_v3_router(service, ensure_local) -> APIRouter:
         path = workspace.version(review["version"]) / f"report.{format}"
         if not path.is_file():
             raise DataError("Bản báo cáo còn đang chờ tạo.", 409)
-        return FileResponse(path, filename=f"minh-hoa-privacy-risk.{format}",
+        return FileResponse(path, filename=f"cong-ty-privacy-risk.{format}",
                             headers={"Cache-Control": "no-store"})
 
     @router.post("/publish")
@@ -566,6 +566,6 @@ def create_v3_router(service, ensure_local) -> APIRouter:
         if not publication:
             raise DataError("Chưa có phiên bản được phát hành.", 404)
         path = workspace.release_file(publication["version"], publication.get("release_sha256"))
-        return FileResponse(path, media_type="application/json", filename="minh-hoa-release.json")
+        return FileResponse(path, media_type="application/json", filename="cong-ty-release.json")
 
     return router

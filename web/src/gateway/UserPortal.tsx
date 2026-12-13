@@ -466,11 +466,7 @@ export default function UserPortal() {
                 {type === "two" && <div className="gw-field gw-upload-description">
                   <label htmlFor="gw-description">Mô tả dữ liệu</label>
                   <textarea id="gw-description" className="gw-input gw-textarea" rows={3} maxLength={2000} disabled={!!busy} value={description}
-                    aria-describedby="gw-description-note" onChange={(event) => setDescription(event.target.value)}
-                    placeholder="Ví dụ: Hồ sơ khám bệnh của bệnh viện. Chẩn đoán và đơn thuốc là nhạy cảm, khoa khám là thông tin thường." />
-                  <span id="gw-description-note" className="gw-small">
-                    Không ghi họ tên hay giá trị cụ thể của dữ liệu. Khi dữ liệu chưa có chính sách, lời mô tả được gửi tới dịch vụ LLM bên ngoài để soạn nháp.
-                  </span>
+                    onChange={(event) => setDescription(event.target.value)} />
                 </div>}
                 {missingPolicy && !waiting && (
                   <div className="gw-banner info" role="status">Dữ liệu có quan hệ chưa nằm trong chính sách nào. Gateway sẽ soạn nháp chính sách và chờ Bảo vệ dữ liệu duyệt rồi mới kiểm định.</div>

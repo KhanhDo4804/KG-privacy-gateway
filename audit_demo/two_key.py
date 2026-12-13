@@ -251,7 +251,7 @@ def create_two_key_router(service, ensure_local, ensure_offline_auditoring):
         seed = "4242"
         entry = catalog["datasets"].get(seed)
         _require(entry and all(key in entry["corpora"] for key in ("00", "15")),
-                 "Chưa có bản chiếu ca Minh Hòa 4242.", 503)
+                 "Chưa có bản chiếu ca công ty giả lập 4242.", 503)
         project_counts = {}
         example = None
         for corpus in ("00", "15"):
@@ -429,7 +429,7 @@ def create_two_key_router(service, ensure_local, ensure_offline_auditoring):
                  "Báo cáo chưa sẵn sàng.", 404)
         path = workspace.report_folder(job) / f"report.{format}"
         _require(path.is_file(), "Tệp báo cáo chưa sẵn sàng.", 404)
-        return FileResponse(path, filename=f"minh-hoa-hai-khoa.{format}", headers={"Cache-Control": "no-store"})
+        return FileResponse(path, filename=f"cong-ty-hai-khoa.{format}", headers={"Cache-Control": "no-store"})
 
     @router.post("/publish")
     def publish(request: Request, payload: Change):

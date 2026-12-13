@@ -18,7 +18,7 @@ from risk_engine import export_gateway, gateway_audit
 SEED = 4242
 HAS_DATA = all((folder / "manifest.json").is_file() for folder in (
     V3_1_OUTPUT / str(SEED), destination_for(SEED, "standard"), destination_for(SEED, "inverse")))
-NEEDS_DATA = unittest.skipUnless(HAS_DATA, "Cần bộ dữ liệu Minh Hòa v3.1, v3.2 và v3.3 seed 4242 trên máy")
+NEEDS_DATA = unittest.skipUnless(HAS_DATA, "Cần bộ dữ liệu công ty giả lập v3.1, v3.2 và v3.3 seed 4242 trên máy")
 ENV = {"GATEWAY_SESSION_KEY": "k" * 40, "GATEWAY_PASSWORD_NV1": "mat-khau-lan", "GATEWAY_PASSWORD_NV2": "mat-khau-quan",
        "GATEWAY_PASSWORD_ADMIN": "mat-khau-hoa"}
 NV1 = ("nv1", "mat-khau-lan")
@@ -150,7 +150,7 @@ class Login(unittest.TestCase):
         self.client = app_for(self.root)
 
     def test_wrong_password_and_unknown_account_are_refused_the_same_way(self):
-        for email, password in (("nv1", "sai"), ("ai.do@minhhoa.test", "mat-khau-lan")):
+        for email, password in (("nv1", "sai"), ("ai.do@congty.test", "mat-khau-lan")):
             response = self.client.post("/api/gateway/login", json={"email": email, "password": password})
             self.assertEqual(response.status_code, 401)
             self.assertEqual(response.json()["detail"], "Sai tên đăng nhập hoặc mật khẩu.")

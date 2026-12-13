@@ -132,7 +132,7 @@ td,th{{border:1px solid #d7e3e9;text-align:left;vertical-align:top;padding:5px 7
 th{{background:#e7f0f3}}tr{{break-inside:avoid}}h2{{break-after:avoid}}thead{{display:table-header-group}}
 .metadata{{color:#40566a}}.status{{padding:8px;border-left:4px solid #1b6885;background:#eef5f7}}.details{{break-before:page}}
 @media screen{{body{{padding:36px 22px}}}}
-</style><main><header><strong>Mạch · Công ty Minh Hòa</strong><h1>Privacy Risk Assessment Report</h1>
+</style><main><header><strong>Mạch · Công ty giả lập</strong><h1>Privacy Risk Assessment Report</h1>
 <p class="metadata">Seed {config['seed']} · {escape(before['level'])} · e {escape(before['exposure'])} · k {before['k']}</p>
 <p>Mục đích chia sẻ · {escape(config['purpose'])}</p><p>Bên nhận · {escape(config['recipient'])}</p>
 <p>Phiên bản · {escape(assessment['version'][:16])} · Chính sách {escape(state['policy']['version'])}</p></header>

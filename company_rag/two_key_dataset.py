@@ -1,4 +1,4 @@
-"""Build deterministic Minh Hòa releases with separate named and masked keys."""
+"""Build deterministic simulated-company releases with separate named and masked keys."""
 from __future__ import annotations
 
 from collections import Counter
@@ -45,11 +45,11 @@ def dataset_configuration(plan, seed, variant):
         return plan, corpora
     if variant == STANDARD:
         if seed not in (plan["default_seed"], *plan["sensitivity_seeds"]):
-            raise ValueError("Seed không có trong kế hoạch Minh Hòa v3.2.")
+            raise ValueError("Seed không có trong kế hoạch v3.2.")
         return plan, corpora
     size = plan["size_variants"].get(variant)
     if size is None or seed != size["seed"]:
-        raise ValueError("Biến thể và seed không có trong kế hoạch Minh Hòa v3.2.")
+        raise ValueError("Biến thể và seed không có trong kế hoạch v3.2.")
     source = plan["source"]
     scaled = {**source, "employee_count": size["employee_count"],
               "projects": {**source["projects"], "count": size["project_count"],
@@ -276,7 +276,7 @@ def read_dataset(data_dir):
     manifest = json.loads(manifest_path.read_bytes())
     if (manifest.get("dataset"), manifest.get("profile"), manifest.get("version")) != (
             DATASET, "v3", version_for(manifest.get("variant"))):
-        raise ValueError("Manifest không thuộc dữ liệu Minh Hòa v3.2 hoặc v3.3.")
+        raise ValueError("Manifest không thuộc dữ liệu công ty giả lập v3.2 hoặc v3.3.")
     if type(manifest.get("seed")) is not int or not isinstance(manifest.get("variant"), str):
         raise ValueError("Manifest thiếu seed hoặc biến thể.")
     corpora = manifest["corpora"]

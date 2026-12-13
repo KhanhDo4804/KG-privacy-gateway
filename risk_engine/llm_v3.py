@@ -1,4 +1,4 @@
-"""Use the published Minh Hòa projections for a separate LLM experiment."""
+"""Use the published simulated-company projections for a separate LLM experiment."""
 from hashlib import sha256
 import json
 

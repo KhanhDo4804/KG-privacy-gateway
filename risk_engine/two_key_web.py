@@ -138,7 +138,7 @@ def _report_html(state, result):
 <style>@page {{size:A4;margin:15mm}}body{{font:11pt/1.4 Arial,sans-serif;color:#17324b;max-width:780px;margin:auto}}
 h1{{font-size:24pt;line-height:1.1}}h2{{font-size:15pt}}table{{width:100%;border-collapse:collapse}}
 td,th{{border:1px solid #cbd8df;padding:6px;text-align:left}}th{{background:#eaf2f5}}tr{{break-inside:avoid}}</style>
-<header><strong>Mạch · Công ty Minh Hòa</strong><h1>Báo cáo kiểm toán lại bản hai khóa</h1>
+<header><strong>Mạch · Công ty giả lập</strong><h1>Báo cáo kiểm toán lại bản hai khóa</h1>
 <p>Seed {config['seed']} · corpus {escape(scope['corpus'])} · {escape(scope_label)}</p>
 <p>Mục đích · {escape(config['purpose'])}<br>Bên nhận · {escape(config['recipient'])}</p></header>
 <h2>Giải pháp</h2><p>{escape(result['solution'])} · {escape(LABELS[result['solution']])} · {escape(decision)}</p>

@@ -1,4 +1,4 @@
-"""Public-graph scoring and offline rule primitives for Minh Hòa v3."""
+"""Public-graph scoring and offline rule primitives for simulated-company v3."""
 from __future__ import annotations
 
 from collections import defaultdict, deque

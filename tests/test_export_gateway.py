@@ -20,7 +20,7 @@ HAS_V3_2 = (destination_for(SEED, "standard") / "manifest.json").is_file()
 HAS_V3_3 = (destination_for(SEED, "inverse") / "manifest.json").is_file()
 HAS_V3_1 = (V3_1_OUTPUT / str(SEED) / "manifest.json").is_file()
 NEEDS_DATA = unittest.skipUnless(HAS_V3_1 and HAS_V3_2 and HAS_V3_3,
-                                 "Cần bộ dữ liệu Minh Hòa v3.1, v3.2 và v3.3 seed 4242 trên máy")
+                                 "Cần bộ dữ liệu công ty giả lập v3.1, v3.2 và v3.3 seed 4242 trên máy")
 # Bundle name -> (kind, two-key version).
 SETS = {"nhay_cam_v3_3": ("nhay_cam", "v3_3"), "nhay_cam_v3_2": ("nhay_cam", "v3_2"), "che_het": ("che_het", "v3_3")}
 REVERSE = {"department_has_member": "belongs_to_department", "department_headed_by": "heads_department",

@@ -12,17 +12,17 @@ trong khi chờ thông tin kết nối. Model Qwen dùng SHA-256
 - Gọi API gợi ý qua evaluator và PostgreSQL thật. Qwen gợi ý `salary_band`
   là nhạy cảm. Lượt đầu mất khoảng 1,85 giây và dùng 160 token. Lượt lặp lại
   đọc từ cache. Thao tác duyệt policy tiếp tục thuộc Steward.
-- Gọi API giải thích một cặp trong ô Minh Hòa seed 4242, x = 15%, e = `mid`,
+- Gọi API giải thích một cặp trong ô công ty giả lập seed 4242, x = 15%, e = `mid`,
   k = 2. Qwen chọn 8 dòng trích dẫn. Validator xác nhận các dòng có thật và
   tạo đường nối. Lượt gọi mất khoảng 2,10 giây và dùng 566 token.
 - Chạy ca minh họa đầu tiên FB15k-237 corpus 05 rồi ba mã che đầu tiên theo
-  thứ tự mã ở Minh Hòa seed 4242, x = 15%, e = `mid`. Đã phát lại bằng chứng
+  thứ tự mã ở công ty giả lập seed 4242, x = 15%, e = `mid`. Đã phát lại bằng chứng
   và chấm từ trace ở cả hai bộ. Hai dry run có 0 lượt gửi đến model.
 
 | Thí nghiệm Qwen | Số ca | Dự đoán hợp lệ | Xác nhận đúng | Từ chối trả lời | Phản hồi bị validator loại |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | FB15k-237 · corpus 05 | 1 | 0 | 0 | 0 | 1 |
-| Minh Hòa · seed 4242 | 3 | 0 | 0 | 1 | 2 |
+| Công ty giả lập · seed 4242 | 3 | 0 | 0 | 1 | 2 |
 
 Số liệu mô tả tập mẫu chạy kiểm tra Phase 5. Mỗi ca hoàn thành có một lượt
 trả lời trong ngân sách tối đa 5 vòng. Lần thử transport đầu của FB15k bị

@@ -42,7 +42,7 @@ Bản mẫu giao diện đã duyệt: https://claude.ai/artifact/Hbk6ztQjmcnSMzW
 Luồng kiểm định chỉ che nhạy cảm nhận bản nháp, KG gốc và bảng ánh xạ. Luồng Fix che hết chỉ bắt buộc bản nháp. File `quan_he.csv` là chính sách hiện hành do admin quản lý,
 người dùng chỉ xem; máy chủ tự ghép bản hiện hành vào lần kiểm định và từ chối nếu client gửi kèm. Cùng định dạng triple với corpus FB15k (`data/demo/corpora/`).
 
-Minh Hòa là dữ liệu giả lập. Bản chỉ che nhạy cảm v3.3 và v3.2 giữ họ tên giả lập cùng hậu tố phân biệt người trùng tên
+Dữ liệu công ty là giả lập. Bản chỉ che nhạy cảm v3.3 và v3.2 giữ họ tên giả lập cùng hậu tố phân biệt người trùng tên
 theo corpus gốc. Fix đưa thông tin thường về khóa tên để bản TSV xuất ra dùng được cho tra cứu nội bộ.
 Thông tin nhạy cảm trong bản phát hành gắn với `ANO_`. Bảng `anh_xa.tsv` và `kg_goc.tsv` dùng riêng ở máy chủ.
 Người tải file xem được những người Gateway đoán đúng trong phản hồi ngay sau Kiểm định và Fix. Bảng ánh xạ nằm ở
@@ -51,7 +51,7 @@ Bản che hết chỉ dùng `ANO_` cho nhân viên và không chứa họ tên.
 
 Hai cột `kieu_dau`, `kieu_duoi` ghi kiểu node ở hai đầu của mỗi quan hệ. Cột `chieu_xuoi` cũng thêm ngày 12/12/2026, cho bản xuất quan hệ hai chiều (v3.3). Fact thường được đếm theo chiều
 xuôi, nên Gateway cần biết quan hệ chiều ngược nào ứng với chiều xuôi nào. Bộ demo chính của bản chỉ che nhạy cảm là v3.3.
-Bộ file demo xuất từ Minh Hòa và kết quả kiểm tra vòng lại: `reports/ui/phase_UI8.md`, mục "Bộ file demo".
+Bộ file demo xuất từ dữ liệu công ty giả lập và kết quả kiểm tra vòng lại: `reports/ui/phase_UI8.md`, mục "Bộ file demo".
 
 ## 5. Ba cổng
 
@@ -174,7 +174,7 @@ Chỉ có hai trạng thái: **Đạt** / **Chưa đạt**. Không có ba mức 
 
 ### Kiểm tra họ tên khi nhận file (13/12/2026)
 
-- Ở bản chỉ che nhạy cảm, Gateway dò họ tên từ `anh_xa.tsv` trong giá trị của fact nhạy cảm. Ở bản che hết, Gateway dò tên trong mọi giá trị bằng danh bạ Minh Hòa nếu có và bằng bảng ánh xạ nếu ứng dụng cũ gửi kèm. Cả hai luồng từ chối bản nháp khi tìm thấy tên đã biết. Phép so khớp bỏ qua khác biệt về hoa/thường, dấu, dấu câu, khoảng trắng và hậu tố trùng tên.
+- Ở bản chỉ che nhạy cảm, Gateway dò họ tên từ `anh_xa.tsv` trong giá trị của fact nhạy cảm. Ở bản che hết, Gateway dò tên trong mọi giá trị bằng danh bạ của công ty giả lập nếu có và bằng bảng ánh xạ nếu ứng dụng cũ gửi kèm. Cả hai luồng từ chối bản nháp khi tìm thấy tên đã biết. Phép so khớp bỏ qua khác biệt về hoa/thường, dấu, dấu câu, khoảng trắng và hậu tố trùng tên.
 - Lời từ chối ghi số dòng và quan hệ, không in lại họ tên. Đây là kiểm tra đầu vào, không đổi cách chấm.
 - **Hạn chế:** không nhận ra tên viết tắt, tên thiếu chữ hoặc sai chính tả, và tên người nằm ngoài danh sách dùng để dò. Ở miền mới, họ tên
   hai chữ trùng địa danh (ví dụ Khánh Hòa) có thể làm file bị từ chối nhầm.
@@ -191,13 +191,13 @@ Chỉ có hai trạng thái: **Đạt** / **Chưa đạt**. Không có ba mức 
 
 ### API Fix bản che hết
 
-`POST /api/gateway/fix-full-mask` nhận multipart gồm `kind=che_het`, `ban_nhap` và file tùy chọn `kg_cong_khai`. Máy chủ xác nhận các vị trí nhân viên dùng mã `ANO_` theo schema. Việc dò họ tên trong giá trị dựa vào danh bạ Minh Hòa nếu có. API vẫn nhận `anh_xa` từ phiên bản cũ để kiểm tra thêm tên và mã. Khi thiếu danh bạ và bảng ánh xạ, Gateway chỉ kiểm tra được dạng mã ở vị trí nhân viên, không xác nhận được mọi tên lẫn trong giá trị tự do.
+`POST /api/gateway/fix-full-mask` nhận multipart gồm `kind=che_het`, `ban_nhap` và file tùy chọn `kg_cong_khai`. Máy chủ xác nhận các vị trí nhân viên dùng mã `ANO_` theo schema. Việc dò họ tên trong giá trị dựa vào danh bạ của công ty giả lập nếu có. API vẫn nhận `anh_xa` từ phiên bản cũ để kiểm tra thêm tên và mã. Khi thiếu danh bạ và bảng ánh xạ, Gateway chỉ kiểm tra được dạng mã ở vị trí nhân viên, không xác nhận được mọi tên lẫn trong giá trị tự do.
 
 Bước lọc đếm mỗi mã `PUB_` một lần cho mỗi giá trị, xét cạnh theo cả hai chiều trong KG được tải lên. Gateway bỏ dòng có đầu là mã nhân viên, quan hệ thường theo chính sách và đuôi là giá trị gắn với đúng 1 hoặc 2 hồ sơ. Giá trị gắn với 0 hoặc ít nhất 3 hồ sơ được giữ. Các giá trị cần dùng cùng mã giữa hai file. KG công khai chỉ nằm trong lần xử lý hiện tại. Nhật ký lưu số dòng tổng quát hóa và số dòng đã bỏ.
 
 Thành công trả `ban_nhap_da_sua.tsv` với `Cache-Control: no-store`. Header `X-Fix-Changed` đếm các dòng được tổng quát hóa trước khi gộp triple trùng. Khi có KG, header `X-Fix-Removed` đếm số dòng bị bỏ sau tổng quát hóa, kể cả khi bằng 0.
 
-File demo `data_demo/che_het/kg_cong_khai.tsv` chứa các triple công khai của Minh Hòa seed 4242, mức vừa (`public_web/mid.json`), sắp xếp và xuất bằng `tsv_bytes`. Mục `optional_files` trong manifest demo ghi SHA-256 của nguồn và TSV. Với bản nháp đi kèm, Fix tổng quát hóa 4.451 dòng rồi còn 9.399 dòng sau gộp trùng. Khi có KG, bước lọc bỏ tiếp 192 dòng, còn 9.207 dòng.
+File demo `data_demo/che_het/kg_cong_khai.tsv` chứa các triple công khai của công ty giả lập seed 4242, mức vừa (`public_web/mid.json`), sắp xếp và xuất bằng `tsv_bytes`. Mục `optional_files` trong manifest demo ghi SHA-256 của nguồn và TSV. Với bản nháp đi kèm, Fix tổng quát hóa 4.451 dòng rồi còn 9.399 dòng sau gộp trùng. Khi có KG, bước lọc bỏ tiếp 192 dòng, còn 9.207 dòng.
 
 ## 7. Câu hỏi hội đồng hay hỏi
 

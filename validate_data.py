@@ -1,4 +1,4 @@
-"""Kiểm tra W1–W6 trên dữ liệu hai khóa Minh Hòa, hoặc V1–V6 trên bản v3.1."""
+"""Kiểm tra W1–W6 trên dữ liệu hai khóa của công ty giả lập, hoặc V1–V6 trên bản v3.1."""
 import argparse
 import json
 from pathlib import Path

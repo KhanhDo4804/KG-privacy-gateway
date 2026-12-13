@@ -37,7 +37,7 @@ tăng đơn điệu trên lưới bị bác bỏ.
 - Utility đo fact chính xác theo khóa nguồn trong vùng offline. Các truy vấn
   nghiệp vụ trên bản phát hành dùng khóa đang nhìn thấy, kể cả khi fact của
   cùng một người ở hai phía. Ô có số đếm gốc bằng 0 báo sai số tuyệt đối.
-- Cache của Minh Hòa nằm ở `data/public/company_v3/` để phạm vi kiểm tra bản
+- Cache của công ty giả lập nằm ở `data/public/company_v3/` để phạm vi kiểm tra bản
   xuất FB15k tiếp tục giới hạn vào dữ liệu của bài báo. Cache gắn hash manifest,
   mức x, e và k. `systematic_project` có cache riêng ngoài lưới 84 ô.
 

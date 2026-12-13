@@ -3,7 +3,7 @@
 > Tài liệu lịch sử của profile `demo` v1. Lệnh và kết quả bên dưới áp dụng cho
 > mã nguồn ở mốc `726c1cd`. Hướng dẫn đang dùng nằm ở [dữ liệu v3](company_v3.md).
 
-Công ty Minh Hòa, toàn bộ nhân viên, dự án, lịch trực và hồ sơ HR trong bộ này
+Công ty, toàn bộ nhân viên, dự án, lịch trực và hồ sơ HR trong bộ này
 đều **hư cấu**. Email chỉ dùng miền `example.test`. Bộ sinh không gọi mạng hoặc
 LLM và không dùng kết quả chấm điểm để chọn dữ liệu. Seed mặc định là `4242`;
 ngày, tháng và thứ tự xuất được xác định từ code/seed, không phụ thuộc ngày chạy.

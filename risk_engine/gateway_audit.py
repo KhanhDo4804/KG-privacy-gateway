@@ -275,7 +275,7 @@ def two_key_result(case: Case, graph: dict, sensitive: set[str], *, check_querie
 
 @lru_cache(maxsize=4)
 def employee_names(seed: int) -> dict[str, str]:
-    """Optional Minh Hòa directory. Only the private source is needed for the demo's display names."""
+    """Optional employee directory of the simulated company. Only the private source is needed for the demo's display names."""
     folder = V3_1_OUTPUT / str(seed)
     if not (folder / "manifest.json").is_file():
         return {}

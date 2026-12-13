@@ -159,7 +159,7 @@ class SchemaAndDraft(unittest.TestCase):
                 inspection.description(text)
 
     @NEEDS_DATA
-    def test_natural_descriptions_pass_on_minh_hoa(self):
+    def test_natural_descriptions_pass_on_company_data(self):
         from risk_engine.export_gateway import bundle
         inspection = inspect_schema(bundle(SEED, "nhay_cam", version="v3_3"))
         for text in NATURAL_DESCRIPTIONS:

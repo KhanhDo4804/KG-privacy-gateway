@@ -114,10 +114,10 @@ Sau khi kiểm tra bản sao lưu và số lượng trong bản kiểm kê, thê
 để xóa các snapshot thuộc hai dataset Company X cũ. Lệnh chỉ xử lý snapshot và
 cache phụ thuộc của chúng. Nhật ký kiểm toán và vault tiếp tục được lưu offline.
 
-## Nạp dữ liệu Công ty Minh Hòa v3
+## Nạp dữ liệu công ty giả lập v3
 
 PostgreSQL dùng database cục bộ `datn_v3` cho dữ liệu nguồn và dữ liệu đánh giá
-của Minh Hòa. `datn_demo` tiếp tục chứa dữ liệu dùng để đối chiếu FB15k-237.
+của công ty giả lập. `datn_demo` tiếp tục chứa dữ liệu dùng để đối chiếu FB15k-237.
 Database v3 lưu metadata phiên bản ở `release.versions`, khóa đồ thị ở
 `release.graphs` và `public_web.graphs`, nhãn và ngưỡng mô phỏng của policy ở
 `policy.versions`. Bảng `evaluation.identity_map`, `evaluation.public_identity`

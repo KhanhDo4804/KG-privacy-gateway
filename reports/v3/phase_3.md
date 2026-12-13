@@ -1,6 +1,6 @@
 # Mạch v3 — Báo cáo Phase 3
 
-Ngày 03/12/2026. Sáu màn hình Minh Hòa dùng luồng v3. Giao diện đối chiếu
+Ngày 03/12/2026. Sáu màn hình của công ty giả lập dùng luồng v3. Giao diện đối chiếu
 FB15k-237 vẫn dùng bản xuất của bài báo. [Hướng dẫn khởi động](../../docs/audit_workflow_v3.md).
 
 - **Tổng quan** theo dõi tiến độ và kết quả tổng hợp theo ô (x, e, k).

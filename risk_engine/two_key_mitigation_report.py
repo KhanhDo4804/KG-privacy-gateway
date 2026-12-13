@@ -134,7 +134,7 @@ td,th {{border:1px solid #cbd8df;padding:4px;text-align:left;vertical-align:top}
 th {{background:#e9f1f4}} tr {{break-inside:avoid}} thead {{display:table-header-group}} p {{margin:0 0 5px}}
 .notes {{margin-top:10px;padding:7px 9px;border-left:3px solid #246477;background:#f3f7f9;font-size:9pt;line-height:1.3}}
 .full {{margin:7px 0}} @media print {{.full {{display:none}}}} @media screen {{body {{padding:26px 18px}} .page {{margin-top:42px}}}}
-</style><main><header class="intro"><p class="eyebrow">Mạch · Công ty Minh Hòa</p><h1>Báo cáo giải pháp giảm thiểu</h1>
+</style><main><header class="intro"><p class="eyebrow">Mạch · Công ty giả lập</p><h1>Báo cáo giải pháp giảm thiểu</h1>
 <p class="context">M3 · {page_description}</p></header>
 <h2>Kết quả tổng quan</h2>
 <p class="summary">A khôi phục từng byte bản 00 ở {exact_a}/{len(pages)} cặp seed–corpus. Xếp hạng ưu tiên giảm vi phạm luật trên mỗi đơn vị hao hụt fact thường.

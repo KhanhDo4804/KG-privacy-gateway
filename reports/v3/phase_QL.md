@@ -6,7 +6,7 @@ Kết quả tổng hợp: [`two_key_llm_qwen_local_4242_inverse.json`](two_key_l
 
 ## Kết quả chính
 
-Minh Hòa v3.3 (biến thể `inverse`), seed 4242, corpus 15. Đây là cùng bản nháp với bộ demo `nhay_cam_v3_3` của Gateway.
+Công ty giả lập v3.3 (biến thể `inverse`), seed 4242, corpus 15. Đây là cùng bản nháp với bộ demo `nhay_cam_v3_3` của Gateway.
 Có 40 mã `ANO_`, lấy mẫu ngẫu nhiên theo seed trước khi gọi model.
 
 | Cách đoán | Đúng trên 40 mã |

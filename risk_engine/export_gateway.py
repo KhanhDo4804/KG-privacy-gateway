@@ -1,4 +1,4 @@
-"""Export the four Gateway input files from the Minh Hòa data, and check them by scoring them again.
+"""Export the four Gateway input files from the simulated company data, and check them by scoring them again.
 
 The Gateway reads four files (docs/GATEWAY_APP.md, mục 4):
 
@@ -168,7 +168,7 @@ def bundle_che_het(seed: int, corpus: str | None = None) -> tuple[dict[str, byte
         "quan_he.csv": relation_table(set(map(tuple, release["triples"])) | original, types, labels,
                                       public_relations(data["public_web/high.json"])),
     }
-    origin = {"dataset": "Minh Hòa v3.1", "release": f"release/{LEVEL}.json",
+    origin = {"dataset": "Công ty giả lập v3.1", "release": f"release/{LEVEL}.json",
               "release_sha256": manifest["files"][f"release/{LEVEL}.json"]["sha256"],
               "plan_sha256": manifest["plan_sha256"]}
     return files, origin
@@ -210,7 +210,7 @@ def bundle_nhay_cam(seed: int, corpus: str | None = None, version: str = DEFAULT
         "quan_he.csv": relation_table(set(map(tuple, release)) | original, types, labels,
                                       public_relations(data["public_web/high.json"]), base.inverses),
     }
-    origin = {"dataset": f"Minh Hòa {version.replace('_', '.')}", "two_key": version, "release": f"release/{corpus}.json",
+    origin = {"dataset": f"Công ty giả lập {version.replace('_', '.')}", "two_key": version, "release": f"release/{corpus}.json",
               "release_sha256": manifest["files"][f"release/{corpus}.json"]["sha256"],
               "plan_sha256": manifest["plan_sha256"]}
     return files, origin
@@ -582,7 +582,7 @@ def check(folder: Path) -> dict:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Xuất 4 file đầu vào Gateway từ dữ liệu Minh Hòa (vùng tin cậy)")
+    parser = argparse.ArgumentParser(description="Xuất 4 file đầu vào Gateway từ dữ liệu công ty giả lập (vùng tin cậy)")
     parser.add_argument("--seed", type=int, action="append", required=True)
     parser.add_argument("--kind", choices=KINDS, action="append", required=True)
     parser.add_argument("--corpus", help=f"Corpus của bản hai khóa (mặc định {DEFAULT_CORPUS})")

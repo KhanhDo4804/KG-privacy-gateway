@@ -1,4 +1,4 @@
-"""Offline validation of the generated Minh Hòa v3 dataset."""
+"""Offline validation of the generated simulated-company v3 dataset."""
 from __future__ import annotations
 
 from collections import Counter, defaultdict, deque

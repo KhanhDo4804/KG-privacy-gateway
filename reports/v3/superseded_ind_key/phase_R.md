@@ -58,7 +58,7 @@ Bảng so sánh trước và sau trên cùng R(L3) và P(mid). Sau khi sửa, `q
 
 - Cổng từ chối cả hai ca. Ca C đạt điều kiện informative nhưng không đạt ba điều kiện còn lại. API phát hành trả 409 và vai trò đối tác chưa có bản nào để tải.
 - Sau khi sửa nhãn, đồ thị của ca A trùng từng byte với L2 đúng nhãn.
-- Báo cáo ca C: [HTML](minh_hoa_mitigation_L3.html) · [PDF](minh_hoa_mitigation_L3.pdf). Báo cáo ca A: [HTML](minh_hoa_mitigation_L2_fix.html) · [PDF](minh_hoa_mitigation_L2_fix.pdf).
+- Báo cáo ca C: [HTML](company_mitigation_L3.html) · [PDF](company_mitigation_L3.pdf). Báo cáo ca A: [HTML](company_mitigation_L2_fix.html) · [PDF](company_mitigation_L2_fix.pdf).
 
 ## R5–R6 — LLM và kết quả cũ
 
@@ -77,7 +77,7 @@ Bảng so sánh trước và sau trên cùng R(L3) và P(mid). Sau khi sửa, `q
 - Đường vi phạm theo từng người chỉ ghi vào `data/private/risk_v3_1/sources/`. Cache công khai và API `/api/v3/risk-sources` chỉ chứa số tổng hợp. Có test kiểm tra rằng không lộ `IND_`/`PUB_`.
 - Kết quả phân rã khớp số vi phạm strict và informative của lưới ở mọi ô. Nếu không khớp, lệnh dừng với lỗi.
 
-Báo cáo đầy đủ (seed 4242, L3, e = mid, đề xuất tách khóa đã duyệt): [HTML](minh_hoa_risk_sources_L3.html) · [PDF](minh_hoa_risk_sources_L3.pdf).
+Báo cáo đầy đủ (seed 4242, L3, e = mid, đề xuất tách khóa đã duyệt): [HTML](company_risk_sources_L3.html) · [PDF](company_risk_sources_L3.pdf).
 
 ### Phân rã theo đường vi phạm (L3, e = mid, k = 2)
 
@@ -92,7 +92,7 @@ Một hồ sơ có nhiều đường thì được tính cho mọi nguồn liên
 | Thuộc tính | Chức danh | 245 (40,8%) | 246 |
 | Thuộc tính | Trường | 235 (39,2%) | 256 |
 | Anchor | Hồ sơ ẩn danh trung gian | 289 | 303 |
-| Anchor | Công ty Minh Hòa (bậc 332 / 353) | 261 | 278 |
+| Anchor | Node công ty (bậc 332 / 353) | 261 | 278 |
 | Anchor | Chi nhánh Hà Nội (bậc 367) | 177 | 179 |
 | Anchor | Python (bậc 1.128 / 1.086) | 133 | 124 |
 | Kênh | Hồ sơ nghề nghiệp | 277 (46,2%) | 289 |
@@ -210,7 +210,7 @@ Các điểm dưới đây chưa sửa, vì sửa sẽ đổi ngữ nghĩa cổn
 
 - Codex dừng sau khi viết xong code R8 và chạy phân tích nguồn, nhưng chưa in lại báo cáo và chưa cập nhật báo cáo này.
 - Đã thêm nhãn tiếng Việt cho quan hệ v3 vào `risk_engine/reporting.py`. Trước đó báo cáo hiện ID thô như `remove-age_band` hay `has skill`.
-- Đã in lại [HTML/PDF nguồn rủi ro](minh_hoa_risk_sources_L3.html) từ phiên bản đã kiểm toán lại.
+- Đã in lại [HTML/PDF nguồn rủi ro](company_risk_sources_L3.html) từ phiên bản đã kiểm toán lại.
 
 ## Kiểm tra lại
 

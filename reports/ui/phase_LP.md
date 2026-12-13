@@ -115,8 +115,8 @@ Kết quả chạy thử trước khi sửa:
 | Bệnh viện, che đúng hoàn toàn | **Chưa đạt**, chỉ vì không tính được sai số truy vấn |
 | Bệnh viện, quan hệ thường có người ở đuôi (`khoa_tiep_nhan`) | Giữ 50% fact thường dù không mất fact nào |
 | Bệnh viện, `kieu_dau` của người là `benh_nhan` | Lỗi định dạng: code cố định kiểu của người là `employee` |
-| **Minh Hòa, `ban_nhap.tsv` là `kg_goc.tsv` (chưa che gì)** | **Đạt**: 0 vi phạm, 0 cờ, giữ 100%, sai số 0% |
-| **Minh Hòa sau Fix, một fact lương nằm trên tên thật** | **Đạt** |
+| **Nhân sự giả lập, `ban_nhap.tsv` là `kg_goc.tsv` (chưa che gì)** | **Đạt**: 0 vi phạm, 0 cờ, giữ 100%, sai số 0% |
+| **Nhân sự giả lập sau Fix, một fact lương nằm trên tên thật** | **Đạt** |
 
 Hai dòng cuối là lỗ hổng có sẵn của cổng, ở cả miền Nhân sự: không điều kiện nào kiểm tra fact **nhạy cảm** nằm trên **tên thật**. Bộ demo
 không gặp, vì lỗi mô phỏng chỉ chuyển fact thường sang `ANO_`.
@@ -331,7 +331,7 @@ Khi `choices` có dữ liệu, mỗi phần tử có `mien` và `policy_version`
 `audit_result`, chạy Fix và tải file theo quyền hiện có. Dùng `run_id` để ghép bản ghi `da_kiem_dinh` vào dòng kết quả hiện có
 và giữ quyết định trong chuông thông báo.
 
-### Kiểm tra lại sáu bộ Minh Hòa
+### Kiểm tra lại sáu bộ Nhân sự giả lập
 
 Cả sáu bộ được dựng trong bộ nhớ và kiểm tra vòng lại với báo cáo M3 hoặc thang che hết, gồm đối chứng ngẫu nhiên.
 Hàm Kiểm định/Fix của Gateway cũng chạy trên sáu bộ. Bảng ghi 12 ký tự đầu của SHA-256 file TSV sau Fix để đối chiếu lần chạy này.
@@ -364,7 +364,7 @@ Hàm Kiểm định/Fix của Gateway cũng chạy trên sáu bộ. Bảng ghi 1
 - Bộ lọc mô tả so với các giá trị của bộ file sau chuẩn hóa. Tên ngoài bộ file, viết tắt hoặc sai chính tả có thể lọt.
   Cờ **Mâu thuẫn** dựa trên `mo_ta_noi` do LLM đọc; code chỉ kiểm tra trích dẫn có thật. LLM đọc sai ý câu trích thì cờ cũng sai.
   `yonsepo` có thể đưa ra nháp khác ở lượt sau.
-- **Đáp án lộ một phần qua thống kê:** ở bản nháp Minh Hòa, cả 4 quan hệ nhạy cảm có 100% fact nằm trên mã `ANO_`, 23 quan hệ thường chỉ
+- **Đáp án lộ một phần qua thống kê:** ở bản nháp Nhân sự giả lập, cả 4 quan hệ nhạy cảm có 100% fact nằm trên mã `ANO_`, 23 quan hệ thường chỉ
   khoảng 12–25%. LLM thấy các số này. Prompt cấm dùng chúng, nhưng recall của (a) và (b) vẫn có thể cao hơn khả năng thật. Điều kiện (c) được
   thêm để đo phần này.
 
@@ -435,7 +435,7 @@ phần chữ thay vào là dựng tay.
 
 | Bộ | Bộ lọc cũ chặn | Bộ lọc mới chặn |
 |---|---:|---:|
-| Minh Hòa gốc (giá trị là mã như `SKILL_25`) | 0/12 | 0/12 |
+| Nhân sự giả lập gốc (giá trị là mã như `SKILL_25`) | 0/12 | 0/12 |
 | Giá trị viết bằng chữ thường | 10/12 | 0/12 |
 
 **Quy tắc mới** (`_private_values` trong `risk_engine/policy_schema.py`):
@@ -446,14 +446,14 @@ phần chữ thay vào là dựng tay.
 **Đánh đổi:** tên phòng, tỉnh, kỹ năng và các giá trị từ 3 người trở lên cùng có sẽ **được gửi tới yonsepo** nếu nhân viên tự ghi trong lời mô tả.
 Yonsepo là bên thứ ba, có thể đọc và lưu. Màn nhân viên nhắc không ghi giá trị cụ thể và nói rõ lời mô tả được gửi ra dịch vụ LLM bên ngoài.
 
-**Test:** 12 câu trên chạy với một bộ dựng tay có giá trị chữ thường và với Minh Hòa v3.3; thêm các trường hợp phải chặn (giá trị 2 người có, họ
+**Test:** 12 câu trên chạy với một bộ dựng tay có giá trị chữ thường và với bộ Nhân sự giả lập v3.3; thêm các trường hợp phải chặn (giá trị 2 người có, họ
 tên, người ngoài `anh_xa.tsv`, mã `ANO_`).
 
 ### Kiểm tra sau prompt v2 (số mới nhất ở cuối báo cáo)
 
 - Python, có `GATEWAY_STORAGE_INTEGRATION=1`: 271 bài, 260 đạt, 11 bỏ qua. Thêm 6 bài so với lần trước.
 - `python web/build.py --test`: 53 bài đạt, build OK.
-- 6 bộ demo Minh Hòa: kết quả trước và sau Fix giống hệt file đối chiếu của lần trước, so từng byte.
+- 6 bộ demo Nhân sự giả lập: kết quả trước và sau Fix giống hệt file đối chiếu của lần trước, so từng byte.
 - Lúc kiểm tra này chưa gọi LLM thật bằng v2. Kết quả sau đó: mục "Kết quả thí nghiệm".
 
 ## Soạn nháp chạy nền (13/12/2026)
@@ -492,7 +492,7 @@ JavaScript. Hai lỗi tìm thấy và đã sửa: nháp không có `served_model
 
 ## Kiểm tra giới hạn: đạt
 
-Một lần gọi thật với bảng 33 quan hệ của Minh Hòa v3.3 seed 4242, kèm mô tả trung tính. **Đây là kiểm tra giới hạn, không tính vào thí nghiệm
+Một lần gọi thật với bảng 33 quan hệ của bộ Nhân sự giả lập v3.3 seed 4242, kèm mô tả trung tính. **Đây là kiểm tra giới hạn, không tính vào thí nghiệm
 mục 10.** File kết quả không lưu nhãn LLM chọn, để không ai chỉnh prompt theo nó.
 
 ```powershell
@@ -556,7 +556,7 @@ Người dùng chạy bằng yonsepo, code `4db3c73`. Đủ 15/15 lượt, khôn
 
 - **(a) và (c) bằng nhau**, nên chưa thấy dấu hiệu LLM dựa vào số liệu che. Nhưng (c) đã đạt mức cao nhất có thể, nên phép so này **không đủ sức
   phát hiện** nếu có dựa.
-- **Điểm tuyệt đối không có nghĩa là LLM luôn đúng.** Tên quan hệ của Minh Hòa là tiếng Anh, rõ nghĩa (`salary_band`, `has_medical_condition`).
+- **Điểm tuyệt đối không có nghĩa là LLM luôn đúng.** Tên quan hệ của bộ này là tiếng Anh, rõ nghĩa (`salary_band`, `has_medical_condition`).
   Chưa đo với tên khó hiểu, tên viết tắt hay miền khác.
 - **`salary_band` không có trong danh mục pháp lý** nhưng cả 15 lượt đều xếp là nhạy cảm, và 9/10 lượt ở (a) và (c) tự ghi chắc chắn thấp. Kết quả này
   đúng theo chính sách công ty; căn cứ LLM ghi chỉ là tên quan hệ.
@@ -569,7 +569,7 @@ Người dùng chạy bằng yonsepo, code `4db3c73`. Đủ 15/15 lượt, khôn
 
 - Python, có `GATEWAY_STORAGE_INTEGRATION=1`: 281 bài, 270 đạt, 11 bỏ qua. Chạy sau khi thay nguyên văn Điều 4.
 - `python web/build.py --test`: 66 bài đạt, build OK.
-- 6 bộ demo Minh Hòa: kết quả trước và sau Fix giống hệt file đối chiếu, so từng byte.
+- 6 bộ demo Nhân sự giả lập: kết quả trước và sau Fix giống hệt file đối chiếu, so từng byte.
 - Đã gọi LLM thật bằng v2: một lần kiểm tra giới hạn và 15 lượt thí nghiệm.
 
 ## Bổ sung quan hệ vào miền đã có (13/12/2026)
