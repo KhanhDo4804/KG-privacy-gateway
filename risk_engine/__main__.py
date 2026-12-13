@@ -41,7 +41,7 @@ def main() -> int:
     deal = commands.add_parser("deal", help="Thẩm định M&A: bản che hết L2 ghép với KG công khai của bên mua")
     deal.add_argument("--seed", type=int, choices=(4242, 7), default=4242)
     two_key = commands.add_parser("twokey", help="Đánh giá offline bản phát hành Minh Hòa hai khóa")
-    two_key.add_argument("operation", choices=("grid", "analysis", "llm-dry-run", "llm-verify", "diagnostic",
+    two_key.add_argument("operation", choices=("grid", "analysis", "llm-dry-run", "llm-verify", "llm-run", "llm-report", "diagnostic",
                                                "mitigate", "mitigation-report", "approve-mitigation", "followup",
                                                "prepare-web", "worker", "reveal-file", "audit-reveal-file", "audit-fix",
                                                "audit-current", "audit-over-masking"))
@@ -54,6 +54,7 @@ def main() -> int:
     two_key.add_argument("--watch", action="store_true")
     two_key.add_argument("--corpus", default="15")
     two_key.add_argument("--target")
+    two_key.add_argument("--limit", type=int, default=40, help="llm-run: số mã che lấy mẫu ngẫu nhiên có seed")
     args = parser.parse_args()
     if args.command == "twokey":
         if args.operation == "grid":
@@ -64,6 +65,15 @@ def main() -> int:
         elif args.operation == "analysis":
             from .two_key_analysis import run_analysis
             result = run_analysis()
+        elif args.operation == "llm-run":
+            from .two_key_llm import run_local
+            result = run_local(args.seed, args.variant, args.corpus, args.limit,
+                               progress=lambda done, total, record: print(
+                                   f"{done}/{total} {record['target']} " + ",".join(row["status"] for row in record["rounds"]),
+                                   file=sys.stderr, flush=True))
+        elif args.operation == "llm-report":
+            from .two_key_llm import local_report
+            result = local_report(args.seed, args.variant, args.corpus, args.limit)
         elif args.operation == "llm-dry-run":
             from .two_key_llm import dry_run
             result = dry_run(args.seed, args.variant)

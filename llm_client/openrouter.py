@@ -1,4 +1,4 @@
-"""OpenRouter transport using the OpenAI-compatible Chat Completions API."""
+"""OpenRouter and Yonsepo transports using the OpenAI-compatible Chat Completions API."""
 
 from contextlib import contextmanager
 
@@ -7,6 +7,9 @@ from openai import APIConnectionError, APIError, APIStatusError, OpenAI
 
 
 BASE_URL = "https://openrouter.ai/api/v1"
+YONSEPO_URL = "https://yonsepo.tech/v1"
+# AGENTS.md exception: this gateway only drafts relation policies.
+YONSEPO_PURPOSES = {"policy_draft"}
 
 
 class ProviderError(RuntimeError):
@@ -17,10 +20,14 @@ class ProviderError(RuntimeError):
 
 
 class OpenRouterAdapter:
+    # Routing flags OpenRouter understands; the local runtime gets none.
+    EXTRA_BODY = {"provider": {"require_parameters": True, "data_collection": "deny"}}
+    URL, NAME = BASE_URL, "OpenRouter"
+
     def __init__(self, base_url, api_key, timeout):
         self.base_url = base_url.rstrip("/")
-        if self.base_url != BASE_URL:
-            raise ValueError("LLM_BASE_URL phải trỏ tới API HTTPS của OpenRouter.")
+        if self.base_url != self.URL:
+            raise ValueError(f"LLM_BASE_URL phải trỏ tới API HTTPS của {self.NAME}.")
         self.api_key = api_key
         self.timeout = timeout
 
@@ -45,7 +52,7 @@ class OpenRouterAdapter:
         try:
             response = connection.create(
                 model=model, messages=messages, **options,
-                extra_body={"provider": {"require_parameters": True, "data_collection": "deny"}},
+                **({"extra_body": self.EXTRA_BODY} if self.EXTRA_BODY else {}),
             )
         except APIStatusError as error:
             status = error.status_code
@@ -69,3 +76,8 @@ class OpenRouterAdapter:
             return output, response.model, usage, response.id
         except (ValueError, AttributeError, IndexError, TypeError):
             raise ProviderError("invalid_response") from None
+
+
+class YonsepoAdapter(OpenRouterAdapter):
+    EXTRA_BODY = None
+    URL, NAME = YONSEPO_URL, "Yonsepo"

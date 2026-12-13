@@ -5,11 +5,11 @@ import type { Account } from "./Logo";
 
 export type Kind = "nhay_cam" | "che_het";
 export const FILE_FIELDS = [
-  { field: "ban_nhap", name: "ban_nhap.tsv", label: "Bản đã che, sắp gửi đi" },
-  { field: "kg_goc", name: "kg_goc.tsv", label: "KG gốc, trước khi che" },
-  { field: "anh_xa", name: "anh_xa.tsv", label: "Bảng ánh xạ ANO_ → mã nhân viên" },
-  { field: "quan_he", name: "quan_he.csv", label: "Chính sách quan hệ (quan_he.csv)" },
+  { field: "ban_nhap", name: "ban_nhap.tsv" },
+  { field: "anh_xa", name: "anh_xa.tsv" },
+  { field: "kg_goc", name: "kg_goc.tsv" },
 ] as const;
+// quan_he.csv không tải lên: máy chủ dùng chính sách quan hệ hiện hành do Bảo vệ dữ liệu quản lý (nhân viên chỉ xem).
 export type FileField = (typeof FILE_FIELDS)[number]["field"];
 
 export interface PolicyDifference { quan_he: string; cot: string; da_duyet: string; tai_len: string }
@@ -20,9 +20,19 @@ export class ApiError extends Error {
   }
 }
 
+/** Yêu cầu kiểm định cho bộ dữ liệu chưa có chính sách (Phase LP). Khi đã kiểm định, cùng `run_id` có kết quả trong lịch sử. */
+export type PolicyRequestStatus = "dang_soan_nhap" | "cho_duyet" | "loi_soan_nhap" | "bi_tu_choi" | "da_kiem_dinh";
+export interface PolicyRequestView {
+  run_id: string; kind: Kind; created_at: string; status: PolicyRequestStatus; reason: string | null;
+  decided_at: string | null; mien: string | null; policy_version: number | null;
+}
+
 export interface TwoKeyMetrics {
   violations: number; schema_flags: number; strongest: string; hits: number; subjects: number; rate: number;
   wilson_95: [number, number]; retained_ordinary_fraction: number; median_relative_error: number | null;
+  /** Từ 13/12/2026; lần kiểm định cũ không có. */
+  named_sensitive_facts?: number;
+  checks?: { strict: boolean; schema: boolean; retained: boolean; relative_error: boolean | "khong_ap_dung"; named_sensitive?: boolean };
 }
 export interface FullMetrics {
   strongest: string; hits: number; subjects: number; rate: number; wilson_95: [number, number]; threshold: number;
@@ -30,6 +40,10 @@ export interface FullMetrics {
 }
 export interface FixStepResult {
   step: string; label: string; changed: number; passed: boolean; metrics: TwoKeyMetrics & FullMetrics;
+}
+export interface ExposedPerson {
+  name: string;
+  shared_fields: string[];
 }
 export interface RunResult {
   run_id: string;
@@ -41,6 +55,7 @@ export interface RunResult {
   metrics: TwoKeyMetrics & FullMetrics;
   exposed: string[];
   exposed_count: number;
+  exposed_people?: ExposedPerson[];
   seconds: number;
   steps?: FixStepResult[];
 }
@@ -69,11 +84,13 @@ export const login = (email: string, password: string) => request<Account>("/api
 export const me = () => request<Account>("/api/gateway/me");
 export const logout = () => request<{ signed_out: boolean }>("/api/gateway/logout", { method: "POST" });
 
-export function audit(kind: Kind, files: Record<FileField, File>): Promise<RunResult> {
+/** Kết quả kiểm định, hoặc yêu cầu vừa tạo khi bộ dữ liệu chưa có chính sách dùng ngay được. */
+export function audit(kind: Kind, files: Record<FileField, File>, description: string): Promise<RunResult | { request: PolicyRequestView }> {
   const form = new FormData();
   form.append("kind", kind);
+  form.append("description", description);
   for (const { field, name } of FILE_FIELDS) form.append(field, files[field], name);
-  return request<RunResult>("/api/gateway/audit", { method: "POST", body: form });
+  return request("/api/gateway/audit", { method: "POST", body: form });
 }
 
 export const fix = (runId: string) => request<RunResult>(`/api/gateway/runs/${encodeURIComponent(runId)}/fix`, { method: "POST" });
@@ -109,6 +126,18 @@ export const requestException = (runId: string, reason: string) =>
 export const exceptionStatus = (runId: string) =>
   request<ExceptionView | { status: null }>(`/api/gateway/runs/${encodeURIComponent(runId)}/exception`);
 
+// ---------- Lịch sử kiểm định của chính nhân viên (còn nguyên sau khi đăng xuất) ----------
+
+export interface MyRun {
+  run_id: string; created_at: string; kind: Kind; audit: StageBrief; fix: StageBrief | null; exception: ExceptionView | null;
+  exports: number; last_export: string | null; mien?: string; policy_version: number; policy_current_version: number;
+  can_fix: boolean; can_export: boolean; export_by_exception: boolean;
+}
+/** Mở lại một lần kiểm định. Không có `exposed_people`: danh sách đó chỉ có trong phản hồi kiểm định và Fix, không lưu lại. */
+export interface MyRunDetail extends MyRun { audit_result: RunResult; fix_result: RunResult | null }
+export const myRuns = () => request<{ runs: MyRun[]; total: number; policy_requests?: PolicyRequestView[] }>("/api/gateway/runs");
+export const myRun = (runId: string) => request<MyRunDetail | { policy_request: PolicyRequestView }>(`/api/gateway/runs/${encodeURIComponent(runId)}`);
+
 // ---------- Chính sách hiện hành (mọi tài khoản xem; chỉ admin sửa) ----------
 
 export interface PolicyRelation {
@@ -118,12 +147,17 @@ export interface PolicyRelation {
 export interface Policy {
   version: number; threshold: number; threshold_max: number; updated_at: string | null; updated_by: string | null;
   relations: Record<Kind, PolicyRelation[]>;
+  /** Tên quan hệ của từng chính sách đã duyệt, mọi miền. Bộ file nằm trọn trong một danh sách thì không thiếu chính sách. */
+  known_relations?: Record<Kind, string[][]>;
 }
 export interface PolicyChange { field: "threshold" | "relation"; text: string; kind?: Kind; quan_he?: string; cot?: string; old: unknown; new: unknown }
 export interface AdminPolicy extends Policy {
   editable: { loai: string[] };
   history: LogEntry[];
+  domains?: string[];
 }
+/** Chính sách của một miền mới: chỉ có bản chỉ che nhạy cảm, đổi qua màn duyệt yêu cầu. */
+export interface DomainPolicy { mien: string; domains: string[]; version: number; relations: Record<Kind, PolicyRelation[]> }
 /** Chỉ `loai` sửa được; máy chủ từ chối mọi cột khác (kể cả nguoi_ngoai_biet, không phép chấm nào đọc cột này). */
 export type RelationEdit = { quan_he: string } & Partial<Pick<PolicyRelation, "loai">>;
 
@@ -139,10 +173,11 @@ export interface StageBrief {
   metrics: Partial<TwoKeyMetrics & FullMetrics>;
 }
 export interface AccountView { email: string; name: string; dept: string; role: string | null }
+export interface ManagedAccount extends Account { active: boolean }
 export interface RunSummary {
   run_id: string; created_at: string; kind: Kind; account: AccountView; status: RunStatus;
   audit: StageBrief; fix: StageBrief | null; exports: number; last_export: string | null;
-  policy_version: number; exception: ExceptionView | null;
+  mien?: string; policy_version: number; exception: ExceptionView | null;
 }
 export interface MethodAggregate { hits: number; answered: number; rho: number; wilson_95: [number, number] | null; mrr: number | null }
 export interface StageDetail extends Omit<StageBrief, "steps"> {
@@ -167,6 +202,7 @@ export interface AdminSummary {
 export interface LogEntry {
   at: string; account: string; name: string | null; role: string | null; action: string; run_id: string | null;
   kind?: string; result?: string; target?: string; stage?: string; error?: string; steps?: string[]; file?: string;
+  mien?: string; policy_version?: number; status?: string; provider?: string | null; served_model?: string | null;
   exception?: boolean; note?: string; version_from?: number; version_to?: number; changes?: string[];
 }
 export interface LogPage { total: number; offset: number; limit: number; items: LogEntry[] }
@@ -187,29 +223,24 @@ export interface PersonDetail {
   methods: PersonMethodRow[]; note: string;
 }
 
-export interface LadderCell {
-  hits: number; subjects: number; rho: number; strongest: string; wilson_95: [number, number];
-  queries: { exact: number; coarse: number; lost: number }; retained_ordinary_fraction: number;
-  percent_gate: { passed: boolean; wilson_upper: number; lost: number; threshold: number };
-  reference_random_2hop: { control_expected: number; passed: boolean };
-}
-export interface LadderReference {
-  source: string; note: string;
-  reference: {
-    decided: string; threshold: number;
-    seeds: Record<string, { cells: Record<string, Record<string, LadderCell>>; main_exposure: string; stop: string | null }>;
-  };
-}
-
 export const adminSummary = () => request<AdminSummary>("/api/gateway/admin/summary");
-export const adminRuns = () => request<{ runs: RunSummary[] }>("/api/gateway/admin/runs");
+export const adminRuns = (account?: string) =>
+  request<{ runs: RunSummary[] }>(`/api/gateway/admin/runs${account ? `?account=${encodeURIComponent(account)}` : ""}`);
+export const adminAccounts = () =>
+  request<{ accounts: ManagedAccount[]; editable: boolean }>("/api/gateway/admin/accounts");
+export const createEmployee = (email: string, name: string, dept: string, password: string) =>
+  request<ManagedAccount>("/api/gateway/admin/accounts", json({ email, name, dept, password }));
+export const updateEmployee = (email: string, name: string, dept: string, active: boolean, password: string) =>
+  request<ManagedAccount>(`/api/gateway/admin/accounts/${encodeURIComponent(email)}`, {
+    ...json({ name, dept, active, password: password || null }), method: "PUT",
+  });
 export const adminRun = (runId: string) => request<RunDetail>(`/api/gateway/admin/runs/${encodeURIComponent(runId)}`);
 export const adminPerson = (runId: string, target: string, stage: "audit" | "fix") =>
   request<PersonDetail>(`/api/gateway/admin/runs/${encodeURIComponent(runId)}/people/${encodeURIComponent(target)}?stage=${stage}`);
 export const adminLog = (offset = 0, limit = 50) => request<LogPage>(`/api/gateway/admin/log?offset=${offset}&limit=${limit}`);
-export const ladderReference = () => request<LadderReference>("/api/gateway/admin/reference/full-mask-ladder");
 
 export const adminPolicy = () => request<AdminPolicy>("/api/gateway/admin/policy");
+export const domainPolicy = (mien: string) => request<DomainPolicy>(`/api/gateway/admin/policy?mien=${encodeURIComponent(mien)}`);
 export const savePolicy = (version: number, threshold: number | null, relations: Partial<Record<Kind, RelationEdit[]>>) =>
   request<Policy & { changes: PolicyChange[] }>("/api/gateway/admin/policy", {
     ...json({ version, ...(threshold === null ? {} : { threshold }), relations }), method: "PUT",
@@ -218,6 +249,38 @@ export const savePolicy = (version: number, threshold: number | null, relations:
 export const adminExceptions = () => request<{ pending: number; exceptions: RunSummary[] }>("/api/gateway/admin/exceptions");
 export const decideException = (runId: string, decision: "approve" | "reject", note: string) =>
   request<RunSummary>(`/api/gateway/admin/exceptions/${encodeURIComponent(runId)}`, json({ decision, note }));
+
+// ---------- Yêu cầu chính sách (chỉ admin): LLM soạn nháp, Bảo vệ dữ liệu sửa và duyệt ----------
+
+export interface RelationCounts {
+  facts: number; distinct_tails: number; unique_tail_ratio: number; ano_heads: number; ano_tails: number;
+  person_heads: number; person_tails: number;
+}
+export interface RelationStats { quan_he: string; kg_goc: RelationCounts; ban_nhap: RelationCounts; chieu_xuoi: string; person_tail: boolean }
+export interface DraftRow extends PolicyRelation {
+  can_cu: string | null; chac_chan: "cao" | "trung_binh" | "thap" | null; loai_de_xuat: PolicyRelation["loai"] | null;
+  mo_ta_noi: "nhay_cam" | "thuong" | "khong_nhac" | null; trich_mo_ta: string | null; flags: string[];
+}
+export interface DraftMeta {
+  status: string; provider: string | null; model: string | null; served_model: string | null; ly_do: string | null; prompt_version: string;
+}
+export interface PolicyRequestSummary extends PolicyRequestView { account: string; account_name: string }
+export interface PolicyRequestDetail extends PolicyRequestSummary {
+  description: string; stats: RelationStats[]; choices: { mien: string; policy_version: number }[]; rows: DraftRow[];
+  flags: { message: string; quan_he?: string; blocking?: boolean }[]; attempts: number; reruns_remaining: number;
+  draft_started_at: string | null; decided_by: string | null; draft: { rows: DraftRow[]; meta: DraftMeta } | null;
+}
+export type RowEdit = { quan_he: string } & Partial<Pick<PolicyRelation, "loai" | "kieu_dau" | "kieu_duoi" | "chieu_xuoi">>;
+
+const policyRequestUrl = (runId: string) => `/api/gateway/admin/policy-requests/${encodeURIComponent(runId)}`;
+export const policyRequests = () =>
+  request<{ pending: number; drafting: number; requests: PolicyRequestSummary[] }>("/api/gateway/admin/policy-requests");
+export const policyRequest = (runId: string) => request<PolicyRequestDetail>(policyRequestUrl(runId));
+export const redraftPolicy = (runId: string) => request<PolicyRequestDetail>(`${policyRequestUrl(runId)}/draft`, { method: "POST" });
+export const saveRequestRows = (runId: string, relations: RowEdit[]) =>
+  request<PolicyRequestDetail>(`${policyRequestUrl(runId)}/relations`, { ...json({ relations }), method: "PUT" });
+export const approveRequest = (runId: string, mien: string) => request<PolicyRequestDetail>(`${policyRequestUrl(runId)}/approve`, json({ mien }));
+export const rejectRequest = (runId: string, reason: string) => request<PolicyRequestDetail>(`${policyRequestUrl(runId)}/reject`, json({ reason }));
 
 // ---------- KG công khai (chỉ admin; không có liên kết PUB_ → mã NV) ----------
 

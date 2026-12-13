@@ -33,8 +33,7 @@ export default function ExceptionReview({ run, showRun = false, onDecided }: {
   };
   const noteId = `gw-note-${run.run_id}`;
   return (
-    <div className="gw-stack" role="group" aria-label={`Ngoại lệ của ${run.account.name}`}
-      style={{ border: "1px solid #E2E8F0", borderRadius: 12, padding: "14px 16px", gap: 8, fontSize: 14 }}>
+    <div className="gw-stack gw-admin-exception" role="group" aria-label={`Ngoại lệ của ${run.account.name}`} data-status={exception.status}>
       <div className="gw-row" style={{ gap: 10, alignItems: "baseline" }}>
         <span className={STATE_TEXT[exception.status].chip}>{STATE_TEXT[exception.status].text}</span>
         <span><b style={{ fontWeight: 600 }}>{run.account.name}</b> · {KIND_LABEL[run.kind]} · gửi {shortTime(exception.requested_at)}</span>
@@ -49,7 +48,7 @@ export default function ExceptionReview({ run, showRun = false, onDecided }: {
       {exception.status === "pending" && (
         <div className="gw-field">
           <label htmlFor={noteId}>Ghi chú gửi nhân viên (ghi vào nhật ký)</label>
-          <textarea id={noteId} className="gw-input" rows={2} maxLength={1000} style={{ height: "auto", padding: "8px 12px" }}
+          <textarea id={noteId} className="gw-input" rows={2} maxLength={1000}
             value={note} onChange={(event) => setNote(event.target.value)} />
           <div className="gw-row" style={{ gap: 8 }}>
             <button type="button" className="gw-btn gw-btn-sm" disabled={busy} onClick={() => decide("approve")}>Duyệt ngoại lệ</button>

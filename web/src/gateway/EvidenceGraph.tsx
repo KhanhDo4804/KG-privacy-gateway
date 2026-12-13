@@ -36,7 +36,7 @@ export function elements(detail: PersonDetail, reveal: boolean): cytoscape.Eleme
   graph.candidates.forEach((cand, index) => {
     const hit = reveal && cand.truth;
     const rank = cand.in_top ? `#${cand.rank}` : `hạng ${cand.rank ?? "—"}`;
-    out.push({ data: { id: `c${index}`, label: `${hit ? "✓ " : ""}${cand.label}\n${rank}`, w: kind === "che_het" ? 230 : 170 },
+    out.push({ data: { id: `c${index}`, label: `${hit ? "✓ " : ""}${cand.label}\n${rank}`, w: 230 },
       position: { x: X.cand, y: candY[index] }, classes: hit ? "cand truth" : cand.in_top ? "cand" : "cand outside" });
     cand.links.forEach((link) => out.push({ data: { id: `ec${index}-${link}`, source: `v${link}`, target: `c${index}` }, classes: hit ? "truth" : "" }));
   });

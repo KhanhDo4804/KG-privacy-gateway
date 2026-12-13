@@ -1,94 +1,101 @@
 import { useEffect, useState } from "react";
 import { getPolicy, policyCsvUrl, type Kind, type Policy } from "./api";
-import { GENERALIZE_TO, relationLabel } from "./data";
-import { pct, releaseGates } from "./gates";
+import { relationLabel } from "./data";
+import { pct, TWO_KEY_MAX_MEDIAN_ERROR_PERCENT, TWO_KEY_MIN_RETAINED_PERCENT } from "./gates";
 
-const KIND_TEXT: Record<Kind, string> = { nhay_cam: "dữ liệu chỉ che nhạy cảm", che_het: "dữ liệu che hết" };
-export const shortDate = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: iso.length > 10 ? "short" : undefined }) : "";
+const KIND_TEXT: Record<Kind, string> = { nhay_cam: "Dữ liệu chỉ che nhạy cảm", che_het: "Dữ liệu che hết" };
+const shortDate = (iso: string) =>
+  new Date(iso).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: iso.length > 10 ? "short" : undefined });
 
 /** Chính sách hiện hành, bản chỉ xem dành cho nhân viên. Bảo vệ dữ liệu sửa ở /admin/policy. */
 export default function PolicyView({ id, kind, onClose }: { id: string; kind: Kind; onClose: () => void }) {
   const [policy, setPolicy] = useState<Policy | null>(null);
-  const [failed, setFailed] = useState("");
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let live = true;
     getPolicy().then((value) => { if (live) setPolicy(value); })
-      .catch((error: Error) => { if (live) setFailed(error.message); });
+      .catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
   }, []);
 
   const rows = policy?.relations[kind] ?? [];
   const ordinary = rows.filter((row) => row.loai === "thuong" && !row.chieu_xuoi);
   const sensitive = rows.filter((row) => row.loai === "nhay_cam");
-  const gates = policy ? releaseGates(policy.threshold) : null;
+  const fullyMasked = kind === "che_het";
 
   return (
-    <div id={id} role="region" aria-label="Chính sách hiện hành" className="gw-stack"
-      style={{ border: "1px solid #C7D2FE", background: "#F8FAFF", borderRadius: 14, padding: 20 }}>
-      <div className="gw-row">
-        <div className="gw-stack" style={{ flex: 1, minWidth: 240, gap: 2 }}>
-          <h3 className="gw-h2">Chính sách hiện hành{policy ? ` · v${policy.version}` : ""}</h3>
-          <span className="gw-small">
-            {policy?.updated_at ? `Cập nhật ${shortDate(policy.updated_at)} bởi Bảo vệ dữ liệu · ` : ""}bạn chỉ xem, không sửa được
-          </span>
+    <div className="gw-stack gw-policy-view">
+      <div className="gw-row gw-policy-header">
+        <div className="gw-stack" style={{ flex: "1 1 200px", gap: 2 }}>
+          <h2 id={id} className="gw-h2">Chính sách hiện hành</h2>
+          {policy && <span className="gw-small">
+            Phiên bản {policy.version}{policy.updated_at ? ` · Cập nhật ${shortDate(policy.updated_at)}` : ""}
+          </span>}
         </div>
-        {policy && <a className="gw-btn-sec gw-btn-sm" href={policyCsvUrl(kind)} download="quan_he.csv">Tải quan_he.csv</a>}
         <button type="button" className="gw-btn-sec gw-btn-sm" onClick={onClose}>Đóng</button>
       </div>
 
-      {failed && <p className="gw-error" role="alert">Không tải được chính sách: {failed}</p>}
+      {failed && <p className="gw-error" role="alert">Chưa tải được chính sách. Hãy đóng hộp thoại rồi mở lại để thử lại.</p>}
       {!policy && !failed && <p className="gw-muted" role="status">Đang tải chính sách…</p>}
 
-      {policy && gates && (
+      {policy && (
         <>
-          <div className="gw-grid gw-grid-2" style={{ gap: 14 }}>
-            <div className="gw-stack" style={{ background: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: 12, padding: "14px 16px", gap: 6, fontSize: 14 }}>
-              <span style={{ fontWeight: 600 }}>Thế nào là đạt</span>
-              {(["two", "full"] as const).map((key) => (
-                <div key={key} className="gw-stack" style={{ gap: 2 }}>
-                  <span style={{ fontWeight: 500 }}>{gates[key].label}</span>
-                  <ul className="gw-muted" style={{ margin: 0, paddingLeft: 18 }}>
-                    {gates[key].conditions.map((condition) => <li key={condition}>{condition}</li>)}
-                  </ul>
-                </div>
-              ))}
-              <span className="gw-muted">Bản che hết được thử với KG công khai mức vừa</span>
-              <span className="gw-small">Ngưỡng bản che hết đang áp dụng: <b>{pct(policy.threshold)}</b> · do Bảo vệ dữ liệu đặt</span>
-            </div>
-            <div className="gw-stack" style={{ background: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: 12, padding: "14px 16px", gap: 6, fontSize: 14 }}>
-              <span style={{ fontWeight: 600 }}>Fix sẽ làm gì</span>
-              <span className="gw-muted">Chỉ che nhạy cảm: đưa thông tin thường bị gắn nhầm về lại node có tên</span>
-              <span className="gw-muted">Che hết: gom giá trị lên mức chung hơn, chưa đủ thì bỏ giá trị chỉ 1–2 hồ sơ công khai có</span>
-              <span className="gw-small">quan_he.csv bạn tải lên phải khớp bảng của chính sách này ({KIND_TEXT[kind]}).</span>
-            </div>
+          <p className="gw-muted">Đang xem quy tắc cho <strong>{KIND_TEXT[kind]}</strong>.</p>
+
+          <div className="gw-grid gw-grid-2">
+            <section className="gw-card gw-policy-section">
+              <h3 className="gw-h2">Khi nào bản dữ liệu đạt?</h3>
+              {fullyMasked ? (
+                <ul className="gw-policy-checks gw-muted">
+                  <li>Gateway thử đoán danh tính từ thông tin công khai. Sau khi tính thêm phần dự phòng, tỷ lệ đoán đúng phải từ <strong>{pct(policy.threshold)} trở xuống</strong>.</li>
+                  <li>Dữ liệu vẫn trả lời được mọi câu hỏi thống kê mà Gateway kiểm tra. Câu trả lời có thể ở mức tổng hợp.</li>
+                </ul>
+              ) : (
+                <ul className="gw-policy-checks gw-muted">
+                  <li>Tên thật và mã ẩn danh của cùng một người không cùng gắn với một chi tiết trong bản dữ liệu.</li>
+                  <li>Không có thông tin thường gắn với mã ẩn danh.</li>
+                  <li>Giữ nguyên ít nhất <strong>{TWO_KEY_MIN_RETAINED_PERCENT}%</strong> thông tin thường so với dữ liệu gốc.</li>
+                  <li>Khi so số liệu thống kê với bản gốc, mức sai lệch ở giữa (sau khi xếp từ thấp đến cao) phải từ <strong>{TWO_KEY_MAX_MEDIAN_ERROR_PERCENT}% trở xuống</strong>.</li>
+                </ul>
+              )}
+            </section>
+            <section className="gw-card gw-policy-section">
+              <h3 className="gw-h2">Nếu bản dữ liệu chưa đạt</h3>
+              <p className="gw-muted">Bấm <strong>Thử sửa (Fix)</strong> để Gateway thử sửa bản đã che và kiểm tra lại.</p>
+              {fullyMasked ? (
+                <p className="gw-muted">Gateway giảm độ chi tiết, ví dụ chỉ giữ tên tỉnh thay cho tên xã. Nếu vẫn chưa đạt, Gateway thử bỏ những chi tiết chỉ có trong một hoặc hai hồ sơ công khai.</p>
+              ) : (
+                <p className="gw-muted">Gateway chuyển thông tin thường bị gắn nhầm với mã ẩn danh về hồ sơ có tên.</p>
+              )}
+              <p className="gw-muted">Nếu đã sửa mà vẫn chưa đạt, bạn có thể gửi yêu cầu ngoại lệ để bộ phận Bảo vệ dữ liệu xem xét.</p>
+            </section>
           </div>
 
-          <div className="gw-stack" style={{ gap: 8 }}>
-            <span style={{ fontSize: 14, fontWeight: 600 }}>Thông tin thường · {KIND_TEXT[kind]}</span>
-            <div className="gw-table-wrap" style={{ background: "#FFFFFF" }}>
-              <table className="gw-table">
-                <thead><tr><th scope="col" style={{ width: "36%" }}>Thông tin</th><th scope="col" style={{ width: "28%" }}>Người ngoài biết được</th><th scope="col" style={{ width: "36%" }}>Khi Fix bản che hết sẽ gom lên</th></tr></thead>
-                <tbody>
-                  {ordinary.map((row) => (
-                    <tr key={row.quan_he}>
-                      <th scope="row">{relationLabel(row.quan_he)}</th>
-                      <td>{row.nguoi_ngoai_biet === "co" ? "Có" : "Không"}</td>
-                      <td>{GENERALIZE_TO[row.quan_he] ?? "Giữ nguyên, bỏ nếu hiếm"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          <details className="gw-policy-details">
+            <summary className="gw-h2">Xem danh sách thông tin theo chính sách</summary>
+            <div className="gw-stack">
+              {sensitive.length > 0 && (
+                <section className="gw-stack" style={{ gap: 6 }}>
+                  <h3 className="gw-h3">Thông tin nhạy cảm</h3>
+                  <div className="gw-row" style={{ gap: 8 }}>
+                    {sensitive.map((row) => <span key={row.quan_he} className="gw-chip bad">{relationLabel(row.quan_he)}</span>)}
+                  </div>
+                </section>
+              )}
+              {ordinary.length > 0 && (
+                <section className="gw-stack" style={{ gap: 6 }}>
+                  <h3 className="gw-h3">Thông tin thường</h3>
+                  <div className="gw-row" style={{ gap: 8 }}>
+                    {ordinary.map((row) => <span key={row.quan_he} className="gw-chip neutral">{relationLabel(row.quan_he)}</span>)}
+                  </div>
+                </section>
+              )}
+              <div>
+                <a className="gw-btn-sec gw-btn-sm" href={policyCsvUrl(kind)} download="quan_he.csv">Tải bảng chính sách</a>
+              </div>
             </div>
-          </div>
-
-          <div className="gw-stack" style={{ gap: 8 }}>
-            <span style={{ fontSize: 14, fontWeight: 600 }}>Thông tin nhạy cảm · luôn dùng mã ẩn danh, không bao giờ đi kèm tên</span>
-            <div className="gw-row" style={{ gap: 8 }}>
-              {sensitive.map((row) => <span key={row.quan_he} className="gw-chip bad" style={{ fontSize: 13, padding: "4px 12px" }}>{relationLabel(row.quan_he)}</span>)}
-            </div>
-          </div>
+          </details>
         </>
       )}
     </div>

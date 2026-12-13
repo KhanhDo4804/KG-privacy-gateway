@@ -10,15 +10,39 @@ look like a policy choice while changing nothing. Every change raises the versio
 from __future__ import annotations
 
 import csv
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from hashlib import sha256
 import io
 import json
 from pathlib import Path
 import threading
+from tempfile import NamedTemporaryFile
 
 from risk_engine.export_gateway import CATALOG, HEADER, KINDS, ORDINARY, SENSITIVE, parse_relations
 from risk_engine.full_mask_ladder import PERCENT_THRESHOLD
+from risk_engine.policy_schema import IDENTIFIER
+
+HR_DOMAIN = "nhan_su"
+SCORE_COLUMNS = ("loai", "kieu_dau", "kieu_duoi", "chieu_xuoi")
+
+
+@dataclass(frozen=True)
+class DomainPolicy:
+    name: str
+    version: int
+    threshold: float | None
+    content: bytes
+    person_type: str = "employee"
+
+    @property
+    def rows(self):
+        return parse_relations(self.content)
+
+    @property
+    def signature(self):
+        return (self.name == HR_DOMAIN, self.threshold, self.person_type,
+                tuple((name, *(row[col] for col in SCORE_COLUMNS)) for name, row in sorted(self.rows.items())))
 
 EDITABLE = {"loai": (ORDINARY, SENSITIVE, CATALOG)}
 READ_ONLY_NOTE = {
@@ -65,6 +89,52 @@ class PolicyStore:
     def rows(self, kind: str) -> list[dict]:
         content = self.approved(kind)
         return list(parse_relations(content).values()) if content else []
+
+    def domain_names(self) -> list[str]:
+        return [HR_DOMAIN, *sorted(path.name for path in (self.folder / "domains").glob("*")
+                                  if path.name != HR_DOMAIN and IDENTIFIER.fullmatch(path.name)
+                                  and any(item.stem.isdecimal() for item in path.glob("*.json")))]
+
+    def known_relations(self) -> dict[str, list[list[str]]]:
+        """Relation names of every approved policy per kind, so the portal can tell which uploads need a request."""
+        policies = {kind: [self.domain(name, kind) for name in self.domain_names()] for kind in KINDS}
+        return {kind: [sorted(policy.rows) for policy in found if policy is not None] for kind, found in policies.items()}
+
+    def domain(self, name: str, kind: str) -> DomainPolicy | None:
+        if name == HR_DOMAIN:
+            with self._lock:
+                content = self.approved(kind)
+                threshold = self.threshold() if kind == "che_het" else None
+                return DomainPolicy(name, self.version(), threshold, content) if content is not None else None
+        if kind != "nhay_cam" or not IDENTIFIER.fullmatch(name):
+            return None
+        paths = [path for path in (self.folder / "domains" / name).glob("*.json") if path.stem.isdecimal()]
+        if not paths:
+            return None
+        path = max(paths, key=lambda item: int(item.stem))
+        item = json.loads(path.read_bytes())
+        return DomainPolicy(name, int(path.stem), None, csv_bytes(item["relations"]), item["person_type"])
+
+    def matching(self, kind: str, relations: set[str]) -> list[DomainPolicy]:
+        choices = (self.domain(name, kind) for name in self.domain_names())
+        return [policy for policy in choices if policy is not None and relations <= policy.rows.keys()]
+
+    def publish(self, policy: DomainPolicy, actor: str, request_id: str) -> None:
+        folder = self.folder / "domains" / policy.name
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{policy.version}.json"
+        record = {"relations": list(policy.rows.values()), "person_type": policy.person_type, "updated_by": actor,
+                  "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "request_id": request_id}
+        with self._lock:
+            if path.exists():
+                prior = json.loads(path.read_bytes())
+                # Nothing changed: keep the version, as the HR policy does, so earlier runs of this domain can still Fix.
+                if (prior["relations"], prior["person_type"]) == (record["relations"], policy.person_type):
+                    return
+                raise PolicyError("Chính sách miền vừa thay đổi. Hãy tải lại yêu cầu.", 409)
+            with NamedTemporaryFile(dir=folder, delete=False) as output:
+                output.write(json.dumps(record, ensure_ascii=False, indent=2).encode("utf-8"))
+            Path(output.name).replace(path)
 
     def read(self) -> dict:
         meta = self._meta()

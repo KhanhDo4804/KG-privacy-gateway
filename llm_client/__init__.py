@@ -17,12 +17,17 @@ from time import perf_counter, sleep
 
 from dotenv import dotenv_values
 
-from .openrouter import BASE_URL, OpenRouterAdapter, ProviderError
+from .local import DEFAULT_URL as LOCAL_URL, PURPOSES as LOCAL_PURPOSES, LocalAdapter, runtime_manifest
+from .openrouter import YONSEPO_PURPOSES, OpenRouterAdapter, ProviderError, YonsepoAdapter
 
 
 ROOT = Path(__file__).resolve().parents[1]
 _ENV_FILE = ROOT / ".env"
 CACHE_FILE = ROOT / "data/private/llm_cache/requests.sqlite3"
+MAX_TOKENS = 8192  # one policy draft for about 30 relations needs 3,000 to 4,000
+_REMOTE = {"openrouter": OpenRouterAdapter, "yonsepo": YonsepoAdapter}
+# Exceptions in AGENTS.md; providers not listed here take any purpose.
+_PURPOSES = {"qwen_local": LOCAL_PURPOSES, "yonsepo": YONSEPO_PURPOSES}
 LLM_NOT_CONFIGURED = "Chưa cấu hình LLM"
 _PRIVATE = re.compile(
     r"(?<!\w)(?:(?:SRC|EXT|OUT|OUTSIDER)_\d+|DIR_[a-f0-9]+|(?:[\w.+'-]+)@[\w.-]+\.[a-z]{2,})\b|"
@@ -81,18 +86,31 @@ class LLMClient:
                  cache_file: Path | None = None):
         values = {**dotenv_values(_ENV_FILE, interpolate=False), **os.environ}
         self.provider = (provider or values.get("LLM_PROVIDER") or "openrouter").strip().lower()
-        if self.provider not in {"openrouter", "mock"}:
+        # qwen_local is the one exception in AGENTS.md: chosen explicitly by the closed-book experiment, never as the
+        # environment default, loopback only, and only for the purposes in llm_client.local.PURPOSES.
+        local = self.provider == "qwen_local" and provider is not None
+        if self.provider not in {*_REMOTE, "mock"} and not local:
             raise LLMNotConfigured(LLM_NOT_CONFIGURED)
-        self.model = "mock" if self.provider == "mock" else (values.get("LLM_MODEL") or "pending").strip() or "pending"
+        manifest = runtime_manifest() if local else None
+        if local and manifest is None:
+            raise LLMNotConfigured(LLM_NOT_CONFIGURED)
+        self.model = ("mock" if self.provider == "mock" else manifest["model_name"] if local
+                      else (values.get("LLM_MODEL") or "pending").strip() or "pending")
+        self.model_sha256 = manifest.get("model_sha256") if local else None
         self.live = values.get("LLM_LIVE") == "1"
         api_key = (values.get("LLM_API_KEY") or "").strip()
-        timeout = float(values.get("LLM_TIMEOUT_S") or 60) if timeout is None else timeout
+        default_timeout = 300 if local else 60
+        timeout = float(values.get("LLM_TIMEOUT_S") or default_timeout) if timeout is None else timeout
         self._limit = int(values.get("LLM_MAX_CALLS_PER_RUN") or 20) if max_calls is None else max_calls
         if not math.isfinite(timeout) or timeout <= 0 or self._limit <= 0:
             raise ValueError("Giới hạn lời gọi và timeout LLM phải dương.")
-        self._adapter = (OpenRouterAdapter(base_url or values.get("LLM_BASE_URL") or BASE_URL, api_key, timeout)
-                         if self.provider == "openrouter" else None)
-        self.can_call = self.provider == "openrouter" and self.live and bool(api_key) and self.model != "pending"
+        if local:
+            self._adapter = LocalAdapter(base_url or values.get("LLM_LOCAL_BASE_URL") or LOCAL_URL, timeout)
+        else:
+            adapter = _REMOTE.get(self.provider)
+            self._adapter = adapter and adapter(base_url or values.get("LLM_BASE_URL") or adapter.URL, api_key, timeout)
+        self.can_call = (self.live and self.model != "pending"
+                         and (local or self.provider in _REMOTE and bool(api_key)))
         self._requests = 0
         self._budget_lock = Lock()
         self._mock_text = mock_text
@@ -106,6 +124,12 @@ class LLMClient:
     def requests(self):
         with self._budget_lock:
             return self._requests
+
+    def require_purpose(self, purpose: str):
+        """Stop before any prompt, request or output file when the provider is limited to other purposes."""
+        allowed = _PURPOSES.get(self.provider)
+        if allowed is not None and purpose not in allowed:
+            raise LLMNotConfigured(f"{LLM_NOT_CONFIGURED}: provider {self.provider} chỉ dùng cho {', '.join(sorted(allowed))}.")
 
     @contextmanager
     def _db(self):
@@ -127,8 +151,9 @@ class LLMClient:
     def chat(self, messages: Sequence[Mapping[str, object]], *, purpose: str, temperature: float = 0,
              max_tokens: int, response_format: Mapping[str, object] | None = None,
              seed: int | None = None, validate: Callable[[LLMResult], object] | None = None) -> LLMResult:
-        if not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", purpose) or type(max_tokens) is not int or not 1 <= max_tokens <= 4096:
+        if not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", purpose) or type(max_tokens) is not int or not 1 <= max_tokens <= MAX_TOKENS:
             raise ValueError("Mục đích hoặc ngân sách token không hợp lệ.")
+        self.require_purpose(purpose)
         try:
             digest = sha256(guard_prompt(messages, purpose, self._forbidden)).hexdigest()
         except LLMError:
@@ -152,7 +177,7 @@ class LLMClient:
                    "response_format": response_format, "seed": seed}
         params = self._adapter.options(purpose, {name: value for name, value in options.items() if value is not None})
         key = sha256(json_bytes([purpose, self.provider, self.model, self._adapter.base_url, digest, params])).hexdigest()
-        cache = purpose != "gateway_contact"
+        cache = purpose not in {"gateway_contact", "policy_draft"}
         if cache:
             with self._db() as db:
                 cached = db.execute("SELECT value FROM responses WHERE key=?", (key,)).fetchone()
@@ -189,7 +214,7 @@ class LLMClient:
                     if retry:
                         sleep(0.5 * 2 ** attempt)
                         continue
-                    raise LLMError("Lời gọi OpenRouter không hoàn thành.") from None
+                    raise LLMError(f"Lời gọi {self.provider} không hoàn thành ({error.status}).") from None
                 elapsed = (perf_counter() - started) * 1000
                 try:
                     guard_prompt([{"role": "assistant", "content": output}], purpose, self._forbidden)

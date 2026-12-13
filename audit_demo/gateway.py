@@ -1,57 +1,79 @@
-"""Gateway employee portal API: minimal sign-in, audit of four uploaded files, Fix and export.
+"""Gateway employee portal API: sign-in, audit of three uploaded files, Fix and export.
 
-- Accounts come from `gateway_config.json`; each password and the session key are read from `.env` (never committed).
+- PostgreSQL keeps accounts and salted password hashes, run metadata, exceptions and the audit log.
+  The file backend uses `gateway_config.json` and credentials from `.env`. The session key stays in `.env`.
   The session is an HttpOnly cookie signed with HMAC-SHA256 and carries the e-mail, role and expiry.
-- Uploaded files, results, the account and the time are kept in `data/private/gateway_runs/<run_id>/`.
+- Uploaded files remain in `data/private/gateway_runs/<run_id>/`. The file backend holds `run.json` there as well.
 - The approved relation policy per kind is `data/private/gateway_policy/<kind>/quan_he.csv`; the fully masked
   threshold is `data/private/gateway_policy/policy.json` (default 0.09). The client never sends either.
-- Responses carry aggregates and `ANO_` keys only: never mapping rows, employee codes, public profiles, original
-  facts, violation paths or the answer key.
-- Every sign-in, audit, Fix, export and admin view of a person is appended to `data/private/gateway_log.jsonl`
-  (time, account, action, run_id; never answer content).
+- Audit and Fix responses carry aggregates, `ANO_` keys and the people correctly identified at that stage.
+  The uploader also sees the ordinary fields each person shares with the predicted profile.
+  The fixed TSV for the two-key draft retains its named nodes and is served separately.
+- The log holds action metadata. In file mode it appends to `data/private/gateway_log.jsonl`.
 - The approved policy (threshold, relation table per kind, version) is `audit_demo/gateway_policy.PolicyStore`; every
   run keeps the policy version it used, and Fix refuses (409) once the policy has changed since the audit.
 - After a Fix that still fails, the employee may ask for an exception; once the admin approves it, the fixed draft can be
   exported, marked as an exception in its file name and first line.
-- `/api/gateway/admin/*` is for the admin role only; a user gets 404. The one exception to the rule above is
-  `/admin/runs/{id}/people/{ano}`: evidence of one key with employee codes (never names), logged on every view,
+- `/api/gateway/admin/*` is for the admin role only; a user gets 404.
+  `/admin/runs/{id}/people/{ano}` returns evidence of one key with names and employee codes, logged on every view,
   `Cache-Control: no-store`, no CSV export (AGENTS.md).
 """
 from __future__ import annotations
 
 import base64
 from collections import OrderedDict
+from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 import hashlib
 import hmac
 import json
+import logging
 import os
 from pathlib import Path
 import re
 import secrets
+from tempfile import NamedTemporaryFile
 import threading
+from time import sleep
+from unicodedata import normalize
 from urllib.parse import urlsplit
 
 from dotenv import dotenv_values
 from fastapi import APIRouter, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi.routing import APIRoute
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from typing import Literal
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
+from audit_storage.gateway import GatewayConflict, GatewayStorageError, GatewayStore, gateway_dsn, password_digest
 from company_rag.v3_dataset import ROOT as REPO_ROOT
-from risk_engine.export_gateway import FILES, KINDS, parse_inputs
+from risk_engine.export_gateway import FILES, KINDS
 from risk_engine.full_mask_ladder import PERCENT_THRESHOLD
-from risk_engine.gateway_audit import PolicyMismatch, Settings, audit, fix, fixed_draft, read_upload
-from risk_engine.gateway_people import people_index
+from risk_engine.gateway_audit import (
+    NameInValue, PolicyMismatch, Settings, _admin_side, audit, exception_block, fix, fixed_draft, parse_upload,
+    read_upload,
+)
+from risk_engine.policy_schema import DESCRIPTION_LIMIT, inspect_schema
+from risk_engine.gateway_people import exposed_people, people_index
 from risk_engine.gateway_public_kg import public_kg_view
 
-from .gateway_policy import PolicyError, PolicyStore
+from .gateway_policy import HR_DOMAIN, PolicyError, PolicyStore
+from .gateway_requests import (AUDITED, DRAFTING, FAILED, PENDING, REJECTED, ApprovePolicy, RejectPolicy, ReviewRows,
+                               approve_request, begin_draft, edit_request, finish_draft, holds_draft, new_request, propose,
+                               request_view, resume_draft)
 
 CONFIG = Path(__file__).with_name("gateway_config.json")
 COOKIE = "gw_session"
-FIELDS = {"ban_nhap": "ban_nhap.tsv", "kg_goc": "kg_goc.tsv", "anh_xa": "anh_xa.tsv", "quan_he": "quan_he.csv"}
+# The employee uploads three files. The fourth, quan_he.csv, is always the approved policy of the server (the employee
+# only views it), so the relation labels that drive the scoring can never come from the client.
+FIELDS = {"ban_nhap": "ban_nhap.tsv", "kg_goc": "kg_goc.tsv", "anh_xa": "anh_xa.tsv"}
+POLICY_FIELD = "quan_he"
+HISTORY_LIMIT = 100  # newest runs listed to an employee
 RUN_ID = re.compile(r"[0-9a-f]{32}")
 NO_STORE = {"Cache-Control": "no-store"}
 EXPORT_NAME = "ban_nhap_da_sua.tsv"
@@ -68,6 +90,26 @@ class GatewayError(Exception):
     def __init__(self, message: str, status_code: int = 400, **extra):
         super().__init__(message)
         self.status_code, self.extra = status_code, extra
+
+
+class GatewayRoute(APIRoute):
+    """Keep submitted fields and values out of validation errors."""
+
+    def get_route_handler(self):
+        handle = super().get_route_handler()
+
+        async def route(request: Request):
+            try:
+                return await handle(request)
+            except RequestValidationError:
+                return JSONResponse({"detail": "Dữ liệu gửi lên chưa đúng định dạng."}, status_code=422,
+                                    headers=NO_STORE)
+            except GatewayConflict as error:
+                return JSONResponse({"detail": str(error)}, status_code=409, headers=NO_STORE)
+            except GatewayStorageError as error:
+                return JSONResponse({"detail": str(error)}, status_code=503, headers=NO_STORE)
+
+        return route
 
 
 class PolicyUpdate(BaseModel):
@@ -94,6 +136,27 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=200)
 
 
+class EmployeeProfile(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=120)
+    dept: str = Field(max_length=120)
+
+    @field_validator("name", "dept", mode="before")
+    @classmethod
+    def trim(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+
+class EmployeeCreate(EmployeeProfile):
+    email: str = Field(min_length=3, max_length=120, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.@+-]+$")
+    password: str = Field(min_length=8, max_length=200)
+
+
+class EmployeeUpdate(EmployeeProfile):
+    active: bool
+    password: str | None = Field(default=None, min_length=8, max_length=200)
+
+
 def _b64(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
 
@@ -116,12 +179,21 @@ class Gateway:
         self.runs = root / "data" / "private" / "gateway_runs"
         self.log_path = root / "data" / "private" / "gateway_log.jsonl"
         self.policy = PolicyStore(self.policy_dir)
-        self.accounts = {row["email"].lower(): row for row in self.config["accounts"]}
+        self.policy_review_lock = threading.Lock()
+        self.drafts: dict[str, threading.Thread] = {}  # request -> live draft thread of this process
+        self._draft_slots = threading.Semaphore(2)
+        self._file_accounts = {row["email"].lower(): row for row in self.config["accounts"]}
+        dsn = gateway_dsn(root, env)
+        self.store = GatewayStore(dsn) if dsn else None
         self._log_lock = threading.Lock()
         self._people: OrderedDict = OrderedDict()
         self._people_lock = threading.Lock()
 
     # Sessions ---------------------------------------------------------------------------------------------------
+
+    @property
+    def accounts(self) -> dict:
+        return self.store.accounts() if self.store else self._file_accounts
 
     def _key(self) -> bytes:
         key = self.env.get(self.config["session_key_env"]) or ""
@@ -131,7 +203,8 @@ class Gateway:
 
     def sign(self, account: dict) -> str:
         expires = _now() + timedelta(hours=self.config["session_hours"])
-        payload = _b64(json.dumps({"email": account["email"], "role": account["role"], "exp": int(expires.timestamp())},
+        payload = _b64(json.dumps({"email": account["email"], "role": account["role"], "exp": int(expires.timestamp()),
+                                  "version": account.get("session_version", 1)},
                                   sort_keys=True, separators=(",", ":")).encode("utf-8"))
         return payload + "." + _b64(hmac.new(self._key(), payload.encode("ascii"), hashlib.sha256).digest())
 
@@ -147,20 +220,32 @@ class Gateway:
             claims = json.loads(_unb64(payload))
         except ValueError as error:
             raise GatewayError("Phiên đăng nhập không hợp lệ. Hãy đăng nhập lại.", 401) from error
-        account = self.accounts.get(str(claims.get("email", "")).lower())
-        if account is None or account["role"] != claims.get("role") or claims.get("exp", 0) < _now().timestamp():
+        email = str(claims.get("email", "")).lower()
+        account = self.store.account(email) if self.store else self._file_accounts.get(email)
+        if (account is None or account["role"] != claims.get("role") or claims.get("exp", 0) < _now().timestamp()
+                or account.get("session_version", 1) != claims.get("version", 1)):
             raise GatewayError("Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.", 401)
         return account
 
     def login(self, email: str, password: str) -> dict:
         self._key()
-        account = self.accounts.get(email.strip().lower())
+        email = email.strip().lower()
+        if self.store:
+            account = self.store.account(email, credentials=True)
+            salt = account.pop("password_salt") if account else None
+            stored_hash = account.pop("password_hash") if account else None
+            guess = password_digest(password, salt or bytes(16))
+            matched = hmac.compare_digest(guess, stored_hash or bytes(32))
+            if account is None or stored_hash is None or not matched:
+                raise GatewayError("Sai tên đăng nhập hoặc mật khẩu.", 401)
+            return account
+        account = self._file_accounts.get(email)
         stored = (self.env.get(account["password_env"]) or "") if account else ""
         # Compare even when the account is unknown, so timing does not tell which e-mails exist.
         matched = hmac.compare_digest(hashlib.sha256(password.encode("utf-8")).digest(),
                                       hashlib.sha256((stored or secrets.token_hex(16)).encode("utf-8")).digest())
         if account is None or not stored or not matched:
-            raise GatewayError("Sai email hoặc mật khẩu.", 401)
+            raise GatewayError("Sai tên đăng nhập hoặc mật khẩu.", 401)
         return account
 
     # Policy and settings ----------------------------------------------------------------------------------------
@@ -183,31 +268,44 @@ class Gateway:
     # Runs -------------------------------------------------------------------------------------------------------
 
     def run_folder(self, run_id: str, account: dict) -> tuple[Path, dict]:
-        folder = self.runs / run_id
-        record = folder / "run.json"
-        if not RUN_ID.fullmatch(run_id) or not record.is_file():
-            raise GatewayError("Không tìm thấy lần kiểm định.", 404)
-        run = json.loads(record.read_bytes())
+        folder, run = self.admin_run(run_id)
         if run["account"] != account["email"]:
             raise GatewayError("Không tìm thấy lần kiểm định.", 404)
         return folder, run
 
     def admin_run(self, run_id: str) -> tuple[Path, dict]:
         """Any account's run, for the admin portal."""
-        folder = self.runs / run_id
-        record = folder / "run.json"
-        if not RUN_ID.fullmatch(run_id) or not record.is_file():
+        if not RUN_ID.fullmatch(run_id):
             raise GatewayError("Không tìm thấy lần kiểm định.", 404)
-        return folder, json.loads(record.read_bytes())
+        folder = self.runs / run_id
+        if self.store:
+            run = self.store.run(run_id)
+        else:
+            record = folder / "run.json"
+            run = json.loads(record.read_bytes()) if record.is_file() else None
+        if run is None:
+            raise GatewayError("Không tìm thấy lần kiểm định.", 404)
+        return folder, run
 
-    def all_runs(self) -> list[dict]:
+    def all_runs(self, account: str | None = None, *, policy_requests: bool = False) -> list[dict]:
+        if self.store:
+            return self.store.runs(account, policy_requests=policy_requests)
         if not self.runs.is_dir():
             return []
         runs = []
         for record in self.runs.glob("*/run.json"):
             if RUN_ID.fullmatch(record.parent.name):
-                runs.append(json.loads(record.read_bytes()))
+                run = json.loads(record.read_bytes())
+                included = "policy_request" in run if policy_requests else run.get("audit") is not None
+                if included and (account is None or run["account"] == account):
+                    runs.append(run)
         return sorted(runs, key=lambda run: (run["created_at"], run["run_id"]), reverse=True)
+
+    def history(self, account: str) -> tuple[list[dict], int]:
+        if self.store:
+            return self.store.history(account, HISTORY_LIMIT)
+        mine = self.all_runs(account)
+        return mine[:HISTORY_LIMIT], len(mine)
 
     def people(self, run_id: str, run: dict, folder: Path, stage: str):
         """Scoring index of one run and stage; the last four are kept in memory."""
@@ -218,8 +316,7 @@ class Gateway:
                 return self._people[key]
         result = run[stage]
         settings = Settings(**result["settings"]) if stage == "fix" else Settings(**run["settings"])
-        inputs = parse_inputs(self.inputs(folder), run["kind"], seed=settings.seed, corpus=settings.corpus_label,
-                              two_key=settings.two_key)
+        inputs = parse_upload(self.inputs(folder), run["kind"], settings)
         index = people_index(inputs, settings, stage, [step["step"] for step in result.get("steps", [])])
         with self._people_lock:
             self._people[key] = index
@@ -229,30 +326,144 @@ class Gateway:
 
     # Log --------------------------------------------------------------------------------------------------------
 
+    @staticmethod
+    def event(account: str, role: str | None, action: str, run_id: str | None = None, **detail) -> dict:
+        return {"at": _now().isoformat(timespec="seconds"), "account": account[:120], "role": role,
+                "action": action, "run_id": run_id, **detail}
+
     def log(self, account: str, role: str | None, action: str, run_id: str | None = None, **detail) -> None:
-        """Append one line. Callers pass only actions, codes of the run and `ANO_` keys: never answer content."""
-        entry = {"at": _now().isoformat(timespec="seconds"), "account": account[:120], "role": role,
-                 "action": action, "run_id": run_id, **detail}
+        """Record action metadata without answer content."""
+        self._write_log(self.event(account, role, action, run_id, **detail))
+
+    def _write_log(self, entry: dict) -> None:
+        if self.store:
+            self.store.log(entry)
+            return
         line = json.dumps(entry, ensure_ascii=False, sort_keys=True) + "\n"
         with self._log_lock:
             self.log_path.parent.mkdir(parents=True, exist_ok=True)
             with self.log_path.open("a", encoding="utf-8", newline="\n") as handle:
                 handle.write(line)
 
-    def read_log(self) -> list[dict]:
+    def log_page(self, offset: int, limit: int, action: str | None = None) -> tuple[list[dict], int]:
+        if self.store:
+            return self.store.log_page(offset, limit, action)
         if not self.log_path.is_file():
-            return []
+            return [], 0
         with self._log_lock:
             lines = self.log_path.read_text(encoding="utf-8").splitlines()
-        return [json.loads(line) for line in lines if line.strip()]
+        entries = [json.loads(line) for line in reversed(lines) if line.strip()]
+        if action is not None:
+            entries = [entry for entry in entries if entry["action"] == action]
+        return entries[offset:offset + limit], len(entries)
 
-    def save_run(self, folder: Path, run: dict) -> None:
+    def save_run(self, folder: Path, run: dict, actor: dict, action: str, **detail) -> None:
+        event = self.event(actor["email"], actor["role"], action, run["run_id"], kind=run["kind"], **detail)
+        if self.store:
+            self.store.save_run(run, event)
+            return
         temporary = folder / "run.json.tmp"
         temporary.write_text(json.dumps(run, ensure_ascii=False, indent=2), encoding="utf-8")
-        temporary.replace(folder / "run.json")
+        for attempt in range(20):
+            try:
+                temporary.replace(folder / "run.json")
+                break
+            except PermissionError:  # Windows refuses to replace a file that a history request is reading
+                if attempt == 19:
+                    raise
+                sleep(0.05)
+        self._write_log(event)
+
+    # Policy drafts in the background ----------------------------------------------------------------------------
+
+    def drafting(self, run_id: str) -> bool:
+        thread = self.drafts.get(run_id)
+        return thread is not None and thread.is_alive()
+
+    def begin_draft(self, run: dict, actor: dict) -> str:
+        """The caller holds `policy_review_lock`, saves the run, then calls `launch_draft`."""
+        if run["policy_request"]["status"] == DRAFTING and self.drafting(run["run_id"]):
+            raise GatewayError("LLM đang soạn nháp cho yêu cầu này. Chờ soạn xong rồi thao tác.", 409)
+        return begin_draft(run["policy_request"], actor)
+
+    def launch_draft(self, run_id: str, token: str) -> None:
+        # A daemon thread, so a slow provider cannot keep the server from stopping; `resume_drafts` picks the request up.
+        thread = threading.Thread(target=self._draft, args=(run_id, token), daemon=True, name=f"policy-draft-{run_id[:8]}")
+        self.drafts[run_id] = thread
+        thread.start()
+
+    def _draft(self, run_id: str, token: str) -> None:
+        with self._draft_slots:
+            try:
+                folder, run = self.admin_run(run_id)
+                inspection = inspect_schema({name: (folder / "input" / name).read_bytes() for name in FIELDS.values()})
+                draft = propose(run["policy_request"], inspection)
+                with self.policy_review_lock:
+                    _, run = self.admin_run(run_id)
+                    request = run["policy_request"]
+                    if holds_draft(request, token):
+                        actor = request["draft_job"]["actor"]
+                        self.save_run(folder, run, actor, "policy_draft", **finish_draft(request, inspection, draft))
+            except Exception:  # the request stays `dang_soan_nhap`; the reviewer can rerun it once this thread ends
+                logging.getLogger(__name__).exception("Không hoàn thành bản nháp chính sách của yêu cầu %s", run_id)
+            finally:
+                if self.drafts.get(run_id) is threading.current_thread():
+                    del self.drafts[run_id]
+
+    def resume_drafts(self) -> None:
+        """At startup, restart drafts cut off by the previous shutdown, at most once per request. This does not use up a rerun."""
+        failures = (GatewayStorageError, GatewayError, PolicyError, OSError, ValueError)
+        try:
+            runs = [run for run in self.all_runs(policy_requests=True) if run["policy_request"]["status"] == DRAFTING]
+        except failures:
+            logging.getLogger(__name__).exception("Không đọc được các bản nháp chính sách đang dở")
+            return
+        for run in runs:
+            actor = run["policy_request"]["draft_job"]["actor"]
+            try:
+                with self.policy_review_lock:
+                    token = resume_draft(run["policy_request"])
+                    self.save_run(self.runs / run["run_id"], run, actor, "policy_draft_resume" if token else "policy_draft_failed")
+                    if token:
+                        self.launch_draft(run["run_id"], token)
+            except failures:
+                logging.getLogger(__name__).exception("Không soạn lại được nháp của yêu cầu %s", run["run_id"])
 
     def inputs(self, folder: Path) -> dict[str, bytes]:
         return {name: (folder / "input" / name).read_bytes() for name in FILES}
+
+    def save_fixed_file(self, folder: Path, run: dict, content: bytes) -> None:
+        if not self.store:
+            (folder / EXPORT_NAME).write_bytes(content)
+            return
+        # Keep each version immutable so a concurrent Fix cannot change a file
+        # referenced by an export that already read the run.
+        digest = hashlib.sha256(content).hexdigest()
+        target = folder / f"fixed-{digest}.tsv"
+        with NamedTemporaryFile(dir=folder, prefix="fixed-", suffix=".tmp", delete=False) as handle:
+            temporary = Path(handle.name)
+            handle.write(content)
+        try:
+            temporary.replace(target)
+        finally:
+            temporary.unlink(missing_ok=True)
+        run["fix"]["file_sha256"] = digest
+
+    def exported_file(self, folder: Path, run: dict) -> bytes:
+        digest = run["fix"].get("file_sha256")
+        if digest and re.fullmatch(r"[0-9a-f]{64}", digest):
+            path = folder / f"fixed-{digest}.tsv"
+        elif digest:
+            raise GatewayError("Thông tin file đã sửa không hợp lệ.", 409)
+        else:
+            path = folder / EXPORT_NAME
+        try:
+            content = path.read_bytes()
+        except FileNotFoundError as error:
+            raise GatewayError("Không tìm thấy file đã sửa của lần kiểm định.", 404) from error
+        if digest and hashlib.sha256(content).hexdigest() != digest:
+            raise GatewayError("File đã sửa không khớp kết quả kiểm định.", 409)
+        return content
 
 
 def public(result: dict, run_id: str) -> dict:
@@ -266,12 +477,17 @@ def public(result: dict, run_id: str) -> dict:
     return body
 
 
+def employee_result(result: dict, run: dict) -> dict:
+    return {**public(result, run["run_id"]), "mien": run.get("mien", HR_DOMAIN),
+            "policy_version": run.get("policy_version", 1)}
+
+
 def _brief(result: dict | None) -> dict | None:
     """Gate numbers of one stage for the admin lists: aggregates only."""
     if result is None:
         return None
     metrics = result["metrics"]
-    keep = ("strongest", "hits", "subjects", "rate", "wilson_95", "violations", "schema_flags", "threshold",
+    keep = ("strongest", "hits", "subjects", "rate", "wilson_95", "violations", "schema_flags", "named_sensitive_facts", "threshold",
             "queries", "retained_ordinary_fraction", "median_relative_error", "exposure")
     return {"passed": result["passed"], "result": "Đạt" if result["passed"] else "Chưa đạt",
             "metrics": {key: metrics[key] for key in keep if key in metrics},
@@ -290,26 +506,64 @@ def status_of(run: dict) -> str:
     return "audit_passed" if run["audit"]["passed"] else "waiting_fix"
 
 
-def account_view(gateway: "Gateway", email: str) -> dict:
-    account = gateway.accounts.get(email.lower())
+def account_view(accounts: dict, email: str) -> dict:
+    account = accounts.get(email.lower())
     if account is None:
         return {"email": email, "name": email, "dept": "", "role": None}
     return {key: account[key] for key in ("email", "name", "dept", "role")}
 
 
-def run_summary(gateway: "Gateway", run: dict) -> dict:
+def run_summary(gateway: "Gateway", run: dict, accounts: dict | None = None) -> dict:
     exports = run.get("exports") or []
     return {"run_id": run["run_id"], "created_at": run["created_at"], "kind": run["kind"],
-            "account": account_view(gateway, run["account"]), "status": status_of(run),
+            "account": account_view(gateway.accounts if accounts is None else accounts, run["account"]), "status": status_of(run),
             "audit": _brief(run["audit"]), "fix": _brief(run.get("fix")),
             "exports": len(exports), "last_export": exports[-1]["at"] if exports else None,
-            "policy_version": run.get("policy_version", 1), "exception": exception_view(run.get("exception"))}
+            "mien": run.get("mien", HR_DOMAIN), "policy_version": run.get("policy_version", 1), "exception": exception_view(run)}
 
 
-def exception_view(exception: dict | None) -> dict | None:
+@lru_cache(maxsize=4)
+def _employee_names_pattern(seed: int) -> re.Pattern:
+    names = sorted(_admin_side(seed)["employee_names"].values(), key=len, reverse=True)
+    return re.compile("|".join(map(re.escape, names)), re.IGNORECASE)
+
+
+def _contains_employee_name(content: bytes, seed: int) -> bool:
+    return bool(_employee_names_pattern(seed).search(normalize("NFC", content.decode("utf-8"))))
+
+
+def exception_view(run: dict) -> dict | None:
+    exception = run.get("exception")
     if not exception:
         return None
-    return {key: exception.get(key) for key in ("status", "reason", "requested_at", "account", "decided_at", "decided_by", "note")}
+    view = {key: exception.get(key) for key in ("status", "reason", "requested_at", "account", "decided_at", "decided_by", "note")}
+    names = _employee_names_pattern(run["settings"]["seed"])
+    for field in ("reason", "note"):
+        if view[field]:
+            view[field] = names.sub("[đã ẩn họ tên]", normalize("NFC", view[field]))
+    return view
+
+
+def employee_run(gateway: "Gateway", run: dict) -> dict:
+    """One row of the employee's own history: verdicts, aggregates, exception and what can be done next.
+
+    Never carries the names of people Gateway guessed right: that list is only in the audit and Fix responses
+    (AGENTS.md) and is not stored with the run."""
+    exports = run.get("exports") or []
+    exception = exception_view(run)
+    fixed = run.get("fix")
+    version = run.get("policy_version", 1)
+    domain = run.get("mien", HR_DOMAIN)
+    policy = gateway.policy.domain(domain, run["kind"]) if domain != HR_DOMAIN else None
+    current = gateway.policy.version() if domain == HR_DOMAIN else (policy.version if policy else None)
+    approved = (exception or {}).get("status") == "approved"
+    return {"run_id": run["run_id"], "created_at": run["created_at"], "kind": run["kind"],
+            "audit": _brief(run["audit"]), "fix": _brief(fixed), "exception": exception,
+            "exports": len(exports), "last_export": exports[-1]["at"] if exports else None,
+            "mien": domain, "policy_version": version, "policy_current_version": current,
+            "can_fix": fixed is None and version == current,
+            "can_export": bool(fixed) and (fixed["passed"] or approved),
+            "export_by_exception": bool(fixed) and not fixed["passed"] and approved}
 
 
 def run_detail(gateway: "Gateway", run: dict) -> dict:
@@ -338,7 +592,13 @@ def same_site(request: Request) -> None:
 
 def create_gateway_router(root: Path, *, config: dict | None = None, env: dict | None = None) -> APIRouter:
     gateway = Gateway(root, config, env)
-    router = APIRouter(prefix="/api/gateway")
+
+    @asynccontextmanager
+    async def lifespan(_):
+        await run_in_threadpool(gateway.resume_drafts)
+        yield
+
+    router = APIRouter(prefix="/api/gateway", route_class=GatewayRoute, lifespan=lifespan)
     limits = gateway.config["limits"]
 
     def failure(error: GatewayError) -> JSONResponse:
@@ -383,19 +643,24 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
             return failure(error)
         return JSONResponse({key: account[key] for key in ("email", "name", "dept", "role")}, headers=NO_STORE)
 
-    async def uploaded(request: Request) -> tuple[str, dict[str, bytes]]:
+    async def uploaded(request: Request) -> tuple[str, dict[str, bytes], str | None]:
         length = request.headers.get("content-length")
         if length is None or not length.isdigit():
             raise GatewayError("Thiếu độ dài yêu cầu (Content-Length).", 411)
         if int(length) > limits["request_bytes"]:
             raise GatewayError(f"Tổng dung lượng tải lên vượt {limits['request_bytes'] // 1_000_000} MB.", 413)
         try:
-            form = await request.form(max_files=len(FIELDS), max_fields=len(FIELDS) + 1)
+            form = await request.form(max_files=len(FIELDS) + 1, max_fields=len(FIELDS) + 2)
         except Exception as error:  # malformed multipart or too many parts
             raise GatewayError("Không đọc được dữ liệu tải lên (multipart).", 400) from error
         kind = form.get("kind")
         if kind not in KINDS:
             raise GatewayError("Chọn loại dữ liệu: nhay_cam hoặc che_het.", 422)
+        if form.get(POLICY_FIELD) is not None:
+            raise GatewayError("Không tải quan_he.csv: Gateway dùng chính sách quan hệ hiện hành do Bảo vệ dữ liệu quản lý.", 422)
+        description = form.get("description")
+        if description is not None and (not isinstance(description, str) or len(description) > DESCRIPTION_LIMIT):
+            raise GatewayError("Mô tả tối đa 2.000 ký tự.", 422)
         files = {}
         for field, name in FIELDS.items():
             item = form.get(field)
@@ -408,71 +673,142 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
                 raise GatewayError(f"File {name} trống.", 422)
             files[name] = content
         await form.close()
-        return kind, files
+        return kind, files, description
 
-    @router.post("/audit")
-    async def run_audit(request: Request):
-        try:
-            same_site(request)
-            account = gateway.session(request)
-            kind, files = await uploaded(request)
-            settings = gateway.settings()
-            approved = gateway.approved(kind)
-            try:
-                inputs = await run_in_threadpool(read_upload, files, kind, approved, settings)
-            except PolicyMismatch as error:
-                gateway.log(account["email"], account["role"], "audit_rejected", kind=kind, error="policy")
-                raise GatewayError(str(error), 422, error="policy", differences=error.differences) from error
-            except ValueError as error:
-                gateway.log(account["email"], account["role"], "audit_rejected", kind=kind, error="format")
-                raise GatewayError(str(error), 422, error="format") from error
-            result = await run_in_threadpool(audit, inputs, settings)
-        except GatewayError as error:
-            return failure(error)
+    def uploaded_record(account, kind, files):
         run_id = secrets.token_hex(16)
         folder = gateway.runs / run_id
         (folder / "input").mkdir(parents=True)
         for name, content in files.items():
             (folder / "input" / name).write_bytes(content)
-        gateway.save_run(folder, {
+        return folder, {
             "run_id": run_id, "account": account["email"], "created_at": _now().isoformat(timespec="seconds"),
-            "kind": kind, "settings": settings.__dict__,
-            "files": {name: {"bytes": len(content), "sha256": hashlib.sha256(content).hexdigest()}
-                      for name, content in files.items()},
-            "policy_sha256": hashlib.sha256(approved).hexdigest(), "policy_version": gateway.policy.version(),
-            "audit": result, "fix": None, "exports": []})
-        gateway.log(account["email"], account["role"], "audit", run_id, kind=kind,
-                    result="Đạt" if result["passed"] else "Chưa đạt")
-        return JSONResponse(public(result, run_id), headers=NO_STORE)
+            "kind": kind, "files": {name: {"bytes": len(content), "sha256": hashlib.sha256(content).hexdigest()}
+                                    for name, content in files.items()},
+            "audit": None, "fix": None, "exports": [],
+        }
+
+    def audit_record(run, result, policy_bytes, version, settings):
+        digest = hashlib.sha256(policy_bytes).hexdigest()
+        run.update(audit=result, settings=settings.__dict__, mien=settings.mien, policy_version=version, policy_sha256=digest)
+        run["files"]["quan_he.csv"] = {"bytes": len(policy_bytes), "sha256": digest}
+
+    def queue_request(account, kind, files, description, inspection, choices):
+        folder, run = uploaded_record(account, kind, files)
+        pending = new_request(description, inspection, choices)
+        run["policy_request"] = pending
+        # The employee does not wait for the LLM; until it answers, the stored table is the all-sensitive fallback.
+        with gateway.policy_review_lock:
+            token = None if choices else gateway.begin_draft(run, account)
+            gateway.save_run(folder, run, account, "policy_request")
+            if token:
+                gateway.launch_draft(run["run_id"], token)
+        return request_view(run)
+
+    @router.post("/audit")
+    async def run_audit(request: Request):
+        try:
+            same_site(request)
+            account = await run_in_threadpool(gateway.session, request)
+            kind, files, description = await uploaded(request)
+            settings = gateway.settings()
+            try:
+                if description is None:
+                    policy = gateway.policy.domain(HR_DOMAIN, kind)
+                    if policy is None:
+                        raise GatewayError("Chưa có chính sách quan hệ đã duyệt cho loại dữ liệu này. Liên hệ Bảo vệ dữ liệu.", 503)
+                    approved, version = policy.content, policy.version
+                    if kind == "che_het":
+                        settings = replace(settings, threshold=policy.threshold)
+                else:
+                    inspection = await run_in_threadpool(inspect_schema, files)
+                    choices = gateway.policy.matching(kind, inspection.names)
+                    if kind == "che_het" and not choices:
+                        raise GatewayError("Miền này chưa có Knowledge Graph công khai. Chỉ nhận bản chỉ che nhạy cảm.", 422)
+                    if not choices or any(policy.signature != choices[0].signature for policy in choices[1:]):
+                        description = inspection.description(description)
+                        pending = await run_in_threadpool(queue_request, account, kind, files, description, inspection, choices)
+                        return JSONResponse({"status": pending["status"], "request": pending}, status_code=202, headers=NO_STORE)
+                    policy = choices[0]
+                    approved, version = policy.content, policy.version
+                    if kind == "che_het":
+                        settings = replace(settings, threshold=policy.threshold)
+                    if policy.name != HR_DOMAIN:
+                        rows = policy.rows
+                        inspection.check_rows({key: rows[key] for key in inspection.names}, check_inverses=False)
+                        settings = replace(settings, mien=policy.name, person_type=policy.person_type)
+                files["quan_he.csv"] = approved
+                inputs = await run_in_threadpool(read_upload, files, kind, approved, settings)
+                if kind == "che_het" and await run_in_threadpool(_contains_employee_name, files["ban_nhap.tsv"], settings.seed):
+                    raise ValueError("File cần kiểm định của bản che hết phải dùng mã ANO_ thay cho họ tên nhân viên.")
+                result = await run_in_threadpool(audit, inputs, settings)
+            except PolicyMismatch as error:
+                gateway.log(account["email"], account["role"], "audit_rejected", kind=kind, error="policy")
+                raise GatewayError(str(error), 422, error="policy", differences=error.differences) from error
+            except NameInValue as error:
+                gateway.log(account["email"], account["role"], "audit_rejected", kind=kind, error="names")
+                raise GatewayError(str(error), 422, error="names") from error
+            except ValueError as error:
+                gateway.log(account["email"], account["role"], "audit_rejected", kind=kind, error="format")
+                message = str(error).replace(
+                    "không có trong quan_he.csv",
+                    "không có trong chính sách quan hệ hiện hành của loại dữ liệu này (kiểm tra đã chọn đúng loại dữ liệu chưa)")
+                raise GatewayError(message, 422, error="format") from error
+            people = await run_in_threadpool(exposed_people, inputs, settings, result, inputs.release)
+        except GatewayError as error:
+            return failure(error)
+        folder, run = await run_in_threadpool(uploaded_record, account, kind, files)
+        audit_record(run, result, approved, version, settings)
+        await run_in_threadpool(gateway.save_run, folder, run, account, "audit",
+            result="Đạt" if result["passed"] else "Chưa đạt")
+        return JSONResponse({**employee_result(result, run), "exposed_people": people}, headers=NO_STORE)
 
     @router.post("/runs/{run_id}/fix")
     async def run_fix(run_id: str, request: Request):
         try:
             same_site(request)
-            account = gateway.session(request)
-            folder, run = gateway.run_folder(run_id, account)
-            version = gateway.policy.version()
+            account = await run_in_threadpool(gateway.session, request)
+            folder, run = await run_in_threadpool(gateway.run_folder, run_id, account)
+            if not run.get("audit"):
+                raise GatewayError("Yêu cầu này chưa có kết quả kiểm định.", 409)
+            policy = gateway.policy.domain(run.get("mien", HR_DOMAIN), run["kind"])
+            if policy is None:
+                raise GatewayError("Không còn chính sách đã duyệt cho lần kiểm định này.", 409)
+            version = policy.version
             if run.get("policy_version") is not None and run["policy_version"] != version:
                 raise GatewayError(f"Chính sách đã đổi từ phiên bản {run['policy_version']} sang {version} từ lúc kiểm định, "
                                    "hãy kiểm định lại.", 409)
-            settings = gateway.settings()
+            settings = replace(gateway.settings(), mien=policy.name, person_type=policy.person_type)
+            if run["kind"] == "che_het":
+                settings = replace(settings, threshold=policy.threshold)
             files = gateway.inputs(folder)
             try:
-                inputs = await run_in_threadpool(read_upload, files, run["kind"], gateway.approved(run["kind"]), settings)
+                inputs = await run_in_threadpool(read_upload, files, run["kind"], policy.content, settings)
+            except NameInValue as error:
+                raise GatewayError(str(error), 409) from error
             except ValueError as error:
                 raise GatewayError(f"Chính sách đã đổi từ lúc kiểm định, hãy kiểm định lại. {error}", 409) from error
             result, fixed = await run_in_threadpool(fix, inputs, settings)
+            people = await run_in_threadpool(exposed_people, inputs, settings, result, fixed)
         except GatewayError as error:
             return failure(error)
-        (folder / EXPORT_NAME).write_bytes(fixed_draft(fixed))
         run["fix"] = {**result, "at": _now().isoformat(timespec="seconds"), "settings": settings.__dict__,
                       "policy_version": version}
-        gateway.save_run(folder, run)
+        await run_in_threadpool(gateway.save_fixed_file, folder, run, fixed_draft(fixed))
+        await run_in_threadpool(gateway.save_run, folder, run, account, "fix",
+                                result="Đạt" if result["passed"] else "Chưa đạt",
+                                steps=[step["step"] for step in result["steps"]])
         with gateway._people_lock:
             gateway._people.pop((run_id, "fix"), None)
-        gateway.log(account["email"], account["role"], "fix", run_id, kind=run["kind"],
-                    result="Đạt" if result["passed"] else "Chưa đạt", steps=[step["step"] for step in result["steps"]])
-        return JSONResponse(public(result, run_id), headers=NO_STORE)
+        return JSONResponse({**employee_result(result, run), "exposed_people": people}, headers=NO_STORE)
+
+    def require_exception_safe(folder, run, output=None):
+        try:
+            reason = exception_block(gateway.inputs(folder), run["kind"], Settings(**run["settings"]), output=output)
+        except (ValueError, OSError, KeyError) as error:
+            raise GatewayError("Không kiểm tra được bản dữ liệu theo chính sách đã lưu. Cần kiểm định lại.", 409) from error
+        if reason:
+            raise GatewayError(reason, 409)
 
     @router.get("/runs/{run_id}/export")
     def run_export(run_id: str, request: Request):
@@ -483,20 +819,22 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
             by_exception = bool(run.get("fix")) and not run["fix"]["passed"] and exception.get("status") == "approved"
             if not run.get("fix") or not (run["fix"]["passed"] or by_exception):
                 raise GatewayError("Chỉ xuất được khi kết quả sau Fix là Đạt, hoặc khi ngoại lệ đã được duyệt.", 409)
+            content = gateway.exported_file(folder, run)
+            if by_exception:
+                require_exception_safe(folder, run, content)
         except GatewayError as error:
             return failure(error)
-        content = (folder / EXPORT_NAME).read_bytes()
         name = EXPORT_NAME
         if by_exception:
             name = EXCEPTION_NAME
             header = (f"# XUẤT THEO NGOẠI LỆ: bản này CHƯA ĐẠT cổng phát hành. Lần kiểm định {run_id}, "
                       f"duyệt bởi {exception['decided_by']} lúc {exception['decided_at']}.\n")
             content = header.encode("utf-8") + content
+        if run["kind"] == "che_het" and _contains_employee_name(content, run["settings"]["seed"]):
+            return failure(GatewayError("Bản che hết còn họ tên nhân viên. Hãy kiểm tra file đầu vào rồi kiểm định lại.", 409))
         run["exports"].append({"at": _now().isoformat(timespec="seconds"), "account": account["email"],
                                "sha256": hashlib.sha256(content).hexdigest(), "exception": by_exception})
-        gateway.save_run(folder, run)
-        gateway.log(account["email"], account["role"], "export", run_id, kind=run["kind"], file=name,
-                    exception=by_exception)
+        gateway.save_run(folder, run, account, "export", file=name, exception=by_exception)
         return Response(content, media_type="text/tab-separated-values; charset=utf-8", headers={
             **NO_STORE, "Content-Disposition": f'attachment; filename="{name}"'})
 
@@ -513,6 +851,7 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
             current = (run.get("exception") or {}).get("status")
             if current in ("pending", "approved"):
                 raise GatewayError("Lần kiểm định này đã có yêu cầu ngoại lệ đang chờ hoặc đã duyệt.", 409)
+            require_exception_safe(folder, run)
         except GatewayError as error:
             return failure(error)
         if run.get("exception"):
@@ -520,9 +859,8 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
         run["exception"] = {"status": "pending", "reason": payload.reason.strip(), "account": account["email"],
                             "requested_at": _now().isoformat(timespec="seconds"), "decided_at": None,
                             "decided_by": None, "note": None}
-        gateway.save_run(folder, run)
-        gateway.log(account["email"], account["role"], "exception_request", run_id, kind=run["kind"])
-        return JSONResponse(exception_view(run["exception"]), headers=NO_STORE)
+        gateway.save_run(folder, run, account, "exception_request")
+        return JSONResponse(exception_view(run), headers=NO_STORE)
 
     @router.get("/runs/{run_id}/exception")
     def exception_status(run_id: str, request: Request):
@@ -531,7 +869,35 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
             _, run = gateway.run_folder(run_id, account)
         except GatewayError as error:
             return failure(error)
-        return JSONResponse(exception_view(run.get("exception")) or {"status": None}, headers=NO_STORE)
+        return JSONResponse(exception_view(run) or {"status": None}, headers=NO_STORE)
+
+    # The employee's own history: survives sign-out, so an exception decided later can still be downloaded ----------
+
+    @router.get("/runs")
+    def my_runs(request: Request):
+        try:
+            account = gateway.session(request)
+        except GatewayError as error:
+            return failure(error)
+        mine, total = gateway.history(account["email"])
+        policy_requests = gateway.all_runs(account["email"], policy_requests=True)
+        policy_requests.sort(key=lambda run: run["policy_request"].get("decided_at") or run["created_at"], reverse=True)
+        return JSONResponse({"runs": [employee_run(gateway, run) for run in mine], "total": total,
+                             "policy_requests": [request_view(run) for run in policy_requests[:HISTORY_LIMIT]]}, headers=NO_STORE)
+
+    @router.get("/runs/{run_id}")
+    def my_run(run_id: str, request: Request):
+        try:
+            account = gateway.session(request)
+            _, run = gateway.run_folder(run_id, account)
+        except GatewayError as error:
+            return failure(error)
+        if not run.get("audit"):
+            return JSONResponse({"policy_request": request_view(run)}, headers=NO_STORE)
+        body = employee_run(gateway, run)
+        body["audit_result"] = employee_result(run["audit"], run)
+        body["fix_result"] = employee_result(run["fix"], run) if run.get("fix") else None
+        return JSONResponse(body, headers=NO_STORE)
 
     # Current policy (read-only for every signed-in account) --------------------------------------------------------
 
@@ -543,6 +909,7 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
             return failure(error)
         body = gateway.policy.read()
         body.pop("editable", None)
+        body["known_relations"] = gateway.policy.known_relations()
         return JSONResponse(body, headers=NO_STORE)
 
     @router.get("/policy/{kind}/quan_he.csv")
@@ -568,6 +935,110 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
     def ok(body) -> JSONResponse:
         return JSONResponse(body, headers=NO_STORE)
 
+    @router.get("/admin/policy-requests")
+    def admin_policy_requests(request: Request):
+        try:
+            admin(request)
+        except GatewayError as error:
+            return failure(error)
+        runs = gateway.all_runs(policy_requests=True)
+        accounts = gateway.accounts
+        return ok({"pending": sum(run["policy_request"]["status"] in (PENDING, FAILED) for run in runs),
+                   "drafting": sum(run["policy_request"]["status"] == DRAFTING for run in runs),
+                   "requests": [{**request_view(run), "account": run["account"],
+                                 "account_name": account_view(accounts, run["account"])["name"]} for run in runs]})
+
+    def admin_request_view(run):
+        return {**request_view(run, admin=True, running=gateway.drafting(run["run_id"])),
+                "account_name": account_view(gateway.accounts, run["account"])["name"]}
+
+    def policy_request_run(run_id):
+        folder, run = gateway.admin_run(run_id)
+        if "policy_request" not in run:
+            raise GatewayError(NOT_FOUND, 404)
+        return folder, run
+
+    @router.get("/admin/policy-requests/{run_id}")
+    def admin_policy_request(run_id: str, request: Request):
+        try:
+            admin(request)
+            _, run = policy_request_run(run_id)
+        except GatewayError as error:
+            return failure(error)
+        return ok(admin_request_view(run))
+
+    def review_policy_request(run_id, request, operation, payload=None):
+        try:
+            actor = admin(request)
+            same_site(request)
+            with gateway.policy_review_lock:
+                folder, run = policy_request_run(run_id)
+                pending = run["policy_request"]
+                # A drafting request without a live thread was cut off; only a rerun can take it over.
+                if pending["status"] == DRAFTING and operation != "draft":
+                    raise GatewayError("LLM đang soạn nháp cho yêu cầu này. Chờ soạn xong rồi thao tác.", 409)
+                if pending["status"] not in (PENDING, DRAFTING, FAILED):
+                    raise GatewayError("Yêu cầu này đã có quyết định.", 409)
+                files = {name: (folder / "input" / name).read_bytes() for name in FIELDS.values()}
+                inspection = inspect_schema(files)
+                detail = {}
+                token = None
+                if operation == "draft":
+                    token = gateway.begin_draft(run, actor)
+                elif operation == "edit":
+                    changes = edit_request(pending, inspection, payload.relations)
+                    detail = {"changes": [f"{edit['quan_he']} · {edit['cot']}: {edit['old']} → {edit['new']}" for edit in changes]}
+                elif operation == "reject":
+                    reason = inspection.description(payload.reason)
+                    guidance = [flag["message"] for flag in pending["flags"]
+                                if flag["message"].startswith("Cần xuất lại với người ở đầu")]
+                    pending.update(status=REJECTED, reason=" ".join([reason, *guidance]),
+                                   decided_by=actor["email"], decided_at=_now().isoformat(timespec="seconds"))
+                else:
+                    policy, settings, inputs = approve_request(gateway.policy, pending, inspection, payload.mien, files,
+                                                              gateway.settings())
+                    if not pending["choices"]:
+                        gateway.policy.publish(policy, actor["email"], run_id)
+                    with NamedTemporaryFile(dir=folder / "input", delete=False) as output:
+                        output.write(policy.content)
+                    Path(output.name).replace(folder / "input" / "quan_he.csv")
+                    result = audit(inputs, settings)
+                    audit_record(run, result, policy.content, policy.version, settings)
+                    pending.update(status=AUDITED, decided_by=actor["email"], decided_at=_now().isoformat(timespec="seconds"))
+                    detail = {"mien": policy.name, "policy_version": policy.version,
+                              "result": "Đạt" if result["passed"] else "Chưa đạt"}
+                gateway.save_run(folder, run, actor, "policy_draft_start" if token else f"policy_{operation}", **detail)
+                if token:
+                    gateway.launch_draft(run_id, token)
+                if operation == "approve" and pending["choices"]:
+                    gateway.log(actor["email"], actor["role"], "policy_domain_select", run_id,
+                                mien=run["mien"], policy_version=run["policy_version"])
+        except GatewayError as error:
+            return failure(error)
+        except PolicyError as error:
+            return failure(GatewayError(str(error), error.status_code))
+        except ValueError as error:
+            return failure(GatewayError(str(error), 422))
+        except OSError:
+            return failure(GatewayError("Không đọc hoặc lưu được hồ sơ yêu cầu kiểm định.", 503))
+        return ok(admin_request_view(run))
+
+    @router.post("/admin/policy-requests/{run_id}/draft")
+    def admin_policy_redraft(run_id: str, request: Request):
+        return review_policy_request(run_id, request, "draft")
+
+    @router.put("/admin/policy-requests/{run_id}/relations")
+    def admin_policy_request_edit(run_id: str, payload: ReviewRows, request: Request):
+        return review_policy_request(run_id, request, "edit", payload)
+
+    @router.post("/admin/policy-requests/{run_id}/approve")
+    def admin_policy_request_approve(run_id: str, payload: ApprovePolicy, request: Request):
+        return review_policy_request(run_id, request, "approve", payload)
+
+    @router.post("/admin/policy-requests/{run_id}/reject")
+    def admin_policy_request_reject(run_id: str, payload: RejectPolicy, request: Request):
+        return review_policy_request(run_id, request, "reject", payload)
+
     @router.get("/admin/summary")
     def admin_summary(request: Request):
         try:
@@ -588,25 +1059,78 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
                 "exported": sum(bool(run.get("exports")) for run in chosen),
                 "status": {status: sum(status_of(run) == status for run in chosen)
                            for status in STATUSES}}
+        accounts = gateway.accounts
         return ok({"runs": len(runs), "accounts": len({run["account"] for run in runs}), "by_kind": by_kind,
                    "exceptions_pending": sum((run.get("exception") or {}).get("status") == "pending" for run in runs),
-                   "recent": [run_summary(gateway, run) for run in runs[:8]],
+                   "recent": [run_summary(gateway, run, accounts) for run in runs[:8]],
                    "settings": {"threshold": settings.threshold, "seed": settings.seed, "exposure": settings.exposure,
                                 "two_key": settings.two_key}})
 
-    @router.get("/admin/runs")
-    def admin_runs(request: Request):
+    @router.get("/admin/accounts")
+    def admin_accounts(request: Request):
         try:
             admin(request)
         except GatewayError as error:
             return failure(error)
-        return ok({"runs": [run_summary(gateway, run) for run in gateway.all_runs()]})
+        accounts = gateway.accounts
+        return ok({
+            "accounts": [
+                {**account_view(accounts, email), "active": accounts[email].get("active", True)}
+                for email in sorted(accounts)
+            ],
+            "editable": gateway.store is not None,
+        })
+
+    def employee_store() -> GatewayStore:
+        if gateway.store is None:
+            raise GatewayError("Cần kết nối PostgreSQL để thay đổi tài khoản.", 503)
+        return gateway.store
+
+    @router.post("/admin/accounts", status_code=201)
+    def admin_create_employee(payload: EmployeeCreate, request: Request):
+        try:
+            actor = admin(request)
+            same_site(request)
+            email = payload.email.lower()
+            event = gateway.event(actor["email"], actor["role"], "account_create", target=email)
+            account = employee_store().create_employee(email, payload.name, payload.dept, payload.password, event)
+            if account is None:
+                raise GatewayError("Tên đăng nhập đã được sử dụng.", 409)
+        except GatewayError as error:
+            return failure(error)
+        return JSONResponse(account, status_code=201, headers=NO_STORE)
+
+    @router.put("/admin/accounts/{email}")
+    def admin_update_employee(email: str, payload: EmployeeUpdate, request: Request):
+        try:
+            actor = admin(request)
+            same_site(request)
+            email = email.lower()
+            event = gateway.event(actor["email"], actor["role"], "account_update", target=email)
+            account = employee_store().update_employee(email, payload.name, payload.dept, payload.active, payload.password, event)
+            if account is None:
+                raise GatewayError("Không tìm thấy tài khoản nhân viên.", 404)
+        except GatewayError as error:
+            return failure(error)
+        return ok(account)
+
+    @router.get("/admin/runs")
+    def admin_runs(request: Request, account: str | None = None):
+        try:
+            admin(request)
+        except GatewayError as error:
+            return failure(error)
+        accounts = gateway.accounts
+        return ok({"runs": [run_summary(gateway, run, accounts)
+                            for run in gateway.all_runs(account.lower() if account is not None else None)]})
 
     @router.get("/admin/runs/{run_id}")
     def admin_run(run_id: str, request: Request):
         try:
             admin(request)
             _, run = gateway.admin_run(run_id)
+            if not run.get("audit"):
+                raise GatewayError(NOT_FOUND, 404)
         except GatewayError as error:
             return failure(error)
         return ok(run_detail(gateway, run))
@@ -637,11 +1161,12 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
                 raise GatewayError("offset phải ≥ 0 và limit từ 1 đến 200.", 422)
         except GatewayError as error:
             return failure(error)
-        entries = gateway.read_log()[::-1]
+        entries, total = gateway.log_page(offset, limit)
         names = {email: account["name"] for email, account in gateway.accounts.items()}
-        items = [{**entry, "name": names.get(str(entry.get("account", "")).lower())}
-                 for entry in entries[offset:offset + limit]]
-        return ok({"total": len(entries), "offset": offset, "limit": limit, "items": items})
+        items = [{**entry, "name": (None if entry["action"].startswith("policy_") and entry["action"] != "policy_change"
+                                  else names.get(str(entry.get("account", "")).lower()))}
+                 for entry in entries]
+        return ok({"total": total, "offset": offset, "limit": limit, "items": items})
 
     @router.get("/admin/reference/full-mask-ladder")
     def admin_ladder(request: Request):
@@ -657,15 +1182,22 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
                    "reference": json.loads(LADDER_REFERENCE.read_bytes())})
 
     @router.get("/admin/policy")
-    def admin_policy(request: Request):
+    def admin_policy(request: Request, mien: str = HR_DOMAIN):
         try:
             admin(request)
+            domains = gateway.policy.domain_names()
+            if mien != HR_DOMAIN:
+                policy = gateway.policy.domain(mien, "nhay_cam")
+                if policy is None:
+                    raise GatewayError(NOT_FOUND, 404)
+                return ok({"mien": mien, "domains": domains, "version": policy.version, "threshold": None,
+                           "allowed_kinds": ["nhay_cam"], "relations": {"nhay_cam": list(policy.rows.values()), "che_het": []}})
         except GatewayError as error:
             return failure(error)
         names = {email: account["name"] for email, account in gateway.accounts.items()}
-        history = [{**entry, "name": names.get(str(entry.get("account", "")).lower())}
-                   for entry in gateway.read_log() if entry["action"] == "policy_change"][::-1][:20]
-        return ok({**gateway.policy.read(), "history": history})
+        entries, _ = gateway.log_page(0, 20, "policy_change")
+        history = [{**entry, "name": names.get(str(entry.get("account", "")).lower())} for entry in entries]
+        return ok({**gateway.policy.read(), "history": history, "mien": mien, "domains": domains, "allowed_kinds": list(KINDS)})
 
     @router.put("/admin/policy")
     def admin_policy_update(payload: PolicyUpdate, request: Request):
@@ -689,7 +1221,8 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
             admin(request)
         except GatewayError as error:
             return failure(error)
-        runs = [run_summary(gateway, run) for run in gateway.all_runs() if run.get("exception")]
+        accounts = gateway.accounts
+        runs = [run_summary(gateway, run, accounts) for run in gateway.all_runs() if run.get("exception")]
         order = {"pending": 0, "approved": 1, "rejected": 2}
         runs.sort(key=lambda run: (order.get(run["exception"]["status"], 3), run["exception"]["requested_at"] or ""))
         return ok({"pending": sum(run["exception"]["status"] == "pending" for run in runs), "exceptions": runs})
@@ -702,15 +1235,17 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
             folder, run = gateway.admin_run(run_id)
             if (run.get("exception") or {}).get("status") != "pending":
                 raise GatewayError("Không có yêu cầu ngoại lệ đang chờ cho lần kiểm định này.", 409)
+            if payload.decision == "approve":
+                require_exception_safe(folder, run, gateway.exported_file(folder, run))
         except GatewayError as error:
             return failure(error)
         approved = payload.decision == "approve"
         run["exception"].update({"status": "approved" if approved else "rejected", "note": payload.note.strip(),
                                  "decided_at": _now().isoformat(timespec="seconds"), "decided_by": account["email"]})
-        gateway.save_run(folder, run)
-        gateway.log(account["email"], account["role"], "exception_approve" if approved else "exception_reject", run_id,
-                    kind=run["kind"], note=payload.note.strip()[:300])
-        return ok(run_summary(gateway, run))
+        summary = run_summary(gateway, run)
+        gateway.save_run(folder, run, account, "exception_approve" if approved else "exception_reject",
+                         note=summary["exception"]["note"][:300])
+        return ok(summary)
 
     @router.get("/admin/public-kg")
     async def admin_public_kg(request: Request, exposure: str | None = None, focus: str | None = None, limit: int = 150):

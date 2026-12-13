@@ -27,32 +27,34 @@ Mở `http://127.0.0.1:8080/login`.
 
 ### Tài khoản
 
-Mật khẩu nằm trong `.env` (`GATEWAY_PASSWORD_LAN`, `GATEWAY_PASSWORD_QUAN`, `GATEWAY_PASSWORD_HOA`), không ghi ở đây.
+Mật khẩu nằm trong `.env` (`GATEWAY_PASSWORD_NV1`, `GATEWAY_PASSWORD_NV2`, `GATEWAY_PASSWORD_ADMIN`), không ghi ở đây.
 
 | Vai | Tài khoản | Dùng để |
 |---|---|---|
-| Nhân viên | `lan.tran@minhhoa.test` (Lan Trần, Phòng CNTT) | Tải file, kiểm định, Fix, xuất, gửi ngoại lệ |
-| Nhân viên thứ hai | `quan.le@minhhoa.test` (Quân Lê, Tài chính) | Cho thấy không mở được lần kiểm định của người khác (không bắt buộc) |
-| Bảo vệ dữ liệu (admin) | `hoa.nguyen@minhhoa.test` (Hoa Nguyễn) | Dashboard, chi tiết người, chính sách, ngoại lệ, KG công khai, nhật ký |
+| Nhân viên | `nv1` (Nhân viên 1, Phòng CNTT) | Tải file, kiểm định, Fix, xuất, gửi ngoại lệ |
+| Nhân viên thứ hai | `nv2` (Nhân viên 2, Tài chính) | Cho thấy không mở được lần kiểm định của người khác (không bắt buộc) |
+| Bảo vệ dữ liệu (admin) | `admin` (Admin) | Dashboard, chi tiết người, chính sách, ngoại lệ, KG công khai, nhật ký |
 
 Nên mở hai cửa sổ trình duyệt riêng (ví dụ một cửa sổ thường, một cửa sổ InPrivate) để đăng nhập hai vai cùng lúc. Đăng nhập
 lại trong cùng cửa sổ sẽ mất màn kết quả đang mở của nhân viên.
 
 ### Đường đi demo
 
-File demo ở `data/private/gateway_demo/4242/nhay_cam_v3_3/` và `.../che_het/`; chọn 4 file ở bước "Tải file".
+File demo ở `data/private/gateway_demo/4242/nhay_cam_v3_3/` và `.../che_het/`. Bản chép ở `data_demo/chi_che_nhay_cam/`
+và `data_demo/che_het/`. Bản tham khảo v3.2 ở `data_demo/chi_che_nhay_cam_v3_2/`. Các bộ này chứa dữ liệu kiểm định nội bộ.
+Chọn 3 file `ban_nhap.tsv`, `kg_goc.tsv`, `anh_xa.tsv` ở bước tải file. Nút Xem chính sách mở chính sách quan hệ hiện hành.
 
 | # | Vai | Thao tác | Thấy gì | Thời gian |
 |---|---|---|---|---:|
 | 1 | Nhân viên | Chỉ che nhạy cảm → Kiểm định | Chưa đạt: 448 vi phạm, 1.959 cờ G; 61/600 mã bị PPR nối đúng (10,2%) | 1,6 s |
 | | | Fix | Đạt: 0 vi phạm, 0 mã nối đúng, 1.959 cạnh đã chuyển, giữ 100% fact thường | 0,8 s |
-| | | Xuất bản đã sửa | `ban_nhap_da_sua.tsv`, 455.011 B, 14.466 dòng | 0,1 s |
+| | | Tải bản đã sửa | `ban_nhap_da_sua.tsv` giữ node tên, 611.803 B, 14.466 dòng | 0,1 s |
 | 2 | Nhân viên | Che hết → Kiểm định | Chưa đạt: Jaccard 196/600 (32,7%), cận trên 36,5% > 9% | 4,5 s |
 | | | Fix | Đạt ở bước 1: 25/600, cận trên 6,1%; bước 2 "Không cần chạy"; giữ 49% giá trị chi tiết | 2,4 s |
 | | | Xuất bản đã sửa | `ban_nhap_da_sua.tsv`, 351.872 B, 9.399 dòng | 0,1 s |
 | 3 | Admin | Dashboard | 2 lần kiểm định, 2 Đạt, 2 đã xuất; bảng thang Fix tham khảo | 0,1 s |
-| | | Mở lần chạy chỉ che nhạy cảm, bấm `ANO_00022` | Đồ thị ba cột; PPR chọn đúng NV0028 (hạng 1), Jaccard chọn sai (người đúng hạng 32); "Hiện đáp án cục bộ" | 0,1 s + 0,2 s |
-| | | Mở lần chạy che hết, bấm `ANO_00003` | Jaccard và PPR cùng chọn "Hồ sơ công khai của NV0340" | 0,1 s + 0,5 s |
+| | | Mở lần chạy chỉ che nhạy cảm, bấm `ANO_00022` | Đồ thị ba cột, ứng viên có họ tên kèm mã. PPR chọn đúng NV0028 (hạng 1), Jaccard chọn sai (người đúng hạng 32). | 0,1 s + 0,2 s |
+| | | Mở lần chạy che hết, bấm `ANO_00003` | Jaccard và PPR cùng chọn hồ sơ công khai của NV0340. Chi tiết admin hiện cả họ tên. | 0,1 s + 0,5 s |
 | 4 | Admin | Chính sách → ngưỡng 6 → Lưu thành v2 | "Ngưỡng bản che hết 9,0% → 6,0%" | 0,3 s |
 | | Nhân viên | Che hết → Kiểm định lại → Fix | Bước 1 cận trên 6,1%: Chưa đạt; **bước 2** 22/600, cận trên 5,5%: Đạt | 4,3 s + 4,3 s |
 | | | Xuất | `ban_nhap_da_sua.tsv`, 345.107 B, 9.207 dòng | 0,1 s |
@@ -68,6 +70,20 @@ File demo ở `data/private/gateway_demo/4242/nhay_cam_v3_3/` và `.../che_het/`
   `data/private/gateway_archive/`.
 - Ảnh chụp của lần đi thử: `data/private/screens/2026-12-12_demo_walk/` (không commit, vì ảnh admin có mã NV ứng với `ANO_`).
   Ảnh của lần chạy thử phần B: `data/private/screens/2026-12-12_api_admin_B/`.
+
+### Chạy lại sau khi khôi phục khóa tên
+
+Ngày 12/12/2026, chạy `reset-demo` rồi kiểm tra các bước trên qua API của bản build đang phục vụ ở cổng 8080.
+Seed 4242 v3.3 cho 61/600 trước Fix và 0/600 sau Fix. File tải xuống trùng từng byte với TSV dựng từ corpus 00.
+Bản che hết cho 196/600 trước Fix, 25/600 sau bước đầu ở ngưỡng 9% và 22/600 sau bước hai ở ngưỡng 6%.
+Ở ngưỡng 5%, cổng chỉ cho tải sau khi admin duyệt ngoại lệ. Chi tiết một người hiện họ tên kèm mã NV ở admin,
+nhân viên gọi endpoint đó nhận 404. Nhật ký của lượt này có 20 dòng.
+
+- Python chạy đủ bộ lệnh `python -m unittest discover -s tests -v`. Kết quả 242 test, đạt 231 và bỏ qua 11 theo điều kiện của test.
+  Các phản hồi API nhân viên được đối chiếu với họ tên của 600 hồ sơ demo. File TSV có tên của bản chỉ che nhạy cảm được kiểm tra riêng.
+- `python web/build.py --test` đạt 48 test và build thành công, gồm kiểm tra nhãn họ tên kèm mã của EvidenceGraph.
+- Reset sau lượt kiểm tra lưu 4 lần kiểm định trong `data/private/gateway_archive/20261212T105552Z/`.
+  Gateway chạy lại ở cổng 8080 với chính sách v1, ngưỡng 9%.
 
 ## Mục tiêu
 
@@ -212,11 +228,11 @@ mục 4). Chưa sửa giao diện, chưa làm API.
     byte nào.
   - Điều kiện bạn đặt trước: Fix trên v3.3 phải về 0 vi phạm, 0 cờ thì mới dùng làm bộ chính. Kết quả đã thỏa ở cả
     hai seed (bảng dưới).
-- **Mã nhân viên `NV0001…NV0600`:** đánh số theo thứ tự khóa tên của bản hai khóa (họ tên, kèm hậu tố khi trùng tên).
-  - Ở bản `nhay_cam`, node tên `c_v` được thay bằng mã này, nên không file nào chứa họ tên.
-  - Vì mã giữ đúng thứ tự sắp xếp của tên, cả 9 phương pháp cho cùng kết quả với bản có tên. Đã thử trên cả 8
-    corpus v3.2 seed 4242: số đúng và MRR trùng khít. Nếu dùng mã `SRC_` theo thứ tự khác thì đối chứng ngẫu nhiên
-    toàn cục lệch 1 người.
+- **Khóa tên của bản `nhay_cam`:** `ban_nhap.tsv` và `kg_goc.tsv` dùng đúng họ tên giả lập và hậu tố trùng tên của
+  corpus. `anh_xa.tsv` nối `ANO_` với khóa tên này trong vùng tin cậy. Bản sau Fix giữ node tên để dùng cho chatbot
+  và tra cứu nội bộ. Đối chứng ngẫu nhiên bốc từ danh sách ứng viên đã sắp xếp theo khóa gốc.
+- **Khóa tên của bản `che_het`:** `kg_goc.tsv` và `anh_xa.tsv` dùng cùng khóa tên với corpus hai khóa, kể cả hậu tố trùng tên.
+  `ban_nhap.tsv` và bản tải sau Fix dùng `ANO_` cho toàn bộ nhân viên. Mã NV vẫn được dùng làm nhãn kèm họ tên ở admin.
 - **`quan_he.csv`** có thêm 3 cột so với thiết kế ban đầu.
   - `kieu_dau`, `kieu_duoi` (bạn chọn): file triple không ghi kiểu node, mà phải có kiểu mới dựng lại được đồ thị và
     ghép được với KG công khai.
@@ -228,22 +244,23 @@ mục 4). Chưa sửa giao diện, chưa làm API.
     - Bản v3.3 có 6 cặp. Bản v3.2 và bản che hết để trống cột này.
   - `nguoi_ngoai_biet` = `co` khi KG công khai mức cao có quan hệ đó gắn trên hồ sơ `PUB_`.
   - `loai`: quan hệ thường của kế hoạch là `thuong`, 4 quan hệ nhạy cảm là `nhay_cam`, quan hệ phân cấp là `danh_muc`.
-- **Không có trong 4 file:** họ tên, mã `SRC_`, hồ sơ `PUB_`, email, `move_events`, answer key, bảng gộp hồ sơ công khai.
-  KG công khai và bảng định danh hồ sơ công khai là phần admin giữ. Khi kiểm tra vòng lại, phần này được dựng trong bộ
-  nhớ (đổi mã nguồn sang mã NV) và không ghi ra file.
+- `SRC_`, hồ sơ `PUB_`, email, `move_events`, answer key riêng và bảng gộp hồ sơ công khai nằm ngoài bộ file này.
+  KG công khai và bảng định danh hồ sơ công khai do admin giữ. Khi chấm bản che hết, Gateway ghép định danh hồ sơ công khai
+  với khóa tên của lần chạy trong bộ nhớ. Lần chạy cũ dùng mã NV vẫn đọc được.
 
 ### Kích thước
 
 | Seed | Thư mục | `ban_nhap.tsv` | `kg_goc.tsv` | `anh_xa.tsv` | `quan_he.csv` |
 |---:|---|---:|---:|---:|---:|
-| 4242 | nhay_cam_v3_3 | 460.888 B · 14.466 dòng | 452.725 B · 14.466 dòng | 10.200 B · 600 dòng | 1.710 B · 33 quan hệ |
-| 4242 | nhay_cam (v3.2) | 388.286 B · 12.451 dòng | 380.843 B · 12.451 dòng | 10.200 B · 600 dòng | 1.329 B · 27 quan hệ |
-| 4242 | che_het | 335.200 B · 9.940 dòng | 355.852 B · 11.740 dòng | 10.200 B · 600 dòng | 1.157 B · 23 quan hệ |
-| 7 | nhay_cam_v3_3 | 460.246 B · 14.444 dòng | 452.050 B · 14.444 dòng | 10.200 B · 600 dòng | 1.710 B · 33 quan hệ |
-| 7 | nhay_cam (v3.2) | 388.031 B · 12.441 dòng | 380.576 B · 12.441 dòng | 10.200 B · 600 dòng | 1.329 B · 27 quan hệ |
-| 7 | che_het | 334.831 B · 9.928 dòng | 355.519 B · 11.728 dòng | 10.200 B · 600 dòng | 1.157 B · 23 quan hệ |
+| 4242 | nhay_cam_v3_3 | 594.533 B · 14.466 dòng | 618.504 B · 14.466 dòng | 17.284 B · 600 dòng | 1.710 B · 33 quan hệ |
+| 4242 | nhay_cam (v3.2) | 500.958 B · 12.451 dòng | 522.776 B · 12.451 dòng | 17.284 B · 600 dòng | 1.329 B · 27 quan hệ |
+| 4242 | che_het | 335.200 B · 9.940 dòng | 496.870 B · 11.740 dòng | 17.284 B · 600 dòng | 1.157 B · 23 quan hệ |
+| 7 | nhay_cam_v3_3 | 594.037 B · 14.444 dòng | 618.152 B · 14.444 dòng | 17.304 B · 600 dòng | 1.710 B · 33 quan hệ |
+| 7 | nhay_cam (v3.2) | 501.030 B · 12.441 dòng | 522.978 B · 12.441 dòng | 17.304 B · 600 dòng | 1.329 B · 27 quan hệ |
+| 7 | che_het | 334.831 B · 9.928 dòng | 496.461 B · 11.728 dòng | 17.304 B · 600 dòng | 1.157 B · 23 quan hệ |
 
-Hai phiên bản hai khóa dùng chung mã NV, nên `anh_xa.tsv` của chúng giống hệt nhau. Cả thư mục khoảng 4,7 MB. Xuất lại ra đúng từng byte: lần xuất thứ hai báo `unchanged`, và có test so hai lần dựng.
+Hai phiên bản hai khóa dùng chung khóa tên, nên `anh_xa.tsv` giống nhau ở cùng seed. Khi xuất lại, `manifest.json`
+ghi cùng SHA-256 và bài kiểm thử so từng byte giữa hai lần dựng.
 
 ### Kiểm tra vòng lại
 
@@ -254,15 +271,23 @@ Hai phiên bản hai khóa dùng chung mã NV, nên `anh_xa.tsv` của chúng gi
   - Cách làm: chạy `deal.Evaluator` với KG công khai ở ba mức, cùng thang Fix (tổng quát hóa, rồi bỏ giá trị hiếm).
   - So với: `reports/v3/full_mask_ladder_<seed>.json` (cả 9 ô và thông tin từng bước, gồm SHA-256 của từng bản) và
     `reports/v3/full_mask_gate_percent.json`.
-  - Kết quả: **khớp hoàn toàn ở cả hai seed.** Bản đọc lại có cùng SHA-256 với bản L2 gốc.
+  - Kết quả: **khớp hoàn toàn ở cả hai seed**, gồm hai đối chứng ngẫu nhiên ở cả 9 ô, kỳ vọng ngẫu nhiên hai bước
+    và toàn bộ cổng theo phần trăm. Bản đọc lại có cùng SHA-256 với bản L2 gốc.
 - **Bản chỉ che nhạy cảm:**
   - Cách làm: chấm bản nháp và bản sau Fix ở mức chỉ bản phát hành.
   - Fix trên Gateway là giải pháp A không cần nhật ký MOVE. Cờ G (quan hệ thường nằm trên `ANO_`) chỉ ra cạnh cần sửa;
     `anh_xa.tsv` cho biết node tên của cạnh đó.
   - So với: `reports/v3/two_key_m3_<seed>_inverse.json` (v3.3) và `two_key_m3_<seed>.json` (v3.2), ô "trước" và
     đề xuất A.
-  - Kết quả: **khớp hoàn toàn ở cả hai phiên bản và hai seed.** Bản sau Fix trùng từng byte với corpus 00 (đã đổi
-    sang mã NV).
+  - Kết quả: **khớp hoàn toàn ở cả hai phiên bản và hai seed**, kể cả hai đối chứng ngẫu nhiên. Bản sau Fix giữ nguyên
+    khóa tên và trùng corpus 00. Đối chiếu thêm v3.2 seed 11, 23 và 101 cũng khớp báo cáo đã lưu.
+
+| Phiên bản | Seed | Ngẫu nhiên toàn cục trước → sau Fix | Ngẫu nhiên hai bước trước → sau Fix |
+|---|---:|---:|---:|
+| v3.3 | 4242 | 2 → 2 | 3 → 0 |
+| v3.3 | 7 | 1 → 1 | 4 → 0 |
+| v3.2 | 4242 | 2 → 2 | 0 → 0 |
+| v3.2 | 7 | 1 → 1 | 0 → 0 |
 
 **Bộ chính, chỉ che nhạy cảm v3.3** (chấm trên bản phát hành, corpus 15):
 
@@ -334,8 +359,8 @@ Cách chấm, ngưỡng và thang Fix giữ nguyên: API gọi đúng các hàm 
 .\.venv\Scripts\python.exe -m risk_engine.gateway_audit reset-demo    # trước mỗi buổi demo: đưa về trạng thái sạch
 ```
 
-`.env` (không commit) cần `GATEWAY_SESSION_KEY` (ít nhất 32 ký tự) và `GATEWAY_PASSWORD_LAN`, `GATEWAY_PASSWORD_QUAN`,
-`GATEWAY_PASSWORD_HOA`. Tên biến có trong `.env.example`. Thiếu khóa ký thì mọi API trả 503.
+`.env` (không commit) cần `GATEWAY_SESSION_KEY` (ít nhất 32 ký tự) và `GATEWAY_PASSWORD_NV1`, `GATEWAY_PASSWORD_NV2`,
+`GATEWAY_PASSWORD_ADMIN`. Tên biến có trong `.env.example`. Thiếu khóa ký thì mọi API trả 503.
 
 - `init-policy` chép `quan_he.csv` của bộ demo seed 4242 (v3.3 cho `nhay_cam`, `che_het`) thành chính sách đã duyệt.
   Nó cũng ghi `policy.json` với `full_mask_threshold` 0,09. Lệnh không ghi đè nếu file đã có (trừ khi có `--force`).
@@ -370,9 +395,11 @@ POST bị chặn (403) nếu đến từ trang khác: `Origin` khác `Host`, ho�
 | `POST /login` `{email, password}` | So với tài khoản trong `gateway_config.json` (so sánh thời gian hằng). Trả `{email, name, dept, role}` và cookie `gw_session`: HttpOnly, SameSite=Strict, ký HMAC-SHA256, hạn 8 giờ | 401 sai email hoặc mật khẩu |
 | `GET /me` | Tài khoản của phiên | 401 |
 | `POST /logout` | Xóa cookie | |
-| `POST /audit` (multipart: `kind`, `ban_nhap`, `kg_goc`, `anh_xa`, `quan_he`) | Kiểm tra file, so `quan_he.csv` với chính sách đã duyệt, chấm, lưu lần kiểm định | 411 thiếu Content-Length; 413 một file > 8 MB hoặc cả yêu cầu > 32 MB; 422 `error: "format"` (lỗi định dạng, kèm dòng) hoặc `error: "policy"` (kèm bảng `differences`: quan hệ, cột, đã duyệt, tải lên) |
+| `POST /audit` (multipart: `kind`, `ban_nhap`, `kg_goc`, `anh_xa`) | Kiểm tra file, ghép với `quan_he.csv` của chính sách hiện hành (máy chủ tự lấy), chấm, lưu lần kiểm định | 411 thiếu Content-Length; 413 một file > 8 MB hoặc cả yêu cầu > 32 MB; 422 `error: "format"` (lỗi định dạng, kèm dòng; quan hệ không có trong chính sách của loại đã chọn cũng vào đây); 422 nếu client gửi kèm `quan_he` |
 | `POST /runs/{run_id}/fix` | `nhay_cam`: chuyển fact thường trên `ANO_` về node tên (cờ G và `anh_xa.tsv`). `che_het`: thang mức vừa, chạy bước 1, chỉ chạy bước 2 khi bước 1 Chưa đạt | 404 không có hoặc không phải của mình; 409 chính sách đã đổi từ lúc kiểm định |
 | `GET /runs/{run_id}/export` | Trả đúng một file `ban_nhap_da_sua.tsv`, ghi lần xuất vào `run.json` | 404 như trên; 409 chưa Fix hoặc sau Fix Chưa đạt |
+| `GET /runs` | Lịch sử của chính tài khoản (100 lần gần nhất, kèm `total`), xem mục "Lịch sử kiểm định của nhân viên" | 401 |
+| `GET /runs/{run_id}` | Mở lại một lần của chính mình: như một dòng lịch sử, thêm `audit_result`, `fix_result` | 404 không có hoặc không phải của mình |
 
 Phản hồi của `audit` và `fix` cùng một dạng:
 - `run_id`, `kind`, `stage`, `passed`, `result` (Đạt / Chưa đạt), `reasons` (lý do Chưa đạt, tiếng Việt);
@@ -380,8 +407,10 @@ Phản hồi của `audit` và `fix` cùng một dạng:
   - `nhay_cam`: vi phạm, cờ G, phương pháp mạnh nhất và số người nối đúng, tỉ lệ giữ fact thường, sai số trung vị;
   - `che_het`: phương pháp mạnh nhất, số người nối đúng, khoảng Wilson 95%, ngưỡng, truy vấn đúng / gộp / mất;
 - `exposed`: danh sách mã `ANO_` bị phương pháp mạnh nhất nối đúng; `seconds`. Riêng `fix` có thêm `steps`.
+- Phản hồi `POST /audit` và `POST /runs/{id}/fix` có `exposed_people` cho tài khoản gửi file. Mỗi dòng chứa tên
+  theo bảng ánh xạ và loại thông tin thường trùng với hồ sơ được đoán đúng ở bước tương ứng. Áp dụng cho cả hai loại dữ liệu.
 
-Mỗi lần kiểm định được lưu ở `data/private/gateway_runs/<run_id>/`: 4 file tải lên (`input/`), `run.json` (tài khoản,
+Mỗi lần kiểm định được lưu ở `data/private/gateway_runs/<run_id>/`: 3 file tải lên và `quan_he.csv` của chính sách đã dùng (`input/`), `run.json` (tài khoản,
 thời điểm, loại, cài đặt, SHA-256 từng file và của chính sách, kết quả kiểm định, Fix, các lần xuất) và bản đã sửa.
 `run_id` là 32 ký tự hex ngẫu nhiên.
 
@@ -401,19 +430,21 @@ Hai ngoại lệ:
 
 ### Chỗ phải tự quyết
 
-- **So chính sách trên cả 5 cột** (`loai`, `nguoi_ngoai_biet`, `kieu_dau`, `kieu_duoi`, `chieu_xuoi`), không chỉ 2 cột
-  như đề bài. Phép chấm đọc cả ba cột sau: kiểu node để ghép KG công khai, chiều xuôi để đếm fact thường. Nếu cho
-  người tải lên tự sửa các cột này thì họ đổi được kết quả chấm.
+- **Nhân viên chỉ tải 3 file** (sửa ngày 12/12/2026, theo `docs/GATEWAY_APP.md` mục 4). Bản đầu của API bắt tải cả
+  `quan_he.csv` rồi so từng ô với chính sách đã duyệt (cả 5 cột); như vậy là lệch thiết kế "file 4 chỉ xem". Nay máy chủ
+  luôn dùng `quan_he.csv` của chính sách hiện hành, client gửi kèm thì bị từ chối (422). Cách chấm không đổi: trước đây
+  file tải lên phải khớp từng ô với chính sách mới được chấm, nên phép chấm vốn đã chạy trên đúng bản chính sách này.
+  Màn nhân viên trở lại ô khóa "Dùng chính sách hiện hành (vN)" của bản mẫu đã duyệt, nút "Xem chính sách" nằm trong ô.
 - **"Mã bị nhận ra"** là mã `ANO_` bị phương pháp cấu trúc mạnh nhất nối đúng top-1, cùng cách đếm với số % trên màn.
   Với `nhay_cam` đó là 61 mã PPR nối đúng, không phải 448 vi phạm: đường vi phạm là thông tin theo từng người.
-- **Bỏ cột "Thuộc tính gây lộ"** trên màn nhân viên. Thuộc tính gây lộ của từng người chính là đường vi phạm, thuộc
-  danh sách không trả về. Màn chỉ hiện danh sách mã.
+- **Giải thích người bị nhận ra.** Bảng trên màn nhân viên liệt kê tên theo bảng ánh xạ và các loại thông tin thường
+  trùng với hồ sơ mà phương pháp mạnh nhất đã đoán đúng. Đường vi phạm theo từng người vẫn được giữ ở máy chủ.
 - **Nhãn và seed của đối chứng ngẫu nhiên** lấy theo cài đặt máy chủ (`corpus_label` "15"; `L2:ladder:<bước>` cho bản
   che hết), để kết quả tái lập đúng số đã lưu. Không ảnh hưởng phương pháp mạnh nhất.
 - **Fix đọc lại chính sách và ngưỡng hiện hành.** Nếu chính sách đã đổi từ lúc kiểm định, Fix trả 409 và yêu cầu kiểm
   định lại.
 - **Tài khoản khác nhận 404**, không phải 403, để không lộ `run_id` nào tồn tại.
-- **Thêm tài khoản thứ ba** `quan.le@minhhoa.test` (user) để test chặn tải lần kiểm định của người khác.
+- **Thêm tài khoản thứ ba** `nv2` (user) để test chặn tải lần kiểm định của người khác.
 - **Bắt buộc Content-Length**, để chặn tệp quá lớn trước khi đọc.
 - Cookie không có cờ `Secure` vì bản demo chạy http cục bộ. Khi chạy https thì đặt `cookie_secure: true` trong
   `gateway_config.json`. Chưa có giới hạn số lần đăng nhập sai.
@@ -424,7 +455,7 @@ Hai ngoại lệ:
 ### Chạy thử trên trình duyệt
 
 Ngày 12/12/2026, Edge 159 headless, điều khiển qua DevTools Protocol bằng một script Node (không commit). Bản build
-`web/build.py --test`, máy chủ `python -m audit_demo` cổng 8080, tài khoản `lan.tran`. Các bước: đăng nhập qua form,
+`web/build.py --test`, máy chủ `python -m audit_demo` cổng 8080, tài khoản `nv1`. Các bước: đăng nhập qua form,
 chọn 4 file của bộ demo seed 4242, Kiểm định, Fix, Xuất. Thời gian tính từ lúc bấm nút đến khi màn hiện kết quả.
 
 | Bộ | Kiểm định | Fix | Xuất | Trước Fix | Sau Fix | File xuất |
@@ -477,11 +508,11 @@ nhập nhận 401. Phản hồi có `Cache-Control: no-store`.
 
 ### Chi tiết từng người (ngoại lệ)
 
-`GET /admin/runs/{id}/people/{ano}` là ngoại lệ duy nhất cho quy tắc "bảng ánh xạ không đưa ra API web". Bạn đã đồng ý; dòng
-ngoại lệ nằm trong `AGENTS.md` ngay dưới quy tắc gốc và trong `docs/GATEWAY_APP.md` mục 5.
+`GET /admin/runs/{id}/people/{ano}` trả bằng chứng chi tiết cho một mã. Quyền xem của quản trị viên và nội dung rút gọn
+trả cho người gửi file kiểm định được mô tả trong `AGENTS.md` và `docs/GATEWAY_APP.md` mục 5.
 - Chỉ vai trò admin. Mỗi lần xem thành công ghi đúng một dòng `view_person`. Mã không có trong lần chạy trả 404, không ghi.
-- Ứng viên chỉ hiện bằng mã NV. Bản che hết hiện "Hồ sơ công khai của NV…" hoặc "Người ngoài công ty", không có `PUB_`,
-  `SRC_` hay họ tên. Không có chức năng xuất CSV.
+- Ứng viên trong công ty hiện họ tên kèm mã NV. Ở bản che hết, nhãn ghi đây là hồ sơ công khai.
+  Ứng viên bên ngoài có nhãn "Người ngoài công ty". Endpoint giữ `PUB_` và `SRC_` ở máy chủ và không có chức năng xuất CSV.
 - Nội dung:
   - đồ thị: mã `ANO_`, fact nhạy cảm của mã đó, tối đa 12 giá trị chung với các ứng viên được hiện, top-5 của phương pháp
     mạnh nhất kèm điểm và hạng, đánh dấu ứng viên đúng; nếu ứng viên đúng ngoài top-5 thì thêm vào kèm hạng thật;
@@ -516,15 +547,15 @@ ngoại lệ nằm trong `AGENTS.md` ngay dưới quy tắc gốc và trong `doc
 - **Giá trị chung giới hạn 12**, xếp theo số ứng viên cùng nối rồi bậc tăng dần; còn lại ghi "còn N giá trị khác".
 - **Trang chi tiết đọc file đã lưu của lần chạy**, với cài đặt của chính lần đó (seed, mức, ngưỡng), không theo cài đặt hiện tại.
   Bản sau Fix được dựng lại bằng đúng các bước đã chạy.
-- **Nút "Tải ảnh đồ thị" (PNG) vẫn giữ** như bản mẫu đã duyệt. Ảnh có mã NV; nút này chạy trong trình duyệt nên không ghi nhật
+- **Nút "Tải ảnh đồ thị" (PNG)** nằm trong cổng admin. Ảnh có họ tên kèm mã NV của ứng viên. Nút chạy trong trình duyệt nên không ghi nhật
   ký riêng. Đề bài chỉ cấm xuất CSV; nếu muốn chặt hơn thì bỏ nút này.
 - **Ngoại lệ chờ duyệt** chưa có API ở phần A nên bỏ khỏi dashboard. Phần B đã thêm lại.
 - **Điểm tổng 9 phương pháp** chỉ có ở lần chạy mới; lần chạy cũ (trước phần A) hiện thiếu bảng này.
 
 ### Chạy thử trên trình duyệt
 
-Edge 159 headless qua DevTools Protocol, bản build, máy chủ cổng 8080. Lan Trần kiểm định và Fix bộ demo seed 4242 (cả hai
-loại), rồi Hoa Nguyễn mở từng lần chạy từ dashboard và bấm mã bị lộ đầu tiên.
+Edge 159 headless qua DevTools Protocol, bản build, máy chủ cổng 8080. Nhân viên 1 kiểm định và Fix bộ demo seed 4242 (cả hai
+loại), rồi Admin mở từng lần chạy từ dashboard và bấm mã bị lộ đầu tiên.
 
 | Bước | Chỉ che nhạy cảm v3.3 | Che hết |
 |---|---:|---:|
@@ -628,7 +659,7 @@ mặc định và thang Fix không đổi.
 - **`nguoi_ngoai_biet` khóa thành chỉ xem** (theo yêu cầu, sau khi kiểm tra ngày 12/12/2026). Cột này không ảnh hưởng phép chấm nào:
   - lệnh xuất ghi cột này theo KG công khai mức cao;
   - bộ đọc chỉ kiểm tra giá trị là `co` hoặc `khong`;
-  - Gateway so cột này giữa file tải lên và chính sách đã duyệt (lệch thì từ chối file), nhưng không dùng nó để chấm;
+  - Gateway không dùng nó để chấm (`quan_he.csv` khi chấm luôn là bản của chính sách hiện hành);
   - cổng hai khóa dùng `loai`, `chieu_xuoi` và kiểu node; cổng che hết dùng KG công khai dựng sẵn ở máy chủ.
 
   Vì vậy `PUT /admin/policy` từ chối sửa cột này (422, "mô tả kênh công khai; KG demo dựng sẵn theo mô hình kênh, chưa đổi theo
@@ -644,15 +675,16 @@ mặc định và thang Fix không đổi.
 - **Bị từ chối thì gửi lại được**, với lý do mới. Yêu cầu cũ chuyển vào `exception_history` trong `run.json`.
 - **Nhật ký không ghi lý do của nhân viên**, chỉ ghi hành động. Ghi chú của admin được ghi (tối đa 300 ký tự), vì đó là căn cứ
   duyệt. Lý do đầy đủ nằm trong `run.json`.
-- **Thêm `GET /policy/{kind}/quan_he.csv`**, để sau khi chính sách đổi, nhân viên tải được file khớp chính sách mới.
+- **Thêm `GET /policy/{kind}/quan_he.csv`**, để pipeline của công ty lấy bản chính sách mới sau khi chính sách đổi. Nhân viên không
+  cần file này để kiểm định (máy chủ tự dùng chính sách hiện hành).
 - **Bỏ hai nút "Tải phiên bản mới" và "Lịch sử phiên bản"** ở trang KG công khai của bản mẫu, vì không có API nào làm việc đó.
 - **Đồ thị con hai vòng** thay cho tìm theo chiều rộng thuần. Với Hà Nội (893 hàng xóm), tìm theo chiều rộng chỉ cho một hình
   sao 150 node, 149 cạnh, không thấy hồ sơ nào nối hai giá trị.
 
 ### Chạy thử trên trình duyệt
 
-Edge 159 headless qua DevTools Protocol, bản build, máy chủ cổng 8080. Hai ngữ cảnh trình duyệt có cookie riêng: Hoa Nguyễn
-(admin) và Lan Trần (nhân viên), để màn của nhân viên giữ nguyên trong lúc admin duyệt. Bộ demo che hết seed 4242.
+Edge 159 headless qua DevTools Protocol, bản build, máy chủ cổng 8080. Hai ngữ cảnh trình duyệt có cookie riêng: Admin
+(admin) và Nhân viên 1 (nhân viên), để màn của nhân viên giữ nguyên trong lúc admin duyệt. Bộ demo che hết seed 4242.
 
 | Bước | Kết quả | Thời gian |
 |---|---|---:|
@@ -675,6 +707,38 @@ Edge 159 headless qua DevTools Protocol, bản build, máy chủ cổng 8080. Ha
   `quan_he.csv` không đổi (SHA-256 như cũ), nhưng phiên bản nay là 4. Các lần kiểm định làm trước đó (chính sách v1) phải kiểm
   định lại mới Fix được. Bốn lần chạy thử và các dòng nhật ký vẫn nằm trong `data/private/`.
 
+## Lịch sử kiểm định của nhân viên
+
+Ngày 12/12/2026. Trước đây kết quả chỉ nằm trên trang: đăng xuất hay tải lại trang là mất, nên nhân viên chờ ngoại lệ không có
+chỗ quay lại để tải file. Lần kiểm định vốn đã lưu ở `data/private/gateway_runs/`; phần này chỉ thêm đường đọc lại cho đúng
+tài khoản đã tạo nó.
+
+- **API** (`audit_demo/gateway.py`, hàm `employee_run`):
+  - `GET /runs`: mỗi dòng có thời điểm, loại dữ liệu, kết quả gọn của kiểm định và sau Fix (cùng dạng `_brief` của admin, chỉ số
+    tổng), ngoại lệ (lý do và ghi chú đã che họ tên như phía admin), số lần tải, phiên bản chính sách của lần chạy và hiện hành,
+    `can_fix`, `can_export`, `export_by_exception`.
+  - `GET /runs/{id}`: thêm `audit_result`, `fix_result` đúng dạng phản hồi kiểm định / Fix, **trừ** `exposed_people`.
+  - Tài khoản khác nhận 404 như các endpoint khác của lần chạy. Không ghi nhật ký khi xem lịch sử (chỉ đọc, không có dữ liệu nhạy cảm).
+- **Không trả danh sách tên.** Theo `AGENTS.md`, tên người bị đoán đúng chỉ có trong phản hồi kiểm định và Fix, không lưu vào
+  hồ sơ lần chạy. Mở lại lần cũ vì vậy không có bảng "Nhân viên bị nhận ra"; màn ghi rõ và gợi ý kiểm định lại. Mã `ANO_` bị
+  đoán đúng (`exposed`) vẫn có như trước.
+- **Tải lại** dùng đúng `GET /runs/{id}/export`: điều kiện như cũ (Đạt sau Fix, hoặc ngoại lệ đã duyệt), mỗi lần tải ghi
+  một dòng `export` và thêm vào `exports` của `run.json`.
+- **Giao diện** (`RunHistory.tsx`, `UserPortal.tsx`):
+  - bảng "Lịch sử kiểm định của bạn" ở cuối trang: Thời điểm, Loại dữ liệu, Kiểm định, Sau sửa, Ngoại lệ, Đã tải; nút **Mở**
+    và **Tải** / **Tải theo ngoại lệ**; nút **Cập nhật**. Lịch sử tự tải lại sau mỗi lần kiểm định, Fix, gửi ngoại lệ, kiểm tra
+    trạng thái và tải file;
+  - khối "Cần chú ý" ở đầu trang khi đăng nhập: ngoại lệ đã duyệt mà chưa tải (nút **Mở để tải**), ngoại lệ bị từ chối (kèm ghi
+    chú), số yêu cầu đang chờ;
+  - mở một lần cũ: chọn lại đúng loại dữ liệu, hiện kết quả trước và sau Fix, khung ngoại lệ; dòng "Đang xem lần kiểm định lúc …,
+    theo chính sách vN". Nếu chưa Fix mà chính sách đã đổi thì nút Thử sửa bị khóa, kèm lời nhắc kiểm định lại (máy chủ vốn trả 409).
+- **Chưa làm:** tự hỏi lại trạng thái định kỳ khi đang có yêu cầu chờ; hiện dùng nút Cập nhật hoặc Kiểm tra trạng thái.
+- **Test:** `test_history_lists_own_runs_and_reopens_them_without_names` (hai loại dữ liệu; mở lại khớp phản hồi cũ trừ
+  `exposed_people`; không có họ tên, mã NV, `PUB_`, `SRC_`; tài khoản khác không thấy); luồng ngoại lệ trong `test_gateway_policy`
+  thêm bước đăng xuất, đăng nhập lại, lịch sử hiện "đã duyệt" và tải được; Vitest thêm 2 test (đăng nhập lại rồi tải theo ngoại
+  lệ; chính sách đã đổi thì khóa Thử sửa, tải lại ngay từ bảng). Gateway Python 49 test OK; `web/build.py --test` 50 test OK,
+  build OK. Chưa đi lại trên trình duyệt thật.
+
 ## Kiểm tra
 
 - Đã chạy: `tsc --noEmit` cho các file mới, với khai báo giả cho Cytoscape/Sigma/graphology (máy làm việc
@@ -686,7 +750,8 @@ Edge 159 headless qua DevTools Protocol, bản build, máy chủ cổng 8080. Ha
   và không chỉnh được ngưỡng, màn chính sách chặn ngưỡng lỏng hơn 9%.
 - Test Python cho bộ file demo (`tests/test_export_gateway.py`, 22 test, chạy trên v3.3, v3.2 và bản che hết):
   - định dạng 4 file và manifest;
-  - không có họ tên, `SRC_`, `PUB_` hay email;
+  - cả hai loại dùng khóa tên của corpus trong `kg_goc.tsv` và `anh_xa.tsv`. Bản nháp và file xuất sau Fix của bản che hết
+    chỉ có mã `ANO_` ở vị trí nhân viên. Các file không chứa `SRC_`, `PUB_` hay email;
   - dựng lại ra đúng từng byte, và lệnh từ chối ghi vào `data/public/`;
   - đọc lại thì từ chối file sai SHA-256, quan hệ lạ, `ANO_` không có trong `anh_xa.tsv`, dòng thiếu cột hoặc
     `anh_xa.tsv` có cột thứ ba;
@@ -702,7 +767,8 @@ Edge 159 headless qua DevTools Protocol, bản build, máy chủ cổng 8080. Ha
     - tải bộ demo v3.3 và che hết seed 4242 ra đúng số ở mục "Bộ file demo", trước và sau Fix;
     - nội dung file xuất;
     - không lộ NV, `PUB_`, `SRC_` hay `anh_xa`;
-    - `quan_he.csv` sửa `loai` hoặc sai loại dữ liệu bị từ chối kèm tên quan hệ;
+    - `quan_he.csv` sửa `loai` hoặc sai loại dữ liệu bị từ chối kèm tên quan hệ (từ khi nhân viên chỉ tải 3 file: gửi kèm
+      `quan_he` bị từ chối, lần kiểm định lưu đúng bản chính sách đã duyệt, sai loại dữ liệu ra lỗi định dạng nêu tên quan hệ);
     - lỗi định dạng; file quá lớn;
     - chặn xuất trước Fix và khi Chưa đạt (ngưỡng 5%); tài khoản khác không tải được.
   - `web/src/gateway/UserPortal.test.tsx`, 5 test với fetch giả: chuyển về `/login` khi chưa đăng nhập; luồng kiểm định → Fix
@@ -711,7 +777,7 @@ Edge 159 headless qua DevTools Protocol, bản build, máy chủ cổng 8080. Ha
 - API admin (A):
   - `tests/test_gateway_admin.py`, 12 test: user nhận 404 ở mọi endpoint admin, chưa đăng nhập 401; đăng nhập và đăng xuất ghi
     nhật ký; nhật ký phân trang; số tham khảo đúng file báo cáo; tổng hợp và danh sách lần chạy; điểm tổng 9 phương pháp; bằng
-    chứng đánh dấu đúng người bằng mã NV, phản hồi `no-store`; mỗi lần admin xem là đúng một dòng nhật ký; mã lạ trả 404 và
+    chứng đánh dấu đúng người bằng họ tên kèm mã NV, phản hồi `no-store`; mỗi lần admin xem là đúng một dòng nhật ký; mã lạ trả 404 và
     không ghi; nhật ký và các endpoint admin khác không chứa mã NV, `PUB_`, `SRC_`; phản hồi của nhân viên không có điểm tổng.
   - Vitest: `AdminScreens.test.tsx` (5 test: chuyển tài khoản user về `/user`, dashboard, chi tiết lần chạy với bấm mã và hiện
     đáp án, nhật ký phân trang, đổi số tham khảo thành thang) và thêm 1 test màn nhân viên cho hai con số tách riêng.
@@ -722,7 +788,7 @@ Edge 159 headless qua DevTools Protocol, bản build, máy chủ cổng 8080. Ha
     - đổi ngưỡng tăng phiên bản và ghi nhật ký cũ → mới; ngưỡng ngoài (0; 9%] và cột chỉ để xem bị từ chối; phiên bản cũ trả 409;
     - sửa `loai` của chiều xuôi thì chiều ngược đi theo;
     - ngưỡng 6%: thang chạy hai bước, bước 1 Chưa đạt, bước 2 Đạt với 22/600, lần chạy lưu phiên bản 2;
-    - Fix trả 409 sau khi chính sách đổi; `quan_he.csv` cũ bị từ chối kèm bảng khác biệt;
+    - Fix trả 409 sau khi chính sách đổi; kiểm định lại (3 file) dùng chính sách mới, lưu phiên bản 2 và Fix được;
     - ngoại lệ: chỉ gửi được sau Fix Chưa đạt; từ chối, gửi lại, duyệt; bản xuất có tên và dòng đầu ngoại lệ; mỗi bước một dòng nhật ký;
     - KG công khai: số hồ sơ ba mức đúng báo cáo UI7, đồ thị con không quá `limit`, không có mã NV, `SRC_`, `employee_id`, `pub_id`.
   - Vitest: `AdminPolicyKg.test.tsx` (5 test: lưu chính sách gửi đúng thay đổi và không dùng `localStorage`, chiều ngược theo
@@ -737,6 +803,9 @@ Edge 159 headless qua DevTools Protocol, bản build, máy chủ cổng 8080. Ha
   - Chạy `reset-demo` rồi đi lại toàn bộ đường demo trên trình duyệt: mọi bước ra đúng số ở bảng "Đường đi demo". Trang của nhân
     viên không có `NV\d{4}`, `PUB_`, `SRC_`. Nhật ký có 20 dòng cho cả lượt. Sau đó chạy `reset-demo` thêm một lần để máy
     sẵn sàng cho buổi demo; dữ liệu của lượt đi thử nằm trong `data/private/gateway_archive/20261212T084624Z/`.
+- Nhân viên chỉ tải 3 file (12/12/2026): test Gateway Python (`test_gateway_api`, `test_gateway_admin`, `test_gateway_policy`,
+  `test_gateway_reset`, `test_export_gateway`): 64 test OK. Vitest thay test "lỗi chính sách kèm bảng" bằng "chỉ tải 3 file, chính sách
+  là ô khóa chỉ xem". `web/build.py --test`: 47 test OK, build OK. Chưa đi lại đường demo trên trình duyệt sau thay đổi này.
 
 ## Cách chạy
 

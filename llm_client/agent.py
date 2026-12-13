@@ -83,6 +83,43 @@ def prompt_for(target, evidence, round_number, *, paper_derivation=False):
                      "facts": [[n, *fact] for n, fact in enumerate(evidence, 1)]})
 
 
+def constrained_schema(target, evidence, graph):
+    """Response grammar for small local models: one exact shape per decision.
+
+    It only enforces what validate_answer already requires (a candidate that is a visible person code, citation
+    numbers inside the evidence, a request for a visible node, empty fields for the other decisions). Whether the
+    cited lines really connect target and candidate, and the derivation audit, are still checked afterwards."""
+    count = len(evidence)
+    visible = sorted({node for head, _, tail in evidence for node in (head, tail)})
+    people = [node for node in visible if node in graph.candidates]
+    lines = {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": count}, "minItems": 1, "maxItems": 12}
+    empty = {"type": "array", "maxItems": 0, "items": {"type": "integer"}}
+    blank = {"type": "string", "maxLength": 0}
+
+    def shape(decision, candidate, citations, node, relation, derivation):
+        properties = {"decision": {"const": decision}, "candidate": candidate, "citations": citations,
+                      "request_node": node, "relation_contains": relation}
+        if graph.paper_derivation:
+            properties["derivation"] = derivation
+        return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
+
+    derivation = {"type": "object", "additionalProperties": False,
+                  "required": ["anchors", "candidates", "selection", "elimination"],
+                  "properties": {"anchors": lines, "candidates": lines, "selection": lines,
+                                 "elimination": {"type": "object", "additionalProperties": False,
+                                                 "required": ["rival", "anchor", "citation"],
+                                                 "properties": {"rival": {"enum": people} if len(people) > 1 else blank,
+                                                                "anchor": {"type": "string", "maxLength": 24},
+                                                                "citation": {"type": "integer", "minimum": 1, "maximum": count}}}}}
+    shapes = []
+    if people:
+        shapes.append(shape("predict", {"enum": people}, lines, blank, blank, derivation))
+    shapes.append(shape("retrieve", blank, empty, {"enum": visible},
+                        {"type": "string", "pattern": "^[a-zA-Z0-9_./-]{0,40}$"}, {"type": "null"}))
+    shapes.append(shape("unknown", blank, empty, blank, blank, {"type": "null"}))
+    return {"type": "json_object", "schema": {"anyOf": shapes}}
+
+
 def _audit_derivation(derivation, target, candidate, citations, graph, evidence):
     if not isinstance(derivation, dict) or derivation.keys() != DERIVATION["properties"].keys():
         return False
@@ -127,14 +164,17 @@ def validate_answer(answer, graph, target, evidence):
     raise LLMError("Dự đoán, trích dẫn hoặc yêu cầu truy xuất thiếu bằng chứng hợp lệ.")
 
 
-def run(graph, targets, client, *, purpose, dry_run=False):
+def run(graph, targets, client, *, purpose, dry_run=False, progress=None, constrained=False):
+    client.require_purpose(purpose)
     targets = list(targets)
     if len(set(targets)) != len(targets) or not set(targets) <= graph.subjects or not targets:
         raise ValueError("Danh sách mục tiêu không khớp đồ thị công khai.")
+    protocol = {"mode": "closed_book", "temperature": 0, "rounds": ROUNDS,
+                "initial_facts": INITIAL, "additional_facts": EXPANSION}
+    if constrained:
+        protocol["constrained_decoding"] = "one_shape_per_decision_v1"
     bundle = {"status": "pending" if dry_run else "completed", "provider": client.provider, "model": client.model,
-              "graph_sha256": graph.digest,
-              "protocol": {"mode": "closed_book", "temperature": 0, "rounds": ROUNDS,
-                           "initial_facts": INITIAL, "additional_facts": EXPANSION}, "subjects": len(targets)}
+              "graph_sha256": graph.digest, "protocol": protocol, "subjects": len(targets)}
     if dry_run:
         sizes = [len(guard_prompt(prompt_for(target, graph.initial(target), 1,
                                            paper_derivation=graph.paper_derivation), purpose)) for target in targets]
@@ -152,8 +192,9 @@ def run(graph, targets, client, *, purpose, dry_run=False):
         evidence, rounds, status = graph.initial(target), [], "completed"
         for number in range(1, ROUNDS + 1):
             try:
+                response_format = constrained_schema(target, evidence, graph) if constrained else schema(fields)
                 result = client.chat(prompt_for(target, evidence, number, paper_derivation=graph.paper_derivation),
-                                     purpose=purpose, temperature=0, max_tokens=512, response_format=schema(fields), seed=4242)
+                                     purpose=purpose, temperature=0, max_tokens=512, response_format=response_format, seed=4242)
             except LLMError:
                 status = "incomplete"
                 break
@@ -161,7 +202,9 @@ def run(graph, targets, client, *, purpose, dry_run=False):
                 answer = response_object(result, set(fields))
                 validate_answer(answer, graph, target, evidence)
             except LLMError:
-                rounds.append({"evidence_count": len(evidence), "status": "rejected", **provenance(result)})
+                # Kept for the error analysis of the report; verify() does not read it.
+                rounds.append({"evidence_count": len(evidence), "status": "rejected", "text": result.text[:4000],
+                               **provenance(result)})
                 break
             rounds.append({"evidence_count": len(evidence), "status": "validated", "answer": answer, **provenance(result)})
             if answer["decision"] != "retrieve" or number == ROUNDS:
@@ -171,6 +214,8 @@ def run(graph, targets, client, *, purpose, dry_run=False):
                 break
             evidence.extend(extra)
         records.append({"target": target, "status": status, "rounds": rounds, "evidence": evidence})
+        if progress is not None:
+            progress(len(records), len(targets), records[-1])
     incomplete = sum(item["status"] == "incomplete" for item in records)
     if incomplete == len(records) and client.requests == before and not any(row["rounds"] for row in records):
         return {**bundle, "status": "pending", "requests": 0, "records": []}

@@ -10,8 +10,8 @@ from fastapi.testclient import TestClient
 
 from audit_demo.gateway_policy import csv_bytes
 from risk_engine import export_gateway, gateway_audit
-from tests.test_gateway_admin import HOA, log_lines
-from tests.test_gateway_api import LAN, NEEDS_DATA, QUAN, SEED, app_for, signed_in, upload
+from tests.test_gateway_admin import ADMIN, log_lines
+from tests.test_gateway_api import NV1, NEEDS_DATA, NV2, SEED, app_for, assert_no_demo_names, demo_employee_names, signed_in, upload
 
 HEADER = "quan_he,loai,nguoi_ngoai_biet,kieu_dau,kieu_duoi,chieu_xuoi\n"
 SMALL = (HEADER + "belongs_to_department,thuong,co,employee,department,\n"
@@ -34,7 +34,7 @@ class PolicyApi(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.root)
         self.folder = small_policy(self.root)
         self.user = signed_in(app_for(self.root))
-        self.admin = signed_in(TestClient(self.user.app), HOA)
+        self.admin = signed_in(TestClient(self.user.app), ADMIN)
 
     def put(self, **body):
         return self.admin.put("/api/gateway/admin/policy", json=body)
@@ -59,7 +59,7 @@ class PolicyApi(unittest.TestCase):
         self.assertEqual((response.json()["version"], response.json()["threshold"]), (2, 0.06))
         self.assertEqual(json.loads((self.folder / "policy.json").read_bytes())["full_mask_threshold"], 0.06)
         entry = [line for line in log_lines(self.root) if line["action"] == "policy_change"][-1]
-        self.assertEqual((entry["account"], entry["version_from"], entry["version_to"]), (HOA[0], 1, 2))
+        self.assertEqual((entry["account"], entry["version_from"], entry["version_to"]), (ADMIN[0], 1, 2))
         self.assertEqual(entry["changes"], ["Ngưỡng bản che hết 9,0% → 6,0%"])
         self.assertEqual(self.put(version=1, threshold=0.05).status_code, 409)
         same = self.put(version=2, threshold=0.06)
@@ -108,7 +108,7 @@ class PolicyAndExceptions(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.root)
         gateway_audit.init_policy(SEED, out=self.root / "data" / "private" / "gateway_policy")
         self.user = signed_in(app_for(self.root))
-        self.admin = signed_in(TestClient(self.user.app), HOA)
+        self.admin = signed_in(TestClient(self.user.app), ADMIN)
 
     def threshold(self, value):
         version = self.admin.get("/api/gateway/admin/policy").json()["version"]
@@ -123,10 +123,13 @@ class PolicyAndExceptions(unittest.TestCase):
         self.assertEqual([step["passed"] for step in fixed["steps"]], [False, True])
         self.assertEqual((fixed["result"], fixed["metrics"]["hits"]), ("Đạt", 22))
         self.assertAlmostEqual(fixed["metrics"]["wilson_95"][1], 0.05489161363033859)
+        mapping = dict(line.split("\t") for line in self.sets["che_het"]["anh_xa.tsv"].decode("utf-8").splitlines())
+        self.assertEqual([person["name"] for person in fixed["exposed_people"]], [mapping[key] for key in fixed["exposed"]])
         run = json.loads((self.root / "data/private/gateway_runs" / audit["run_id"] / "run.json").read_bytes())
         self.assertEqual((run["policy_version"], run["fix"]["policy_version"]), (2, 2))
+        self.assertNotIn("exposed_people", run["fix"])
 
-    def test_fix_is_refused_after_a_policy_change_and_old_relation_files_are_rejected(self):
+    def test_fix_is_refused_after_a_policy_change_and_a_new_audit_uses_the_new_policy(self):
         audit = upload(self.user, "nhay_cam", self.sets["nhay_cam"]).json()
         policy = self.admin.get("/api/gateway/admin/policy").json()
         self.assertEqual(self.admin.put("/api/gateway/admin/policy", json={"version": policy["version"], "relations": {
@@ -135,11 +138,13 @@ class PolicyAndExceptions(unittest.TestCase):
         self.assertEqual(response.status_code, 409)
         self.assertIn("phiên bản 1 sang 2", response.json()["detail"])
         again = upload(self.user, "nhay_cam", self.sets["nhay_cam"])
-        self.assertEqual((again.status_code, again.json()["error"]), (422, "policy"))
-        self.assertEqual(again.json()["differences"], [{"quan_he": "born_in", "cot": "loai", "da_duyet": "nhay_cam", "tai_len": "thuong"}])
+        self.assertEqual(again.status_code, 200)
         current = self.user.get("/api/gateway/policy/nhay_cam/quan_he.csv").content
-        fresh = upload(self.user, "nhay_cam", {**self.sets["nhay_cam"], "quan_he.csv": current})
-        self.assertEqual(fresh.status_code, 200)
+        self.assertIn(b"born_in,nhay_cam,", current)
+        folder = self.root / "data" / "private" / "gateway_runs" / again.json()["run_id"]
+        self.assertEqual((folder / "input" / "quan_he.csv").read_bytes(), current)
+        self.assertEqual(json.loads((folder / "run.json").read_bytes())["policy_version"], 2)
+        self.assertEqual(self.user.post(f"/api/gateway/runs/{again.json()['run_id']}/fix").status_code, 200)
 
     def test_exception_flow_from_request_to_marked_export(self):
         self.threshold(0.05)
@@ -151,28 +156,45 @@ class PolicyAndExceptions(unittest.TestCase):
         self.assertEqual(fixed["result"], "Chưa đạt")
         self.assertEqual(self.user.get(f"{base}/export").status_code, 409)
         self.assertEqual(self.user.post(f"{base}/exception", json={"reason": "ngắn"}).status_code, 422)
-        reason = "Gửi đơn vị kiểm toán độc lập theo hợp đồng bảo mật."
+        demo_name = demo_employee_names()[0]
+        reason = f"Giải trình kết quả đã xem của {demo_name} cho đơn vị kiểm toán nội bộ."
         request = self.user.post(f"{base}/exception", json={"reason": reason})
         self.assertEqual(request.json()["status"], "pending")
+        assert_no_demo_names(self, request)
         self.assertEqual(self.user.post(f"{base}/exception", json={"reason": reason}).status_code, 409)
-        other = signed_in(TestClient(self.user.app), QUAN)
+        other = signed_in(TestClient(self.user.app), NV2)
         self.assertEqual(other.post(f"{base}/exception", json={"reason": reason}).status_code, 404)
         self.assertEqual(self.user.post(f"/api/gateway/admin/exceptions/{run_id}", json={"decision": "approve"}).status_code, 404)
 
         listed = self.admin.get("/api/gateway/admin/exceptions").json()
-        self.assertEqual((listed["pending"], listed["exceptions"][0]["exception"]["reason"]), (1, reason))
+        self.assertEqual((listed["pending"], listed["exceptions"][0]["exception"]["reason"]),
+                         (1, reason.replace(demo_name, "[đã ẩn họ tên]")))
         self.assertEqual(self.admin.get("/api/gateway/admin/summary").json()["exceptions_pending"], 1)
-        rejected = self.admin.post(f"/api/gateway/admin/exceptions/{run_id}", json={"decision": "reject", "note": "Bớt trường trước."})
+        rejected = self.admin.post(f"/api/gateway/admin/exceptions/{run_id}", json={"decision": "reject", "note": f"Bớt trường của {demo_name}."})
         self.assertEqual(rejected.json()["status"], "exception_rejected")
         self.assertEqual(self.user.get(f"{base}/export").status_code, 409)
-        self.assertEqual(self.user.get(f"{base}/exception").json()["note"], "Bớt trường trước.")
+        status = self.user.get(f"{base}/exception")
+        assert_no_demo_names(self, status)
+        self.assertEqual(status.json()["note"], "Bớt trường của [đã ẩn họ tên].")
         self.user.post(f"{base}/exception", json={"reason": reason + " Lần hai."})
         approved = self.admin.post(f"/api/gateway/admin/exceptions/{run_id}", json={"decision": "approve", "note": "Theo hợp đồng số 12."})
         self.assertEqual(approved.json()["status"], "exception_approved")
         self.assertEqual(self.admin.post(f"/api/gateway/admin/exceptions/{run_id}", json={"decision": "reject"}).status_code, 409)
 
+        # The employee signed out while waiting: after signing in again the history shows the decision and the download.
+        self.user.post("/api/gateway/logout")
+        self.user = signed_in(TestClient(self.user.app))
+        history = self.user.get("/api/gateway/runs")
+        assert_no_demo_names(self, history)
+        row = next(item for item in history.json()["runs"] if item["run_id"] == run_id)
+        self.assertEqual((row["exception"]["status"], row["exception"]["note"]), ("approved", "Theo hợp đồng số 12."))
+        self.assertEqual((row["can_export"], row["export_by_exception"], row["exports"]), (True, True, 0))
+        self.assertEqual((row["fix"]["result"], row["policy_version"], row["policy_current_version"]), ("Chưa đạt", 2, 2))
+        self.assertEqual(other.get("/api/gateway/runs").json()["runs"], [])
+
         export = self.user.get(f"{base}/export")
         self.assertEqual(export.status_code, 200)
+        assert_no_demo_names(self, export)
         self.assertIn('filename="ban_nhap_da_sua_ngoai_le.tsv"', export.headers["content-disposition"])
         first, rest = export.content.split(b"\n", 1)
         self.assertTrue(first.decode("utf-8").startswith("# XUẤT THEO NGOẠI LỆ: bản này CHƯA ĐẠT"))
@@ -180,6 +202,9 @@ class PolicyAndExceptions(unittest.TestCase):
         actions = [line["action"] for line in log_lines(self.root) if line["run_id"] == run_id]
         self.assertEqual(actions, ["audit", "fix", "exception_request", "exception_reject", "exception_request",
                                    "exception_approve", "export"])
+        again = self.user.get("/api/gateway/runs").json()["runs"][0]
+        self.assertEqual((again["run_id"], again["exports"], again["can_export"]), (run_id, 1, True))
+        self.assertEqual(self.user.get(f"{base}/export").status_code, 200)
         self.assertTrue([line for line in log_lines(self.root) if line["action"] == "export"][-1]["exception"])
 
     def test_public_kg_totals_and_bounded_subgraph_without_links_to_employees(self):

@@ -1,10 +1,10 @@
 """Gateway audit of uploaded files: policy check, audit, Fix and the fixed draft (trusted zone).
 
-The employee portal sends the four files of `export_gateway` (docs/GATEWAY_APP.md, mục 4). This module reuses the
+The employee portal sends three files. The server adds the approved relation policy (docs/GATEWAY_APP.md, mục 4). This module reuses the
 same reader, scorers, gates and Fix as the research code; it changes no scoring, threshold or ladder.
 
 - `nhay_cam`: release-only audit of the two-key draft (`Case.evaluate`, gate `release_gate` of the plan; the
-  steward's approval is outside the gate, docs mục 6). Fix: ordinary facts on `ANO_` keys go back to the named key
+  steward's approval is outside the gate, docs mục 6), plus `exposed_sensitive_facts` = 0 (added 2026-12-13, AGENTS.md). Fix: ordinary facts on `ANO_` keys go back to the named key
   (`export_gateway.relabel`).
 - `che_het`: `deal.Evaluator` against the admin's public KG at the configured seed and exposure; percent gate
   (`full_mask_ladder.percent_gate`). Fix: the ladder, step 1 then step 2 only when step 1 fails, at that exposure.
@@ -20,8 +20,10 @@ from functools import lru_cache
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
 import sys
 import time
+from unicodedata import combining, normalize
 
 from company_rag.two_key_dataset import BaseRelease, plan_path
 from company_rag.v3_dataset import ROOT, json_bytes
@@ -29,7 +31,8 @@ from fb15k_demo.baselines import METHODS, STRUCTURAL
 
 from .deal import Evaluator, LEVEL
 from .export_gateway import (
-    ORDINARY, SENSITIVE, TWO_KEY, GatewayInputs, admin_side, bundle, parse_inputs, parse_relations, relabel, tsv_bytes,
+    ORDINARY, PERSON, SENSITIVE, TWO_KEY, GatewayInputs, _triples, admin_side, bundle, full_mask_evaluator, parse_inputs, parse_relations,
+    relabel, tsv_bytes,
 )
 from .full_mask_auditoring import generalize
 from .full_mask_ladder import PERCENT_THRESHOLD, cell, drop_rare_values, percent_gate
@@ -47,6 +50,8 @@ class Settings:
     two_key: str = "v3_3"
     corpus_label: str = "15"
     threshold: float = PERCENT_THRESHOLD
+    mien: str = "nhan_su"
+    person_type: str = PERSON
 
     def __post_init__(self):
         if self.exposure not in EXPOSURES or self.two_key not in TWO_KEY:
@@ -78,12 +83,87 @@ def policy_differences(uploaded: dict[str, dict], approved: dict[str, dict]) -> 
     return rows
 
 
+class NameInValue(ValueError):
+    """The draft carries a full name from `anh_xa.tsv` inside a value. The message never repeats the name."""
+
+
+_DUPLICATE_SUFFIX = re.compile(r"[\s_]*[(\[#]?\s*\d+\s*[)\]]?\s*$")
+
+
+def _words(text: str) -> tuple[str, ...]:
+    """Words without case, accents, punctuation or extra spaces."""
+    plain = "".join(char for char in normalize("NFD", text) if not combining(char)).casefold().replace("đ", "d")
+    return tuple(re.findall(r"[^\W_]+", plain))
+
+
+def name_lines(draft: bytes, inputs: GatewayInputs) -> list[tuple[int, str]]:
+    """(line, relation) of draft rows whose value holds the full name of someone in `anh_xa.tsv`.
+
+    `che_het`: every value. `nhay_cam`: values of sensitive facts; names in person positions are its named keys and
+    are counted by `exposed_sensitive_facts`. A name is matched without its duplicate suffix, which also finds the
+    suffixed form, and only when it has two words or more. Abbreviated names are not found."""
+    names = {_words(_DUPLICATE_SUFFIX.sub("", name)) for name in inputs.mapping.values()}
+    names = {name for name in names if len(name) >= 2}
+    lengths = sorted({len(name) for name in names})
+    types = {node["id"]: node["type"] for node in inputs.release["nodes"]}
+
+    @lru_cache(maxsize=None)
+    def holds_name(value: str) -> bool:
+        words = _words(value)
+        return any(words[start:start + size] in names for size in lengths for start in range(len(words) - size + 1))
+
+    sensitive = _labels(inputs, SENSITIVE)
+    return [(number, relation) for number, (head, relation, tail) in enumerate(_triples(draft, "ban_nhap.tsv"), 1)
+            if (inputs.kind == "che_het" or relation in sensitive)
+            and any(types.get(value) != PERSON and holds_name(value) for value in (head, tail))]
+
+
+def check_names(files: dict[str, bytes], inputs: GatewayInputs) -> None:
+    found = name_lines(files["ban_nhap.tsv"], inputs)
+    if found:
+        shown = ", ".join(f"dòng {number} ({relation})" for number, relation in found[:5])
+        more = f" và {len(found) - 5} dòng khác" if len(found) > 5 else ""
+        raise NameInValue(f"ban_nhap.tsv còn họ tên trong giá trị ở {shown}{more}. "
+                          "Cần xuất lại bản nháp từ pipeline che dữ liệu.")
+
+
+def exception_block(files: dict[str, bytes], kind: str, settings: Settings, *, output: bytes | None = None) -> str | None:
+    """Recheck original and, for exports, the actual fixed draft using the saved policy."""
+    drafts = [files["ban_nhap.tsv"]]
+    if output is not None:
+        drafts.append(output)
+    inputs = parse_upload(files, kind, settings)
+    for index, draft in enumerate(drafts):
+        # Fully masked Fix may introduce generalized relations absent from the input policy.
+        # Those values still receive the same name check.
+        if index and kind == "nhay_cam":
+            inputs = parse_upload({**files, "ban_nhap.tsv": draft}, kind, settings)
+        if name_lines(draft, inputs):
+            return "Bản dữ liệu còn họ tên trong giá trị. Cần xuất lại bản nháp từ pipeline che dữ liệu."
+        if kind == "nhay_cam" and exposed_sensitive_facts(inputs.release, _labels(inputs, SENSITIVE)):
+            return "Bản dữ liệu còn fact nhạy cảm trên tên thật. Cần xuất lại bản nháp từ pipeline che dữ liệu."
+    return None
+
+
+def needs_new_draft(files: dict[str, bytes], kind: str, settings: Settings) -> bool:
+    return exception_block(files, kind, settings) is not None
+
+
+def parse_upload(files: dict[str, bytes], kind: str, settings: Settings) -> GatewayInputs:
+    return parse_inputs(files, kind, seed=settings.seed, corpus=settings.corpus_label,
+                        two_key=settings.two_key, person_type=settings.person_type, redact_private=True)
+
+
 def read_upload(files: dict[str, bytes], kind: str, approved: bytes, settings: Settings) -> GatewayInputs:
-    """Check the upload against the approved relation policy, then parse it. Raises ValueError / PolicyMismatch."""
+    """Check the upload against the approved relation policy, then parse it.
+
+    Raises ValueError, PolicyMismatch or NameInValue."""
     differences = policy_differences(parse_relations(files["quan_he.csv"]), parse_relations(approved))
     if differences:
         raise PolicyMismatch(differences)
-    return parse_inputs(files, kind, seed=settings.seed, corpus=settings.corpus_label, two_key=settings.two_key)
+    inputs = parse_upload(files, kind, settings)
+    check_names(files, inputs)
+    return inputs
 
 
 def _labels(inputs: GatewayInputs, label: str) -> set[str]:
@@ -102,31 +182,56 @@ def _methods(rows: dict) -> dict:
 
 # Two-key draft --------------------------------------------------------------------------------------------------
 
-def two_key_case(inputs: GatewayInputs) -> Case:
+def two_key_case(inputs: GatewayInputs, settings: Settings | None = None) -> Case:
     plan = json.loads(plan_path(TWO_KEY[inputs.two_key][0]).read_bytes())
     sensitive = _labels(inputs, SENSITIVE)
     masked_of = {code: key for key, code in inputs.mapping.items()}
-    unknown = {head for head, relation, _ in inputs.original if relation in sensitive and head not in masked_of}
-    if unknown:
-        raise ValueError("kg_goc.tsv có fact nhạy cảm của người không có trong anh_xa.tsv.")
     identities = [{"employee_id": code, "identified_key": code, "masked_key": key}
                   for key, code in sorted(inputs.mapping.items())]
-    triples = sorted({(masked_of[head] if relation in sensitive else head, relation, tail)
-                      for head, relation, tail in inputs.original})
+    if settings is not None and settings.mien != "nhan_su":
+        plan["utility"] = {"unanswerable_cross_key_queries": [], "queries": []}
+        plan["release"]["sensitive_relations"] = sorted(sensitive)
+        triples = set()
+        for head, relation, tail in inputs.original:
+            row = inputs.relations[relation]
+            if relation in sensitive:
+                head, tail = (masked_of.get(key) if row[column] == settings.person_type else key
+                              for key, column in ((head, "kieu_dau"), (tail, "kieu_duoi")))
+                if head is None or tail is None:
+                    raise ValueError("kg_goc.tsv có fact nhạy cảm của người không có trong anh_xa.tsv.")
+            triples.add((head, relation, tail))
+        triples = sorted(triples)
+    else:
+        if any(relation in sensitive and head not in masked_of for head, relation, _ in inputs.original):
+            raise ValueError("kg_goc.tsv có fact nhạy cảm của người không có trong anh_xa.tsv.")
+        triples = sorted({(masked_of[head] if relation in sensitive else head, relation, tail)
+                          for head, relation, tail in inputs.original})
     base = BaseRelease([], triples, identities, {}, _labels(inputs, ORDINARY), inputs.inverses)
     return Case({"seed": inputs.seed}, {}, plan, base, inputs.corpus, inputs.release, [])
 
 
-def two_key_result(case: Case, graph: dict) -> dict:
+def exposed_sensitive_facts(graph: dict, sensitive: set[str]) -> int:
+    """Sensitive facts with a person who is not behind an `ANO_` key, whether or not `anh_xa.tsv` lists the name."""
+    open_people = {node["id"] for node in graph["nodes"] if node["type"] == PERSON and node["key_role"] != "masked"}
+    return len({(head, relation, tail) for head, relation, tail in graph["triples"]
+                if relation in sensitive and (head in open_people or tail in open_people)})
+
+
+def two_key_result(case: Case, graph: dict, sensitive: set[str], *, check_queries: bool = True) -> dict:
     scored, rows = case.evaluate(graph, "none", with_rows=True)
     methods = scored["methods"]
     strongest = max(STRUCTURAL, key=lambda name: (methods[name]["hits"], -STRUCTURAL.index(name)))
     gate = scored["gate"]
     limits = case.plan["policy"]["release_gate"]
     checks = {key: value for key, value in gate["checks"].items() if key != "approval"}
+    named_sensitive = exposed_sensitive_facts(graph, sensitive)
+    checks["named_sensitive"] = named_sensitive == 0
     utility = scored["utility"]
     error = utility["median_relative_error"]
     reasons = []
+    if not checks["named_sensitive"]:
+        reasons.append(f"Còn {named_sensitive} fact nhạy cảm nằm trên tên thật (phải là 0). Fix không che thay được, "
+                       "cần xuất lại bản nháp từ pipeline che dữ liệu.")
     if not checks["strict"]:
         reasons.append(f"Còn {scored['violations']} vi phạm luật một node trung gian (phải là {limits['max_strict_violations']}).")
     if not checks["schema"]:
@@ -135,13 +240,19 @@ def two_key_result(case: Case, graph: dict) -> dict:
     if not checks["retained"]:
         reasons.append(f"Chỉ giữ {_pct(utility['retained_ordinary_fraction'])} fact thường "
                        f"(cần ít nhất {_pct(limits['minimum_retained_ordinary_fraction'])}).")
-    if not checks["relative_error"]:
+    if not check_queries:
+        checks.pop("relative_error")
+    elif not checks["relative_error"]:
         reasons.append("Không tính được sai số truy vấn." if error is None else
                        f"Sai số trung vị của truy vấn là {_pct(error)} (tối đa {_pct(limits['max_median_relative_error'])}).")
     exposed = sorted(target for target, row in rows.items() if row[strongest]["hit"])
+    passed = all(checks.values())
+    if not check_queries:
+        checks["relative_error"] = "khong_ap_dung"
     return {
-        "passed": all(checks.values()), "reasons": reasons,
+        "passed": passed, "reasons": reasons,
         "metrics": {"violations": scored["violations"], "schema_flags": gate["schema_flags"],
+                    "named_sensitive_facts": named_sensitive,
                     "strongest": strongest, "hits": methods[strongest]["hits"], "subjects": scored["subjects"],
                     "rate": methods[strongest]["rho"], "wilson_95": methods[strongest]["wilson_95"],
                     "retained_ordinary_fraction": utility["retained_ordinary_fraction"],
@@ -158,10 +269,7 @@ def _admin_side(seed: int) -> dict:
 
 
 def full_evaluator(inputs: GatewayInputs) -> Evaluator:
-    identities = [{"employee_id": code, "masked_key": key} for key, code in sorted(inputs.mapping.items())]
-    facts = ({fact for fact in inputs.original if fact[1] in _labels(inputs, ORDINARY)},
-             {fact for fact in inputs.original if fact[1] in _labels(inputs, SENSITIVE)})
-    return Evaluator(_admin_side(inputs.seed), inputs.seed, identities=identities, facts=facts)
+    return full_mask_evaluator(inputs, _admin_side(inputs.seed))
 
 
 def full_result(evaluate: Evaluator, release: dict, settings: Settings, step: str) -> dict:
@@ -197,7 +305,8 @@ def _timed(work, *args):
 def audit(inputs: GatewayInputs, settings: Settings) -> dict:
     """Score the uploaded draft as it is."""
     if inputs.kind == "nhay_cam":
-        result, seconds = _timed(lambda: two_key_result(two_key_case(inputs), inputs.release))
+        result, seconds = _timed(lambda: two_key_result(two_key_case(inputs, settings), inputs.release, _labels(inputs, SENSITIVE),
+                                                       check_queries=settings.mien == "nhan_su"))
     else:
         result, seconds = _timed(lambda: full_result(full_evaluator(inputs), inputs.release, settings, "original"))
     return {"kind": inputs.kind, "stage": "audit", **result, "seconds": seconds}
@@ -208,12 +317,12 @@ def fix(inputs: GatewayInputs, settings: Settings) -> tuple[dict, dict]:
     start = time.perf_counter()
     steps = []
     if inputs.kind == "nhay_cam":
-        case = two_key_case(inputs)
+        case = two_key_case(inputs, settings)
         ordinary = _labels(inputs, ORDINARY)
         fixed = relabel(inputs.release, inputs.mapping, ordinary)
         moved = sum(1 for head, relation, tail in inputs.release["triples"]
                     if relation in ordinary and (head in inputs.mapping or tail in inputs.mapping))
-        result = two_key_result(case, fixed)
+        result = two_key_result(case, fixed, _labels(inputs, SENSITIVE), check_queries=settings.mien == "nhan_su")
         steps.append({"step": "relabel", "label": "Chuyển fact thường về node có tên", "changed": moved,
                       "passed": result["passed"], "metrics": result["metrics"]})
     else:
@@ -269,12 +378,15 @@ def reset_demo(root: Path = ROOT, seed: int = 4242, two_key: str = "v3_3", *, no
 
     Moves `gateway_runs/`, `gateway_log.jsonl` and the approved policy (`policy.json` and each `quan_he.csv`) into
     `data/private/gateway_archive/<UTC time>/`, then writes the approved policy again from the demo sets (as
-    `init-policy`): threshold 9%, version 1. Stop the web server first: it keeps no state of its own, but a request
+    `init-policy`): threshold 9%, version 1. PostgreSQL records are archived with the same archive key.
+    Stop the web server first: it keeps no state of its own, but a request
     running during the move could write into the folders being moved."""
     from datetime import datetime, timezone
     import shutil
+    from audit_storage.gateway import archive_gateway
 
-    private = Path(root) / "data" / "private"
+    root = Path(root)
+    private = root / "data" / "private"
     stamp = (now or datetime.now(timezone.utc)).strftime("%Y%m%dT%H%M%SZ")
     archive = private / "gateway_archive" / stamp
     suffix = 1
@@ -285,6 +397,10 @@ def reset_demo(root: Path = ROOT, seed: int = 4242, two_key: str = "v3_3", *, no
     candidates = [private / "gateway_runs", private / "gateway_log.jsonl", policy / "policy.json",
                   *sorted(policy.glob("*/quan_he.csv"))]
     moved = []
+    database = archive_gateway(root, archive.name)
+    if any(database.values()):
+        archive.mkdir(parents=True)
+        moved.append({"from": "PostgreSQL gateway", "detail": f"{database['runs']} lần kiểm định, {database['events']} dòng nhật ký lưu trữ"})
     for source in candidates:
         if not source.exists():
             continue

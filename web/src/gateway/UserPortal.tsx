@@ -1,64 +1,93 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, BookOpen, Check, FileText, ListTree, LockKeyhole as Lock, LogOut, Network, ShieldCheck, Upload, type LucideIcon } from "lucide-react";
 import {
-  ApiError, FILE_FIELDS, audit, exceptionStatus, exportRun, fix, getPolicy, logout, me, requestException,
-  type ExceptionView, type FileField, type Kind, type Policy, type RunResult,
+  ApiError, FILE_FIELDS, audit, exceptionStatus, exportRun, fix, getPolicy, logout, me, myRun, myRuns, requestException,
+  type ExceptionView, type FileField, type Kind, type MyRun, type PolicyRequestView, type RunResult,
 } from "./api";
 import type { DataType } from "./data";
-import { FULL_THRESHOLD_DEFAULT, METHOD_LABELS, intervalOf, pct, releaseGates } from "./gates";
+import { KIND_LABEL, REQUEST_CHIP, domainName } from "./adminFormat";
 import { Logo, initials, saveAccount, signOut, type Account } from "./Logo";
+import AuditSummary from "./AuditSummary";
 import PolicyView from "./PolicyView";
+import RunHistory, { runHref, when } from "./RunHistory";
+import RunNotifications from "./RunNotifications";
 
 const KIND: Record<DataType, Kind> = { two: "nhay_cam", full: "che_het" };
-const FIX_HINT: Record<DataType, string> = {
-  two: "Fix chuyển các fact thường đang nằm trên mã ẩn danh về node có tên.",
-  full: "Fix tổng quát hóa trước, chưa đạt thì lược bỏ giá trị hiếm. Dừng ở bước đầu tiên Đạt.",
+const FILE_GUIDE: Record<FileField, { label: string; hint: string; icon: LucideIcon }> = {
+  ban_nhap: {
+    label: "File cần kiểm định",
+    icon: FileText,
+    hint: "Chọn bản dữ liệu mà quy trình che xuất ra, đúng loại đã chọn ở trên. Mỗi dòng gồm 3 cột, lần lượt là nút đầu, quan hệ và nút cuối.",
+  },
+  anh_xa: {
+    label: "Bảng ánh xạ",
+    icon: ListTree,
+    hint: "Chọn bảng ánh xạ đi kèm file cần kiểm định. Mỗi dòng gồm 2 cột, lần lượt là mã ANO_ và khóa tên như trong Knowledge Graph gốc.",
+  },
+  kg_goc: {
+    label: "Knowledge Graph gốc",
+    icon: Network,
+    hint: "Chọn đồ thị nguồn trước khi che, cùng bộ dữ liệu với file cần kiểm định. Mỗi dòng gồm 3 cột, lần lượt là nút đầu, quan hệ và nút cuối.",
+  },
 };
-const FAIL_HINT = "Có thể bớt trường gửi đi, chuyển sang dữ liệu chỉ che nhạy cảm, hoặc gửi yêu cầu ngoại lệ.";
+/** Tên quan hệ trong một file triple, đọc ngay trong trình duyệt để biết bộ file đã có chính sách chưa. */
+function readRelations(file: File): Promise<Set<string>> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error);
+    reader.onload = () => resolve(new Set(String(reader.result).split(/\r?\n/).map((line) => line.split("\t")[1]?.trim()).filter(Boolean)));
+    reader.readAsText(file);
+  });
+}
+
+const REQUEST_NOTE: Record<PolicyRequestView["status"], string> = {
+  dang_soan_nhap: "LLM đang soạn nháp chính sách cho bộ dữ liệu này, sau đó Bảo vệ dữ liệu xem và duyệt. Bạn có thể rời trang; kết quả nằm trong Lịch sử kiểm định và chuông thông báo.",
+  cho_duyet: "Bảo vệ dữ liệu cần duyệt chính sách trước khi Gateway kiểm định. Bạn có thể rời trang; kết quả nằm trong Lịch sử kiểm định và chuông thông báo.",
+  loi_soan_nhap: "Việc soạn nháp chính sách bị ngắt. Bảo vệ dữ liệu sẽ chạy lại hoặc tự điền chính sách; bạn không cần gửi lại.",
+  bi_tu_choi: "Bảo vệ dữ liệu đã từ chối yêu cầu này, nên Gateway chưa kiểm định bộ dữ liệu.",
+  da_kiem_dinh: "Bảo vệ dữ liệu đã duyệt chính sách và Gateway đã kiểm định xong.",
+};
+
+function RequestCard({ request }: { request: PolicyRequestView }) {
+  return (
+    <section className="gw-card" role="status" aria-label="Yêu cầu kiểm định">
+      <div className="gw-row" style={{ gap: 10 }}>
+        <h2 className="gw-h2">Yêu cầu kiểm định</h2>
+        <span className={REQUEST_CHIP[request.status].cls}>{REQUEST_CHIP[request.status].text}</span>
+      </div>
+      <p className="gw-muted" style={{ fontSize: 14 }}>{REQUEST_NOTE[request.status]}</p>
+      {request.reason && <p><span className="gw-muted">Lý do:</span> {request.reason}</p>}
+      {request.status === "da_kiem_dinh" && <div><a className="gw-btn" href={runHref(request.run_id)}>Xem kết quả</a></div>}
+    </section>
+  );
+}
 
 type Busy = "" | "audit" | "fix" | "export" | "exception";
 
-const Check = () => (
-  <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-);
-const Lock = ({ size = 20 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
-);
-
-function FileSlot({ label, name, accept, onPick }: { label: string; name: string; accept: string; onPick: (file: File) => void }) {
+function FileSlot({ label, name, hintId, icon: Icon, disabled, onPick }: {
+  label: string; name: string; hintId: string; icon: LucideIcon; disabled: boolean; onPick: (file: File) => void;
+}) {
   const input = useRef<HTMLInputElement>(null);
+  const action = name ? "Đổi file" : "Chọn file";
   return (
     <div className={name ? "gw-slot" : "gw-slot empty"}>
-      <span className="gw-slot-icon">{name ? <Check /> : <Lock />}</span>
+      <span className="gw-slot-icon">{name ? <Check size={19} aria-hidden="true" /> : <Icon size={19} aria-hidden="true" />}</span>
       <span className="gw-slot-body">
-        <span className="gw-small" style={{ color: "#475569" }}>{label}</span>
-        <span className="gw-slot-name gw-mono">{name || "Chưa chọn file"}</span>
+        <span className="gw-slot-label">{label}</span>
+        {name && <span className="gw-slot-name" title={name}>{name}</span>}
       </span>
-      <input ref={input} type="file" accept={accept} hidden aria-label={label}
+      <input ref={input} type="file" accept=".tsv,.txt" hidden disabled={disabled} aria-label={label} aria-describedby={hintId}
         onChange={(event) => { const file = event.target.files?.[0]; if (file) onPick(file); event.target.value = ""; }} />
-      <button type="button" className="gw-btn-sec gw-btn-sm" onClick={() => input.current?.click()}>{name ? "Đổi file" : "Chọn file"}</button>
+      <button type="button" className="gw-btn-sec gw-btn-sm" disabled={disabled} aria-label={`${action} ${label}`} aria-describedby={hintId}
+        onClick={() => input.current?.click()}>{action}</button>
     </div>
   );
 }
 
-const num = (value: number) => value.toLocaleString("vi-VN");
-const percentOrDash = (value: number | null | undefined) => (value === null || value === undefined ? "–" : pct(value));
-
 function ErrorBanner({ error }: { error: ApiError }) {
   return (
-    <div role="alert" className="gw-banner bad gw-stack" style={{ gap: 8 }}>
-      <span>{error.kind === "policy" ? "quan_he.csv không khớp chính sách đã duyệt. " : error.kind === "format" ? "File tải lên chưa đúng định dạng. " : ""}{error.message}</span>
-      {error.differences.length > 0 && (
-        <div className="gw-table-wrap" style={{ background: "#FFFFFF" }}>
-          <table className="gw-table">
-            <thead><tr><th scope="col">Quan hệ</th><th scope="col">Cột</th><th scope="col">Đã duyệt</th><th scope="col">Tải lên</th></tr></thead>
-            <tbody>
-              {error.differences.slice(0, 20).map((row) => (
-                <tr key={`${row.quan_he}-${row.cot}`}><th scope="row" className="gw-mono">{row.quan_he}</th><td>{row.cot}</td><td>{row.da_duyet}</td><td>{row.tai_len}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+    <div role="alert" className="gw-banner bad">
+      <span>{error.kind === "format" ? "File tải lên chưa đúng định dạng. " : ""}{error.message}</span>
     </div>
   );
 }
@@ -70,14 +99,14 @@ const EXCEPTION_TEXT: Record<ExceptionView["status"], { chip: string; text: stri
 };
 const at = (iso: string | null) => (iso ? new Date(iso).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" }) : "");
 
-function ExceptionPanel({ exception, busy, onSend, onCheck }: {
-  exception: ExceptionView | null; busy: boolean; onSend: (reason: string) => void; onCheck: () => void;
+function ExceptionPanel({ exception, blocked, busy, onSend, onCheck }: {
+  exception: ExceptionView | null; blocked: boolean; busy: boolean; onSend: (reason: string) => void; onCheck: () => void;
 }) {
   const [reason, setReason] = useState("");
-  const canSend = !exception || exception.status === "rejected";
+  const canSend = !blocked && (!exception || exception.status === "rejected");
   const enough = reason.trim().length >= 10;
   return (
-    <div className="gw-card" aria-label="Yêu cầu ngoại lệ" role="region" style={{ gap: 12 }}>
+    <div className="gw-card gw-exception-panel" aria-label="Yêu cầu ngoại lệ" role="region">
       <div className="gw-row" style={{ alignItems: "baseline", gap: 10 }}>
         <h2 className="gw-h2" style={{ fontSize: 18 }}>Yêu cầu ngoại lệ</h2>
         {exception && <span className={EXCEPTION_TEXT[exception.status].chip}>{EXCEPTION_TEXT[exception.status].text}</span>}
@@ -89,7 +118,7 @@ function ExceptionPanel({ exception, busy, onSend, onCheck }: {
             <span><span className="gw-muted">Bảo vệ dữ liệu ({at(exception.decided_at)}):</span> {exception.note || "Không ghi chú."}</span>
           )}
           {exception.status === "approved" && (
-            <span className="gw-small">Bản xuất theo ngoại lệ có tên ban_nhap_da_sua_ngoai_le.tsv và dòng đầu ghi rõ bản này chưa đạt cổng phát hành.</span>
+            <span className="gw-small">File ban_nhap_da_sua_ngoai_le.tsv ghi rõ ở dòng đầu rằng bản này chưa đạt kiểm định.</span>
           )}
         </div>
       )}
@@ -101,13 +130,12 @@ function ExceptionPanel({ exception, busy, onSend, onCheck }: {
       {canSend && (
         <div className="gw-field">
           <label htmlFor="gw-exception-reason">{exception ? "Gửi lại với lý do mới" : "Vì sao cần gửi bản này dù chưa đạt? (ít nhất 10 ký tự)"}</label>
-          <textarea id="gw-exception-reason" className="gw-input" rows={3} maxLength={1000} style={{ height: "auto", padding: "10px 12px" }}
+          <textarea id="gw-exception-reason" className="gw-input" rows={3} maxLength={1000}
             value={reason} onChange={(event) => setReason(event.target.value)} />
           <div className="gw-row">
-            <button type="button" className="gw-btn-sec" disabled={!enough || busy} onClick={() => onSend(reason.trim())}>
+            <button type="button" className="gw-btn" disabled={!enough || busy} onClick={() => onSend(reason.trim())}>
               {busy ? "Đang gửi…" : "Gửi yêu cầu ngoại lệ"}
             </button>
-            <span className="gw-small">Bảo vệ dữ liệu xem kết quả kiểm định và quyết định; mọi bước đều ghi vào nhật ký.</span>
           </div>
         </div>
       )}
@@ -116,6 +144,7 @@ function ExceptionPanel({ exception, busy, onSend, onCheck }: {
 }
 
 export default function UserPortal() {
+  const historyRunId = new URLSearchParams(window.location.search).get("run");
   const [account, setAccount] = useState<Account | null>(null);
   const [type, setType] = useState<DataType>("two");
   const [files, setFiles] = useState<Partial<Record<FileField, File>>>({});
@@ -125,8 +154,36 @@ export default function UserPortal() {
   const [fixed, setFixed] = useState<RunResult | null>(null);
   const [exception, setException] = useState<ExceptionView | null>(null);
   const [exported, setExported] = useState("");
-  const [policy, setPolicy] = useState<Policy | null>(null);
   const [showPolicy, setShowPolicy] = useState(false);
+  const [history, setHistory] = useState<{ runs: MyRun[]; total: number; policy_requests?: PolicyRequestView[] }>({ runs: [], total: 0 });
+  const [description, setDescription] = useState("");
+  const [known, setKnown] = useState<Record<Kind, string[][]> | null>(null);
+  const [relations, setRelations] = useState<Partial<Record<FileField, Set<string>>>>({});
+  const [submitted, setSubmitted] = useState<PolicyRequestView | null>(null);
+  const [historyState, setHistoryState] = useState<"loading" | "ready" | "failed">("loading");
+  const historyRequest = useRef(0);
+  const [reopened, setReopened] = useState<MyRun | null>(null);
+  const policyDialog = useRef<HTMLDialogElement>(null);
+  const resultSection = useRef<HTMLElement>(null);
+
+  useLayoutEffect(() => {
+    if (showPolicy) policyDialog.current?.showModal();
+  }, [showPolicy]);
+
+  const loadHistory = useCallback(async (background = false) => {
+    const request = ++historyRequest.current;
+    if (!background) setHistoryState("loading");
+    try {
+      const data = await myRuns();
+      if (request !== historyRequest.current) return;
+      setHistory(data);
+      setHistoryState("ready");
+    } catch (failure) {
+      if (request !== historyRequest.current) return;
+      if (failure instanceof ApiError && failure.status === 401) { window.location.assign("/login"); return; }
+      setHistoryState((current) => background && current !== "loading" ? current : "failed");
+    }
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -134,15 +191,83 @@ export default function UserPortal() {
       if (!live) return;
       setAccount(value);
       saveAccount(value);
-      getPolicy().then((current) => { if (live) setPolicy(current); }).catch(() => { /* ngưỡng lấy từ kết quả kiểm định */ });
     }).catch(() => { if (live) window.location.assign("/login"); });
     return () => { live = false; };
   }, []);
 
-  const reset = () => { setAudited(null); setFixed(null); setError(null); setException(null); setExported(""); };
-  const pickType = (next: DataType) => { setType(next); reset(); };
-  const pickFile = (field: FileField) => (file: File) => { setFiles((current) => ({ ...current, [field]: file })); reset(); };
-  const ready = FILE_FIELDS.every(({ field }) => files[field]) && !busy;
+  useEffect(() => {
+    if (!account) return;
+    void loadHistory();
+    const refreshNotices = () => {
+      if (!document.hidden) void loadHistory(true);
+    };
+    const timer = window.setInterval(refreshNotices, 15_000);
+    window.addEventListener("focus", refreshNotices);
+    return () => {
+      historyRequest.current++;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshNotices);
+    };
+  }, [account, loadHistory]);
+
+  // Không đọc được chính sách thì nút giữ nhãn chung; máy chủ vẫn tự quyết kiểm định ngay hay tạo yêu cầu.
+  useEffect(() => {
+    if (!account || historyRunId) return;
+    let live = true;
+    getPolicy().then((policy) => { if (live) setKnown(policy.known_relations ?? null); }).catch(() => { /* xem ghi chú trên */ });
+    return () => { live = false; };
+  }, [account, historyRunId]);
+
+  useEffect(() => {
+    if (!account || !historyRunId) return;
+    let live = true;
+    myRun(historyRunId).then((detail) => {
+      if (!live) return;
+      if ("policy_request" in detail) { setSubmitted(detail.policy_request); return; }
+      setAudited(detail.audit_result);
+      setFixed(detail.fix_result);
+      setException(detail.exception);
+      setReopened(detail);
+    }).catch((failure) => {
+      if (!live) return;
+      if (failure instanceof ApiError && failure.status === 401) { window.location.assign("/login"); return; }
+      setError(failure instanceof ApiError ? failure : new ApiError(0, "Không tải được lần kiểm định."));
+    });
+    return () => { live = false; };
+  }, [account, historyRunId]);
+
+  useEffect(() => {
+    if (!account || historyRunId || window.location.hash !== "#gw-history") return;
+    const section = document.getElementById("gw-history");
+    section?.focus({ preventScroll: true });
+    section?.scrollIntoView?.({ block: "start" });
+  }, [account, historyRunId]);
+
+  useEffect(() => {
+    if (!audited || historyRunId) return;
+    resultSection.current?.focus({ preventScroll: true });
+    resultSection.current?.scrollIntoView?.({ block: "start" });
+  }, [audited, fixed, historyRunId]);
+
+  const reset = () => { setSubmitted(null); setAudited(null); setFixed(null); setError(null); setException(null); setExported(""); setReopened(null); };
+  const pickType = (next: DataType) => {
+    if (next !== type) { setType(next); reset(); }
+  };
+  const pickFile = (field: FileField) => (file: File) => {
+    setFiles((current) => ({ ...current, [field]: file }));
+    reset();
+    if (field === "anh_xa") return;
+    setRelations((current) => ({ ...current, [field]: undefined }));
+    readRelations(file).then((names) => setRelations((current) => ({ ...current, [field]: names }))).catch(() => { /* máy chủ báo lỗi file */ });
+  };
+  const names = relations.ban_nhap && relations.kg_goc ? [...relations.ban_nhap, ...relations.kg_goc] : null;
+  const missingPolicy = !!known && !!names && !known[KIND[type]].some((list) => names.every((name) => list.includes(name)));
+  const unsupported = missingPolicy && type === "full";
+  const liveRequest = submitted && (history.policy_requests?.find((item) => item.run_id === submitted.run_id) ?? submitted);
+  const waiting = !!liveRequest && liveRequest.status !== "bi_tu_choi" && liveRequest.status !== "da_kiem_dinh";
+  const selectedCount = Object.keys(files).length;
+  const ready = selectedCount === FILE_FIELDS.length && !busy;
+  const refreshHistory = () => { void loadHistory(); };
 
   const run = async (stage: Busy, work: () => Promise<void>) => {
     setBusy(stage);
@@ -158,26 +283,43 @@ export default function UserPortal() {
   };
   const startAudit = () => run("audit", async () => {
     reset();
-    setAudited(await audit(KIND[type], files as Record<FileField, File>));
+    const result = await audit(KIND[type], files as Record<FileField, File>, description.trim());
+    if ("request" in result) setSubmitted(result.request);
+    else setAudited(result);
+    refreshHistory();
   });
-  const startFix = () => run("fix", async () => { if (audited) setFixed(await fix(audited.run_id)); });
-  const startExport = () => run("export", async () => {
+  const startFix = () => run("fix", async () => {
     if (!audited) return;
-    const { blob, name } = await exportRun(audited.run_id);
+    setFixed(await fix(audited.run_id));
+    refreshHistory();
+  });
+  const download = async (runId: string) => {
+    const { blob, name } = await exportRun(runId);
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
     link.download = name;
     link.click();
     URL.revokeObjectURL(link.href);
-    setExported(name);
+    refreshHistory();
+    return name;
+  };
+  const startExport = () => run("export", async () => {
+    if (audited) setExported(await download(audited.run_id));
+  });
+  const downloadFromHistory = (item: MyRun) => run("export", async () => {
+    const name = await download(item.run_id);
+    if (item.run_id === audited?.run_id) setExported(name);
   });
   const sendException = (reason: string) => run("exception", async () => {
-    if (audited) setException(await requestException(audited.run_id, reason));
+    if (!audited) return;
+    setException(await requestException(audited.run_id, reason));
+    refreshHistory();
   });
   const checkException = () => run("exception", async () => {
     if (!audited) return;
     const current = await exceptionStatus(audited.run_id);
     setException(current.status ? current as ExceptionView : null);
+    refreshHistory();
   });
   const signOutNow = async () => {
     try { await logout(); } catch { /* vẫn rời trang */ }
@@ -186,216 +328,178 @@ export default function UserPortal() {
   };
 
   const shown = fixed ?? audited;
-  const metrics = shown?.metrics;
-  const threshold = audited?.kind === "che_het" ? audited.metrics.threshold : policy?.threshold ?? FULL_THRESHOLD_DEFAULT;
-  const gates = releaseGates(threshold);
-  const passed = Boolean(shown?.passed);
-  const gateChip = passed ? { cls: "gw-chip ok", text: "Đạt" } : { cls: "gw-chip bad", text: "Chưa đạt" };
-  const pctColor = passed ? "#15803D" : "#B91C1C";
-  const full = shown?.kind === "che_het";
+  const passed = shown?.passed;
+  const mustReexport = fixed?.kind === "nhay_cam" && (fixed.metrics.named_sensitive_facts ?? 0) > 0;
+  const fixBlocked = !!reopened && !fixed && !reopened.can_fix;
+  const recheck = historyRunId
+    ? <a className="gw-btn-sec" href={busy ? undefined : "/user"} aria-disabled={!!busy || undefined}>Kiểm định lại</a>
+    : <button type="button" className="gw-btn-sec" disabled={!!busy} onClick={reset}>Kiểm định lại</button>;
 
   if (!account) {
     return <div className="gw"><main className="gw-page"><p className="gw-muted" role="status">Đang kiểm tra phiên đăng nhập…</p></main></div>;
   }
 
   return (
-    <div className="gw">
+    <div className="gw gw-employee">
       <header className="gw-topbar">
-        <span className="gw-brand"><Logo />Gateway</span>
-        <span className="gw-chip teal">Cổng nhân viên</span>
-        <span className="gw-spacer" />
-        <span className="gw-row" style={{ gap: 10 }}>
-          <span className="gw-avatar">{initials(account.name)}</span>
-          <span><b style={{ fontWeight: 600 }}>{account.name}</b> · {account.dept}</span>
-        </span>
-        <button type="button" className="gw-btn-sec gw-btn-sm" onClick={signOutNow}>Đăng xuất</button>
+        <div className="gw-topbar-inner">
+          <span className="gw-brand"><Logo size={32} />Gateway</span>
+          <span className="gw-topbar-context">Cổng nhân viên</span>
+          <span className="gw-spacer" />
+          <span className="gw-account">
+            <span className="gw-avatar" aria-hidden="true">{initials(account)}</span>
+            <span className="gw-account-name" title={account.name}>{account.name}</span>
+          </span>
+          <RunNotifications key={account.email} account={account.email} runs={history.runs} requests={history.policy_requests} />
+          <button type="button" className="gw-btn-sec gw-btn-sm" aria-label="Đăng xuất" onClick={signOutNow}>
+            <LogOut size={15} aria-hidden="true" /><span>Đăng xuất</span>
+          </button>
+        </div>
       </header>
 
       <main className="gw-page">
-        <div className="gw-stack" style={{ gap: 6 }}>
-          <h1 className="gw-h1" style={{ fontSize: 30 }}>Kiểm định bản dữ liệu trước khi gửi</h1>
-          <p className="gw-muted" style={{ fontSize: 16 }}>Chọn loại dữ liệu, tải 4 file do pipeline xuất ra rồi bấm Kiểm định. Mọi file chỉ được xử lý trên máy chủ nội bộ.</p>
-        </div>
+        {historyRunId ? (
+          <>
+            <a className="gw-btn-sec gw-btn-sm gw-history-return" href="/user#gw-history">
+              <ArrowLeft size={16} aria-hidden="true" /> Quay lại lịch sử
+            </a>
+            <header className="gw-card gw-history-detail">
+              <h1 className="gw-h1">Chi tiết lần kiểm định</h1>
+              {reopened && <p className="gw-muted">{KIND_LABEL[reopened.kind]} · {when(reopened.created_at)}</p>}
+            </header>
+            {!audited && !submitted && !error && <p className="gw-muted" role="status">Đang tải kết quả kiểm định…</p>}
+          </>
+        ) : (
+          <>
+            <header className="gw-employee-hero">
+              <h1 className="gw-h1">Kiểm định bản dữ liệu trước khi gửi</h1>
+              <span className="gw-hero-mark" aria-hidden="true"><ShieldCheck size={48} strokeWidth={1.4} /></span>
+            </header>
 
-        <section className="gw-card">
-          <h2 className="gw-h2" style={{ fontSize: 18 }}>1. Loại dữ liệu</h2>
-          <div className="gw-grid gw-grid-2">
-            <button type="button" className="gw-choice" aria-pressed={type === "two"} onClick={() => pickType("two")}>
-              <span className="gw-radio" />
-              <span className="gw-stack" style={{ gap: 4 }}>
-                <span style={{ fontSize: 17, fontWeight: 600 }}>Dữ liệu chỉ che nhạy cảm</span>
-                <span className="gw-muted" style={{ fontSize: 14 }}>Thông tin thường giữ tên. Sức khỏe và lương dùng mã ẩn danh ANO_.</span>
-              </span>
-            </button>
-            <button type="button" className="gw-choice" aria-pressed={type === "full"} onClick={() => pickType("full")}>
-              <span className="gw-radio" />
-              <span className="gw-stack" style={{ gap: 4 }}>
-                <span style={{ fontSize: 17, fontWeight: 600 }}>Dữ liệu che hết</span>
-                <span className="gw-muted" style={{ fontSize: 14 }}>Không còn tên ai. Mỗi nhân viên chỉ còn một mã ANO_.</span>
-              </span>
-            </button>
-          </div>
-        </section>
+            <div className="gw-upload-layout">
+              <section className="gw-card gw-type-panel" aria-labelledby="gw-type-title">
+                <button type="button" className="gw-btn-sec gw-btn-sm gw-upload-policy"
+                  aria-haspopup="dialog" aria-controls="gw-policy" onClick={() => setShowPolicy(true)}>
+                  <BookOpen size={16} aria-hidden="true" /> Xem chính sách
+                </button>
+                <h2 id="gw-type-title" className="gw-h2">Loại dữ liệu</h2>
+                <div className="gw-type-options">
+                  <button type="button" className="gw-choice" aria-pressed={type === "two"} disabled={!!busy} onClick={() => pickType("two")}>
+                    <span className="gw-radio" />Dữ liệu chỉ che nhạy cảm
+                  </button>
+                  <button type="button" className="gw-choice" aria-pressed={type === "full"} disabled={!!busy} onClick={() => pickType("full")}>
+                    <span className="gw-radio" />Dữ liệu che hết
+                  </button>
+                </div>
+              </section>
 
-        <section className="gw-card">
-          <div className="gw-row" style={{ alignItems: "baseline" }}>
-            <h2 className="gw-h2" style={{ fontSize: 18 }}>2. Tải file</h2>
-            <span className="gw-spacer" />
-            <button type="button" className="gw-btn-sec gw-btn-sm" style={{ color: "#3730A3", borderColor: "#C7D2FE", fontWeight: 600 }}
-              aria-expanded={showPolicy} aria-controls="gw-policy" onClick={() => setShowPolicy(!showPolicy)}>
-              {showPolicy ? "Ẩn chính sách" : "Xem chính sách"}
-            </button>
-          </div>
-          <div className="gw-grid gw-grid-2" style={{ gap: 14 }}>
-            {FILE_FIELDS.map(({ field, label, name }) => (
-              <FileSlot key={field} label={label} name={files[field]?.name ?? ""} accept={name.endsWith(".csv") ? ".csv" : ".tsv,.txt"}
-                onPick={pickFile(field)} />
-            ))}
-          </div>
-          <span className="gw-small">quan_he.csv phải khớp chính sách quan hệ Bảo vệ dữ liệu đã duyệt cho loại dữ liệu này.</span>
-          {showPolicy && <PolicyView id="gw-policy" kind={KIND[type]} onClose={() => setShowPolicy(false)} />}
-          <div className="gw-row">
-            <button type="button" className="gw-btn gw-btn-lg" disabled={!ready} onClick={startAudit}>
-              {busy === "audit" ? "Đang kiểm định…" : "Kiểm định dữ liệu"}
-            </button>
-            <span className="gw-small" style={{ fontSize: 14 }}>
-              {busy === "audit" ? "Đang chạy luật một node trung gian và 9 phương pháp, thường mất vài giây." :
-                "Chạy luật một node trung gian và 9 phương pháp của bài báo trên bản đã che."}
-            </span>
-          </div>
-        </section>
-
-        {error && <ErrorBanner error={error} />}
-
-        {audited && metrics && (
-          <section aria-label="Kết quả kiểm định" className="gw-stack" style={{ gap: 20 }}>
-            <div className="gw-grid gw-grid-3">
-              <div className="gw-card" style={{ gap: 10, padding: 20 }}>
-                <span className="gw-small" style={{ fontWeight: 600, color: "#475569" }}>Dữ liệu đầu vào</span>
-                <span style={{ fontSize: 20, fontWeight: 700, color: "#15803D" }}>Đủ và khớp loại</span>
-                <ul className="gw-small" style={{ margin: 0, paddingLeft: 18, color: "#475569" }}>
-                  <li>File khớp loại dữ liệu đã chọn</li>
-                  <li>Mọi mã ANO_ đều có trong bảng ánh xạ</li>
-                  <li>quan_he.csv khớp chính sách đã duyệt</li>
-                </ul>
-              </div>
-              <div className="gw-card" style={{ gap: 10, padding: 20 }}>
-                <span className="gw-small" style={{ fontWeight: 600, color: "#475569" }}>Mức phát hành{fixed ? " · sau Fix" : ""}</span>
-                <span className={gateChip.cls} style={{ alignSelf: "flex-start", fontSize: 18, padding: "6px 14px" }}>{gateChip.text}</span>
-                {shown && shown.reasons.length > 0 ? (
-                  <ul className="gw-small" aria-label="Lý do chưa đạt" style={{ margin: 0, paddingLeft: 18, color: "#991B1B" }}>
-                    {shown.reasons.map((reason) => <li key={reason}>{reason}</li>)}
-                  </ul>
-                ) : (
-                  <>
-                    <span className="gw-small" style={{ color: "#475569" }}>Đạt khi ({gates[type].label.toLowerCase()}):</span>
-                    <ul className="gw-small" style={{ margin: 0, paddingLeft: 18, color: "#475569" }}>
-                      {gates[type].conditions.map((condition) => <li key={condition}>{condition}</li>)}
-                    </ul>
-                  </>
-                )}
-                <span className="gw-small">{gates[type].note}</span>
-              </div>
-              <div className="gw-card" style={{ gap: 6, padding: 20 }}>
-                <span className="gw-small" style={{ fontWeight: 600, color: "#475569" }}>{full ? "Tỉ lệ đoán đúng" : "Người có thể bị nhận ra"}</span>
-                <span style={{ fontSize: 40, lineHeight: 1.1, fontWeight: 700, letterSpacing: "-0.02em", color: pctColor }}>{pct(metrics.rate)}</span>
-                <span className="gw-muted" style={{ fontSize: 14 }}>
-                  {metrics.hits} mã bị phương pháp mạnh nhất nối đúng, trên {metrics.subjects} nhân viên · {METHOD_LABELS[metrics.strongest] ?? metrics.strongest}
-                </span>
-                {full ? (
-                  <>
-                    <span className="gw-small" style={{ fontSize: 14, color: "#334155" }}>Khoảng tin cậy 95%: {intervalOf(metrics.wilson_95[0], metrics.wilson_95[1])}</span>
-                    <span className="gw-small" style={{ fontSize: 14, fontWeight: 600, color: "#334155" }}>Mốc phát hành: cận trên ≤ {pct(metrics.threshold)}</span>
-                    <span className="gw-small">Truy vấn: {metrics.queries.exact} đúng · {metrics.queries.coarse} gộp · {metrics.queries.lost} mất</span>
-                  </>
-                ) : (
-                  <>
-                  <span className="gw-small" style={{ fontSize: 14, color: "#334155", borderTop: "1px solid #E2E8F0", paddingTop: 8, marginTop: 4 }}>
-                    <b style={{ fontWeight: 600 }}>Quy tắc phát hành{metrics.violations > 0 || metrics.schema_flags > 0 ? " (lý do Chưa đạt)" : ""}:</b>{" "}
-                    {num(metrics.violations)} vi phạm luật một node trung gian · {num(metrics.schema_flags)} cờ schema G ·
-                    giữ {pct(metrics.retained_ordinary_fraction)} fact thường · sai số trung vị {percentOrDash(metrics.median_relative_error)}
-                  </span>
-                  <span className="gw-small">Vi phạm đếm mã ANO_ có chung node trung gian với đúng người; khác với số mã bị nối đúng ở trên.</span>
-                  </>
-                )}
-              </div>
-            </div>
-
-            {fixed?.steps && (
-              <div className="gw-card" style={{ borderColor: passed ? "#BBF7D0" : "#E2E8F0" }}>
-                <h2 className="gw-h2" style={{ fontSize: 18 }}>Kết quả sau Fix</h2>
-                <div className="gw-grid gw-grid-3" style={{ gap: 14 }}>
-                  {fixed.steps.map((step) => (
-                    <div key={step.step} className="gw-stat">
-                      <span className="gw-small" style={{ color: "#475569" }}>{step.label}</span>
-                      <span style={{ fontSize: 20, fontWeight: 700 }}>{pct(step.metrics.rate)}</span>
-                      <span className="gw-small">
-                        {step.metrics.hits} mã nối đúng · {full ? `cận trên ${pct(step.metrics.wilson_95[1])}` : `${num(step.metrics.violations)} vi phạm`} · {step.changed.toLocaleString("vi-VN")} cạnh đã đổi · {step.passed ? "Đạt" : "Chưa đạt"}
-                      </span>
-                    </div>
-                  ))}
-                  {full && fixed.steps.length === 1 && (
-                    <div className="gw-stat">
-                      <span className="gw-small" style={{ color: "#475569" }}>Bước 2 · Lược bỏ giá trị hiếm</span>
-                      <span style={{ fontSize: 20, fontWeight: 700 }}>Không cần chạy</span>
-                      <span className="gw-small">Đã Đạt ở bước 1</span>
-                    </div>
-                  )}
-                  <div className="gw-stat">
-                    <span className="gw-small" style={{ color: "#475569" }}>{full ? "Giữ nguyên giá trị chi tiết" : "Fact thường giữ lại"}</span>
-                    <span style={{ fontSize: 20, fontWeight: 700 }}>{pct(fixed.metrics.retained_ordinary_fraction, 0)}</span>
-                    <span className="gw-small">{full ? "Phần còn lại đã được gộp lên mức chung hơn hoặc lược bỏ" : "Không mất thông tin nghiệp vụ"}</span>
+              <section className="gw-card gw-upload-panel" aria-labelledby="gw-upload-title">
+                <div className="gw-upload-header">
+                  <h2 id="gw-upload-title" className="gw-h2"><Upload size={19} aria-hidden="true" /> Tải file</h2>
+                  <div className="gw-upload-progress" role="status">
+                    <span className="gw-progress-dots" aria-hidden="true">
+                      {FILE_FIELDS.map(({ field }) => <span key={field} className={files[field] ? "gw-progress-done" : undefined} />)}
+                    </span>
+                    {selectedCount}/{FILE_FIELDS.length} file đã chọn
                   </div>
                 </div>
+                <div className="gw-upload-list">
+                  {FILE_FIELDS.map(({ field, name }) => {
+                    const { label, hint, icon } = FILE_GUIDE[field];
+                    const hintId = `gw-upload-${field}-hint`;
+                    return (
+                      <div key={field} className="gw-upload-row">
+                        <FileSlot label={label} name={files[field]?.name ?? ""} hintId={hintId} icon={icon} disabled={!!busy} onPick={pickFile(field)} />
+                        <p id={hintId} className="gw-upload-hint"><code className="gw-mono">{name}</code> {hint}</p>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="gw-field gw-upload-description">
+                  <label htmlFor="gw-description">Mô tả dữ liệu</label>
+                  <textarea id="gw-description" className="gw-input gw-textarea" rows={3} maxLength={2000} disabled={!!busy} value={description}
+                    aria-describedby="gw-description-note" onChange={(event) => setDescription(event.target.value)}
+                    placeholder="Ví dụ: Hồ sơ khám bệnh của bệnh viện. Chẩn đoán và đơn thuốc là nhạy cảm, khoa khám là thông tin thường." />
+                  <span id="gw-description-note" className="gw-small">
+                    Không ghi họ tên hay giá trị cụ thể của dữ liệu. Khi dữ liệu chưa có chính sách, lời mô tả được gửi tới dịch vụ LLM bên ngoài để soạn nháp.
+                  </span>
+                </div>
+                {unsupported ? (
+                  <div className="gw-banner warn" role="status">Dữ liệu này chưa có chính sách và chưa có Knowledge Graph công khai, nên Gateway chưa nhận bản che hết. Hãy chọn Dữ liệu chỉ che nhạy cảm.</div>
+                ) : missingPolicy && !waiting && (
+                  <div className="gw-banner info" role="status">Dữ liệu có quan hệ chưa nằm trong chính sách nào. Gateway sẽ soạn nháp chính sách và chờ Bảo vệ dữ liệu duyệt rồi mới kiểm định.</div>
+                )}
+                <div className="gw-upload-actions">
+                  {busy === "audit" && !missingPolicy && <span className="gw-small" role="status">Gateway đang kiểm tra bản đã che theo chính sách hiện hành.</span>}
+                  <button type="button" className="gw-btn gw-btn-lg" disabled={!ready || unsupported || waiting} onClick={startAudit}>
+                    {missingPolicy ? busy === "audit" ? "Đang gửi…" : "Gửi yêu cầu kiểm định" : busy === "audit" ? "Đang kiểm định…" : "Kiểm định dữ liệu"} <ArrowRight size={17} aria-hidden="true" />
+                  </button>
+                </div>
+              </section>
+            </div>
+          </>
+        )}
+
+        {error && !audited && <ErrorBanner error={error} />}
+        {liveRequest && <RequestCard request={liveRequest} />}
+
+        {audited && (
+          <section ref={resultSection} tabIndex={-1} aria-labelledby="gw-audit-title" className="gw-stack gw-results">
+            {reopened && (
+              <div className="gw-banner info" role="status">
+                Đang xem lần kiểm định lúc {when(reopened.created_at)}, theo chính sách {reopened.mien && reopened.mien !== "nhan_su" ? `miền ${domainName(reopened.mien)} ` : ""}v{reopened.policy_version}.
+                {!shown?.exposed_people && " Danh sách nhân viên bị nhận ra chỉ hiện ngay sau khi kiểm định hoặc sửa và không được lưu lại. Muốn xem lại danh sách, hãy kiểm định lại bộ file."}
+                {fixBlocked && ` Chính sách đã đổi sang v${reopened.policy_current_version} nên không sửa được lần này nữa, hãy kiểm định lại.`}
               </div>
             )}
-
-            <div className="gw-card">
-              <div className="gw-row" style={{ alignItems: "baseline", gap: 8 }}>
-                <h2 className="gw-h2" style={{ fontSize: 18 }}>{fixed ? "Mã từng bị nhận ra trước Fix" : "Mã có thể bị nhận ra"}</h2>
-                <span className="gw-small">{audited.exposed_count} mã bị phương pháp mạnh nhất ({METHOD_LABELS[audited.metrics.strongest] ?? audited.metrics.strongest}) nối đúng người{fixed ? ` · sau Fix còn ${fixed.exposed_count}` : ""}. Chỉ hiện mã ẩn danh; tên thật chỉ Bảo vệ dữ liệu xem được.</span>
+            <AuditSummary audit={audited} fixed={fixed}>
+              {error && <ErrorBanner error={error} />}
+              <div className="gw-card gw-row gw-result-actions">
+                {fixed && passed ? (
+                  <>
+                    <button type="button" className="gw-btn" onClick={startExport} disabled={busy !== ""}>{busy === "export" ? "Đang chuẩn bị file…" : "Tải bản đã sửa"}</button>
+                    {recheck}
+                    {exported && <span role="status" style={{ fontSize: 14, color: "#15803D", fontWeight: 500 }}>Đã xuất {exported}.</span>}
+                  </>
+                ) : fixed && exception?.status === "approved" ? (
+                  <>
+                    <button type="button" className="gw-btn" onClick={startExport} disabled={busy !== ""}>{busy === "export" ? "Đang chuẩn bị file…" : "Tải theo ngoại lệ"}</button>
+                    {recheck}
+                    {exported && <span role="status" style={{ fontSize: 14, color: "#B45309", fontWeight: 500 }}>Đã xuất {exported} (theo ngoại lệ).</span>}
+                  </>
+                ) : fixed ? (
+                  <>
+                    <button type="button" className="gw-btn-sec" disabled><Lock size={16} aria-hidden="true" />Tải bản đã sửa</button>
+                    {recheck}
+                    <span className="gw-small">{mustReexport
+                      ? "Bản nháp còn thông tin nhạy cảm nằm trên tên thật nên không gửi ngoại lệ được. Hãy xuất lại bản nháp rồi kiểm định lại."
+                      : "Bạn có thể sửa file rồi kiểm định lại hoặc gửi yêu cầu ngoại lệ."}</span>
+                  </>
+                ) : (
+                  <>
+                    <button type="button" className="gw-btn" onClick={startFix} disabled={busy !== "" || fixBlocked}>{busy === "fix" ? "Đang sửa…" : "Thử sửa (Fix)"}</button>
+                    <button type="button" className="gw-btn-sec" disabled><Lock size={16} aria-hidden="true" />Tải bản đã sửa</button>
+                    <span className="gw-small">{passed ? "Nếu cần tải bản do Gateway xử lý, hãy bấm Thử sửa." : "Gateway sẽ thử sửa bản đã che rồi kiểm định lại."}</span>
+                  </>
+                )}
               </div>
-              {audited.exposed.length > 0 ? (
-                <ul aria-label="Mã ẩn danh bị nhận ra" className="gw-row" style={{ listStyle: "none", margin: 0, padding: 0, gap: 6, maxHeight: 180, overflowY: "auto" }}>
-                  {audited.exposed.map((code) => <li key={code} className="gw-chip neutral gw-mono">{code}</li>)}
-                </ul>
-              ) : <span className="gw-muted">Không có mã nào bị nối đúng.</span>}
-            </div>
-
-            <div className="gw-card gw-row" style={{ flexDirection: "row", padding: "18px 20px" }}>
-              {fixed && passed ? (
-                <>
-                  <button type="button" className="gw-btn" onClick={startExport} disabled={busy !== ""}>{busy === "export" ? "Đang xuất…" : "Xuất bản đã sửa"}</button>
-                  <button type="button" className="gw-btn-sec" onClick={reset}>Kiểm định lại</button>
-                  {exported && <span role="status" style={{ fontSize: 14, color: "#15803D", fontWeight: 500 }}>Đã xuất {exported} và ghi vào nhật ký</span>}
-                </>
-              ) : fixed && exception?.status === "approved" ? (
-                <>
-                  <button type="button" className="gw-btn" onClick={startExport} disabled={busy !== ""}>{busy === "export" ? "Đang xuất…" : "Xuất theo ngoại lệ"}</button>
-                  <button type="button" className="gw-btn-sec" onClick={reset}>Kiểm định lại</button>
-                  {exported && <span role="status" style={{ fontSize: 14, color: "#B45309", fontWeight: 500 }}>Đã xuất {exported} (theo ngoại lệ) và ghi vào nhật ký</span>}
-                </>
-              ) : fixed ? (
-                <>
-                  <button type="button" className="gw-btn-sec" disabled><Lock size={16} />Xuất bản đã sửa</button>
-                  <button type="button" className="gw-btn-sec" onClick={reset}>Kiểm định lại</button>
-                  <span className="gw-small" style={{ fontSize: 14 }}>{FAIL_HINT}</span>
-                </>
-              ) : (
-                <>
-                  <button type="button" className="gw-btn" style={{ padding: "0 28px" }} onClick={startFix} disabled={busy !== ""}>{busy === "fix" ? "Đang Fix…" : "Fix"}</button>
-                  <button type="button" className="gw-btn-sec" disabled><Lock size={16} />Xuất bản đã sửa</button>
-                  <span className="gw-small">{FIX_HINT[type]}</span>
-                </>
+              {fixed && !passed && (!mustReexport || exception) && (
+                <ExceptionPanel key={audited.run_id} exception={exception} blocked={mustReexport} busy={busy === "exception"} onSend={sendException} onCheck={checkException} />
               )}
-            </div>
-
-            {fixed && !passed && (
-              <ExceptionPanel exception={exception} busy={busy === "exception"} onSend={sendException} onCheck={checkException} />
-            )}
+            </AuditSummary>
           </section>
         )}
+
+        {!historyRunId && (
+          <RunHistory runs={history.runs} requests={history.policy_requests} total={history.total} busy={!!busy}
+            loading={historyState === "loading"} failed={historyState === "failed"}
+            onDownload={downloadFromHistory} onReload={() => void loadHistory()} />
+        )}
       </main>
+      <dialog id="gw-policy" ref={policyDialog} className="gw-policy-dialog" aria-labelledby="gw-policy-title"
+        onClose={() => setShowPolicy(false)}>
+        {showPolicy && <PolicyView id="gw-policy-title" kind={KIND[type]} onClose={() => policyDialog.current?.close()} />}
+      </dialog>
     </div>
   );
 }

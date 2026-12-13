@@ -1,8 +1,20 @@
 // Nhãn tiếng Việt dùng chung cho các màn admin nối API.
-import type { Kind, LogEntry, RunStatus, StageBrief } from "./api";
+import type { Kind, LogEntry, PolicyRequestStatus, RunStatus, StageBrief } from "./api";
 import { METHOD_LABELS, pct } from "./gates";
 
 export const KIND_LABEL: Record<Kind, string> = { nhay_cam: "Chỉ che nhạy cảm", che_het: "Che hết" };
+
+export const LOAI_TEXT: Record<string, string> = { thuong: "Thường", nhay_cam: "Nhạy cảm", danh_muc: "Danh mục" };
+
+export const REQUEST_CHIP: Record<PolicyRequestStatus, { cls: string; text: string }> = {
+  dang_soan_nhap: { cls: "gw-chip info", text: "Đang soạn nháp" },
+  cho_duyet: { cls: "gw-chip warn", text: "Chờ duyệt chính sách" },
+  loi_soan_nhap: { cls: "gw-chip bad", text: "Lỗi soạn nháp" },
+  bi_tu_choi: { cls: "gw-chip bad", text: "Bị từ chối" },
+  da_kiem_dinh: { cls: "gw-chip ok", text: "Đã kiểm định" },
+};
+
+export const domainName = (mien: string) => (mien === "nhan_su" ? "Nhân sự" : mien);
 
 export const STATUS: Record<RunStatus, { label: string; tone: string; color: string }> = {
   exported: { label: "Đã xuất", tone: "ok", color: "#15803D" },
@@ -23,6 +35,10 @@ const ACTIONS: Record<string, string> = {
   audit_rejected: "bị từ chối khi tải file", fix: "chạy Fix", export: "xuất ban_nhap_da_sua.tsv",
   view_person: "xem chi tiết người", policy_change: "đổi chính sách", exception_request: "gửi yêu cầu ngoại lệ",
   exception_approve: "duyệt ngoại lệ", exception_reject: "từ chối ngoại lệ",
+  policy_request: "gửi yêu cầu kiểm định", policy_draft: "nhận bản nháp chính sách", policy_draft_start: "chạy lại LLM soạn nháp",
+  policy_draft_resume: "soạn lại nháp sau khi máy chủ khởi động lại", policy_draft_failed: "bị ngắt soạn nháp, chờ Bảo vệ dữ liệu", policy_edit: "sửa bản nháp chính sách",
+  policy_approve: "duyệt chính sách và kiểm định", policy_reject: "từ chối yêu cầu kiểm định", policy_domain_select: "chọn miền chính sách",
+  account_create: "tạo tài khoản nhân viên", account_update: "cập nhật tài khoản nhân viên",
 };
 
 export const methodName = (method: string) => METHOD_LABELS[method] ?? method;
@@ -51,10 +67,14 @@ export function describeAction(entry: LogEntry): string {
   const parts = [`${who} ${action}`];
   if (entry.version_to) parts.push(`v${entry.version_from} → v${entry.version_to}`);
   if (entry.changes?.length) parts.push(entry.changes.join("; "));
+  if (entry.mien) parts.push(`miền ${domainName(entry.mien)}${entry.policy_version ? ` v${entry.policy_version}` : ""}`);
+  if (entry.action === "policy_draft" && entry.status) {
+    parts.push(entry.served_model ? `${entry.status} (${entry.provider}, ${entry.served_model})` : entry.status);
+  }
   if (entry.kind) parts.push(KIND_LABEL[entry.kind as Kind] ?? entry.kind);
   if (entry.result) parts.push(entry.result);
   if (entry.target) parts.push(`${entry.target}${entry.stage === "fix" ? " (sau Fix)" : ""}`);
-  if (entry.error) parts.push(entry.error === "policy" ? "quan_he.csv khác chính sách" : "sai định dạng");
+  if (entry.error) parts.push(entry.error === "policy" ? "quan_he.csv khác chính sách" : entry.error === "names" ? "bản nháp còn họ tên trong giá trị" : "sai định dạng");
   if (entry.note) parts.push(`ghi chú: ${entry.note}`);
   return parts.join(" · ");
 }

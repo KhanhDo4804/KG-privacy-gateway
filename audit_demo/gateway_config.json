@@ -1,11 +1,11 @@
 {
   "accounts": [
-    {"email": "lan.tran@minhhoa.test", "name": "Lan Trần", "dept": "Phòng CNTT", "role": "user",
-     "password_env": "GATEWAY_PASSWORD_LAN"},
-    {"email": "quan.le@minhhoa.test", "name": "Quân Lê", "dept": "Tài chính", "role": "user",
-     "password_env": "GATEWAY_PASSWORD_QUAN"},
-    {"email": "hoa.nguyen@minhhoa.test", "name": "Hoa Nguyễn", "dept": "Bảo vệ dữ liệu", "role": "admin",
-     "password_env": "GATEWAY_PASSWORD_HOA"}
+    {"email": "nv1", "name": "Nhân viên 1", "dept": "Phòng CNTT", "role": "user",
+     "password_env": "GATEWAY_PASSWORD_NV1"},
+    {"email": "nv2", "name": "Nhân viên 2", "dept": "Tài chính", "role": "user",
+     "password_env": "GATEWAY_PASSWORD_NV2"},
+    {"email": "admin", "name": "Admin", "dept": "Bảo vệ dữ liệu", "role": "admin",
+     "password_env": "GATEWAY_PASSWORD_ADMIN"}
   ],
   "session_key_env": "GATEWAY_SESSION_KEY",
   "session_hours": 8,

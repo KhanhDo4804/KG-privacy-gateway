@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 from risk_engine import export_gateway, gateway_audit
-from tests.test_gateway_admin import HOA
+from tests.test_gateway_admin import ADMIN
 from tests.test_gateway_api import NEEDS_DATA, SEED, app_for, signed_in
 
 NOW = datetime(2026, 12, 12, 9, 30, 0, tzinfo=timezone.utc)
@@ -55,7 +55,7 @@ class ResetDemo(unittest.TestCase):
         self.assertEqual((self.private / "gateway_policy" / "che_het" / "quan_he.csv").read_bytes(),
                          export_gateway.bundle(SEED, "che_het")["quan_he.csv"])
 
-        admin = signed_in(app_for(self.root), HOA)
+        admin = signed_in(app_for(self.root), ADMIN)
         self.assertEqual((admin.get("/api/gateway/admin/policy").json()["version"],
                           admin.get("/api/gateway/admin/runs").json()["runs"]), (1, []))
 

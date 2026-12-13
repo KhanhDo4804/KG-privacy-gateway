@@ -34,7 +34,7 @@ export const NOISE = [
 export const RELATION_LABELS: Record<string, string> = {
   age_band: "Nhóm tuổi",
   belongs_to_department: "Phòng ban",
-  born_in: "Nơi sinh (xã)",
+  born_in: "Nơi sinh",
   branch_in_organization: "Chi nhánh thuộc tổ chức",
   commune_in_province: "Xã thuộc tỉnh",
   department_has_member: "Phòng ban có thành viên",

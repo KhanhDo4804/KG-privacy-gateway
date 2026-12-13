@@ -1,4 +1,4 @@
-"""Gateway input files: format, no names, byte-for-byte reproducibility and the round-trip check."""
+"""Gateway input files: key spaces, byte-for-byte reproducibility and the round-trip check."""
 import csv
 from hashlib import sha256
 import io
@@ -91,15 +91,15 @@ class Bundles(unittest.TestCase):
                     self.assertTrue({row[1] for row in rows} <= labels.keys(), name)
                 mapping = [line.split("\t") for line in lines(files["anh_xa.tsv"])]
                 self.assertEqual(len(mapping), 600)
-                self.assertTrue(all(len(row) == 2 and row[0].startswith("ANO_") and row[1].startswith("NV")
-                                    for row in mapping))
+                self.assertTrue(all(len(row) == 2 and row[0].startswith("ANO_") for row in mapping))
+                self.assertFalse(any(row[1].startswith("NV") for row in mapping))
                 self.assertEqual(len({row[0] for row in mapping}), 600)
                 self.assertEqual(len({row[1] for row in mapping}), 600)
                 manifest = json.loads(files[gateway.MANIFEST])
                 for name in gateway.FILES:
                     self.assertEqual(manifest["files"][name]["sha256"], sha256(files[name]).hexdigest())
 
-    def test_no_name_source_id_profile_or_email_in_any_file(self):
+    def test_source_ids_and_profiles_stay_out_and_full_mask_has_no_names(self):
         for kind, files in self.bundles.items():
             for name, content in files.items():
                 text = content.decode("utf-8")
@@ -107,16 +107,34 @@ class Bundles(unittest.TestCase):
                     self.assertNotIn("SRC_", text)
                     self.assertNotIn("PUB_", text)
                     self.assertNotIn("@", text)
-                    self.assertFalse([person for person in self.names if person in text])
+                    if (kind == "che_het" and name == "ban_nhap.tsv") or name in {"quan_he.csv", gateway.MANIFEST}:
+                        self.assertFalse(any(person in text for person in self.names))
 
     def test_full_mask_draft_has_only_masked_people_and_sensitive_facts_stay_on_masked_keys(self):
         files = self.bundles["che_het"]
+        release = json.loads((V3_1_OUTPUT / str(SEED) / "release/L2.json").read_bytes())
+        self.assertEqual(files["ban_nhap.tsv"], gateway.tsv_bytes(release["triples"]))
         rows = [line.split("\t") for line in lines(files["ban_nhap.tsv"])]
         self.assertFalse([row for row in rows if row[0].startswith("NV") or row[2].startswith("NV")])
         sensitive = {"has_disability_status", "has_medical_condition", "receives_treatment", "salary_band"}
         for name in ("nhay_cam_v3_3", "nhay_cam_v3_2"):
             two_key = [line.split("\t") for line in lines(self.bundles[name]["ban_nhap.tsv"])]
             self.assertTrue(all(row[0].startswith("ANO_") for row in two_key if row[1] in sensitive), name)
+
+    def test_full_mask_private_files_use_the_original_named_keys(self):
+        files = self.bundles["che_het"]
+        self.assertEqual(files["anh_xa.tsv"], self.bundles["nhay_cam_v3_3"]["anh_xa.tsv"])
+        named = {line.split("\t")[1] for line in lines(files["anh_xa.tsv"])}
+        relations = gateway.parse_relations(files["quan_he.csv"])
+        original_people = set()
+        for line in lines(files["kg_goc.tsv"]):
+            head, relation, tail = line.split("\t")
+            if relations[relation]["kieu_dau"] == gateway.PERSON:
+                original_people.add(head)
+            if relations[relation]["kieu_duoi"] == gateway.PERSON:
+                original_people.add(tail)
+        self.assertEqual(original_people, named)
+        self.assertEqual(len(named), 600)
 
     def test_only_v3_3_has_reverse_relations_and_each_names_its_forward_relation(self):
         def forward(name):
@@ -126,7 +144,15 @@ class Bundles(unittest.TestCase):
         self.assertEqual(forward("nhay_cam_v3_2"), {})
         self.assertEqual(forward("che_het"), {})
 
-    def test_two_key_versions_use_the_same_codes_and_different_folders(self):
+    def test_two_key_files_keep_the_exact_original_named_keys(self):
+        for name in ("nhay_cam_v3_3", "nhay_cam_v3_2"):
+            with self.subTest(bundle=name):
+                files = self.bundles[name]
+                _, _, base = gateway._two_key(SEED, SETS[name][1])
+                mapping = {row["masked_key"]: row["identified_key"] for row in base.identities}
+                self.assertEqual(dict(line.split("\t") for line in lines(files["anh_xa.tsv"])), mapping)
+                self.assertEqual(files["kg_goc.tsv"], gateway.tsv_bytes(
+                    (mapping.get(head, head), relation, mapping.get(tail, tail)) for head, relation, tail in base.triples))
         self.assertEqual(self.bundles["nhay_cam_v3_3"]["anh_xa.tsv"], self.bundles["nhay_cam_v3_2"]["anh_xa.tsv"])
         self.assertEqual(gateway.folder_for(SEED, "nhay_cam").name, "nhay_cam_v3_3")
         self.assertEqual(gateway.folder_for(SEED, "nhay_cam", version="v3_2").name, "nhay_cam")
@@ -224,6 +250,8 @@ class RoundTrip(unittest.TestCase):
                 self.assertEqual((result["before"]["violations"], result["before"]["hits"]), (violations, hits))
                 self.assertTrue(result["fix"]["passed"])
                 self.assertEqual((result["fix"]["violations"], result["fix"]["schema_flags"]), (0, 0))
+                self.assertEqual(result["before"]["controls"], {"random_global": 2, "random_2hop": 3 if name.endswith("3_3") else 0})
+                self.assertEqual(result["fix"]["controls"], {"random_global": 2, "random_2hop": 0})
 
     def test_full_mask_ladder_matches_stored_report_and_percent_gate(self):
         result = self.results["che_het"]
@@ -231,6 +259,24 @@ class RoundTrip(unittest.TestCase):
         self.assertEqual((result["stop"], result["result"]), ("generalize", "pass"))
         self.assertEqual(result["cells"]["original"]["mid"]["hits"], 196)
         self.assertEqual(result["cells"]["generalize"]["mid"]["hits"], 25)
+        stored = json.loads((gateway.REPORTS / f"full_mask_ladder_{SEED}.json").read_bytes())
+        for step, exposures in result["cells"].items():
+            for exposure, scores in exposures.items():
+                methods = stored["cells"][step][exposure]["methods"]
+                self.assertEqual(scores["controls"], {key: methods[key]["hits"] for key in ("random_global", "random_2hop")})
+
+    def test_full_mask_legacy_nv_keys_still_match_the_named_inputs(self):
+        files = gateway.bundle(SEED, "che_het")
+        side = gateway.admin_side(SEED)
+        codes = {name: code for code, name in side["employee_names"].items()}
+        masked_to_name = dict(line.split("\t") for line in lines(files["anh_xa.tsv"]))
+        legacy = {**files, "anh_xa.tsv": gateway.tsv_bytes((key, codes[name]) for key, name in masked_to_name.items())}
+        legacy["kg_goc.tsv"] = gateway.tsv_bytes((codes.get(head, head), relation, codes.get(tail, tail))
+                                                 for head, relation, tail in gateway._triples(files["kg_goc.tsv"], "kg_goc.tsv"))
+        inputs = gateway.parse_inputs(legacy, "che_het", seed=SEED, corpus=gateway.LEVEL)
+        score = gateway.cell(gateway.full_mask_evaluator(inputs, side)(inputs.release, "mid", f"{gateway.LEVEL}:ladder:original"))
+        stored = json.loads((gateway.REPORTS / f"full_mask_ladder_{SEED}.json").read_bytes())
+        self.assertEqual(gateway._plain(score), stored["cells"]["original"]["mid"])
 
     def test_timings_are_recorded(self):
         self.assertTrue({"doc_4_file", "kiem_dinh", "fix"} <= self.results["nhay_cam_v3_3"]["seconds"].keys())

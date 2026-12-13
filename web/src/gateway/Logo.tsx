@@ -14,33 +14,16 @@ export interface Account { email: string; name: string; dept: string; role: "use
 
 const KEY = "gateway.account";
 
-/** Tài khoản trình diễn. Bản thật sẽ hỏi API đăng nhập. */
-export function accountFor(email: string): Account {
-  const clean = email.trim().toLowerCase();
-  if (clean.startsWith("hoa") || clean.startsWith("admin")) {
-    return { email: clean, name: "Hoa Nguyễn", dept: "Bảo vệ dữ liệu", role: "admin" };
-  }
-  return { email: clean, name: "Lan Trần", dept: "Phòng CNTT", role: "user" };
-}
-
 export function saveAccount(account: Account) {
   try { sessionStorage.setItem(KEY, JSON.stringify(account)); } catch { /* trình duyệt chặn lưu tạm */ }
-}
-
-export function currentAccount(fallback: Account["role"]): Account {
-  try {
-    const raw = sessionStorage.getItem(KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Account;
-      if (parsed.role === fallback) return parsed;
-    }
-  } catch { /* dùng tài khoản mặc định */ }
-  return accountFor(fallback === "admin" ? "hoa.nguyen@minhhoa.test" : "lan.tran@minhhoa.test");
 }
 
 export function signOut() {
   try { sessionStorage.removeItem(KEY); } catch { /* không có gì để xóa */ }
 }
 
-export const initials = (name: string) =>
-  name.split(" ").filter(Boolean).slice(-2).map((part) => part[0]).join("").toUpperCase();
+export function initials({ email, name }: Account): string {
+  if (email === "admin") return "AD";
+  if (email === "nv1" || email === "nv2") return email.toUpperCase();
+  return name.split(" ").filter(Boolean).slice(-2).map((part) => part[0]).join("").toUpperCase();
+}

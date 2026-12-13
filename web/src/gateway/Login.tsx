@@ -11,7 +11,7 @@ export default function Login() {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!email.trim() || !password) {
-      setError("Nhập email và mật khẩu.");
+      setError("Nhập tài khoản và mật khẩu.");
       return;
     }
     setBusy(true);
@@ -32,14 +32,11 @@ export default function Login() {
         <div className="gw-login-box">
           <div className="gw-brand"><Logo size={34} />Gateway</div>
           <div className="gw-card" style={{ padding: 32, gap: 24 }}>
-            <div className="gw-stack" style={{ gap: 6 }}>
-              <h1 className="gw-h1">Đăng nhập</h1>
-              <p className="gw-muted">Quyền của tài khoản quyết định cổng bạn được vào.</p>
-            </div>
+            <h1 className="gw-h1">Đăng nhập</h1>
             <form className="gw-stack" onSubmit={submit} noValidate>
               <div className="gw-field">
-                <label htmlFor="gw-email">Email công việc</label>
-                <input id="gw-email" className="gw-input" type="email" autoComplete="username" value={email}
+                <label htmlFor="gw-email">Tài khoản</label>
+                <input id="gw-email" className="gw-input" type="text" autoComplete="username" value={email}
                   onChange={(event) => { setEmail(event.target.value); setError(""); }} />
               </div>
               <div className="gw-field">

@@ -1,5 +1,6 @@
 """Gateway employee portal API: sign-in, audit of the demo sets, policy check, Fix, export and what never leaks."""
 import json
+from functools import lru_cache
 from pathlib import Path
 import re
 import shutil
@@ -18,11 +19,23 @@ SEED = 4242
 HAS_DATA = all((folder / "manifest.json").is_file() for folder in (
     V3_1_OUTPUT / str(SEED), destination_for(SEED, "standard"), destination_for(SEED, "inverse")))
 NEEDS_DATA = unittest.skipUnless(HAS_DATA, "Cần bộ dữ liệu Minh Hòa v3.1, v3.2 và v3.3 seed 4242 trên máy")
-ENV = {"GATEWAY_SESSION_KEY": "k" * 40, "GATEWAY_PASSWORD_LAN": "mat-khau-lan", "GATEWAY_PASSWORD_QUAN": "mat-khau-quan",
-       "GATEWAY_PASSWORD_HOA": "mat-khau-hoa"}
-LAN = ("lan.tran@minhhoa.test", "mat-khau-lan")
-QUAN = ("quan.le@minhhoa.test", "mat-khau-quan")
+ENV = {"GATEWAY_SESSION_KEY": "k" * 40, "GATEWAY_PASSWORD_NV1": "mat-khau-lan", "GATEWAY_PASSWORD_NV2": "mat-khau-quan",
+       "GATEWAY_PASSWORD_ADMIN": "mat-khau-hoa"}
+NV1 = ("nv1", "mat-khau-lan")
+NV2 = ("nv2", "mat-khau-quan")
 LEAKS = re.compile(r"NV\d{4}|PUB_|SRC_|ANO_\d{5}\tNV")
+
+
+@lru_cache(maxsize=1)
+def demo_employee_names():
+    source = json.loads((V3_1_OUTPUT / str(SEED) / "source.json").read_bytes())
+    return [row["full_name"] for row in source["employees"]]
+
+
+def assert_no_demo_names(test, response):
+    text = response.text.casefold()
+    test.assertFalse(any(name.casefold() in text for name in demo_employee_names()),
+                     f"Protected name in {response.request.method} {response.request.url.path}")
 
 
 def app_for(root: Path, *, env=ENV, **config_changes) -> TestClient:
@@ -34,15 +47,23 @@ def app_for(root: Path, *, env=ENV, **config_changes) -> TestClient:
     return TestClient(app)
 
 
-def signed_in(client: TestClient, who=LAN) -> TestClient:
+def signed_in(client: TestClient, who=NV1) -> TestClient:
     response = client.post("/api/gateway/login", json={"email": who[0], "password": who[1]})
     assert response.status_code == 200, response.text
     return client
 
 
-def upload(client: TestClient, kind: str, files: dict[str, bytes]):
-    parts = {field: (name, files[name], "text/plain") for field, name in
-             (("ban_nhap", "ban_nhap.tsv"), ("kg_goc", "kg_goc.tsv"), ("anh_xa", "anh_xa.tsv"), ("quan_he", "quan_he.csv"))}
+def log_text(root: Path) -> str:
+    path = root / "data" / "private" / "gateway_log.jsonl"
+    return path.read_text(encoding="utf-8") if path.is_file() else ""
+
+
+def upload(client: TestClient, kind: str, files: dict[str, bytes], send_policy: bool = False):
+    """The employee sends three files; quan_he.csv comes from the approved policy on the server."""
+    fields = [("ban_nhap", "ban_nhap.tsv"), ("kg_goc", "kg_goc.tsv"), ("anh_xa", "anh_xa.tsv")]
+    if send_policy:
+        fields.append(("quan_he", "quan_he.csv"))
+    parts = {field: (name, files[name], "text/plain") for field, name in fields}
     return client.post("/api/gateway/audit", data={"kind": kind}, files=parts)
 
 
@@ -53,25 +74,31 @@ class Login(unittest.TestCase):
         self.client = app_for(self.root)
 
     def test_wrong_password_and_unknown_account_are_refused_the_same_way(self):
-        for email, password in (("lan.tran@minhhoa.test", "sai"), ("ai.do@minhhoa.test", "mat-khau-lan")):
+        for email, password in (("nv1", "sai"), ("ai.do@minhhoa.test", "mat-khau-lan")):
             response = self.client.post("/api/gateway/login", json={"email": email, "password": password})
             self.assertEqual(response.status_code, 401)
-            self.assertEqual(response.json()["detail"], "Sai email hoặc mật khẩu.")
+            self.assertEqual(response.json()["detail"], "Sai tên đăng nhập hoặc mật khẩu.")
             self.assertNotIn(COOKIE, response.cookies)
 
     def test_login_sets_an_httponly_signed_cookie_and_me_returns_the_account(self):
-        response = self.client.post("/api/gateway/login", json={"email": "LAN.TRAN@minhhoa.test", "password": "mat-khau-lan"})
+        response = self.client.post("/api/gateway/login", json={"email": " NV1 ", "password": "mat-khau-lan"})
         self.assertEqual(response.json()["role"], "user")
         header = response.headers["set-cookie"]
         self.assertIn("HttpOnly", header)
         self.assertIn("SameSite=strict", header)
         self.assertNotIn("mat-khau", header)
         me = self.client.get("/api/gateway/me").json()
-        self.assertEqual((me["email"], me["name"], me["role"]), ("lan.tran@minhhoa.test", "Lan Trần", "user"))
+        self.assertEqual(me, {"email": "nv1", "name": "Nhân viên 1", "dept": "Phòng CNTT", "role": "user"})
+
+    def test_second_employee_uses_the_configured_name(self):
+        signed_in(self.client, NV2)
+        self.assertEqual(self.client.get("/api/gateway/me").json(),
+                         {"email": "nv2", "name": "Nhân viên 2", "dept": "Tài chính", "role": "user"})
 
     def test_admin_role_comes_from_server_config(self):
-        signed_in(self.client, ("hoa.nguyen@minhhoa.test", "mat-khau-hoa"))
-        self.assertEqual(self.client.get("/api/gateway/me").json()["role"], "admin")
+        signed_in(self.client, ("admin", "mat-khau-hoa"))
+        self.assertEqual(self.client.get("/api/gateway/me").json(),
+                         {"email": "admin", "name": "Admin", "dept": "Bảo vệ dữ liệu", "role": "admin"})
 
     def test_tampered_cookie_and_logout_end_the_session(self):
         signed_in(self.client)
@@ -96,14 +123,16 @@ class Login(unittest.TestCase):
                                           files={"ban_nhap": ("a", b"x")}).status_code, 401)
         self.assertEqual(self.client.post(f"/api/gateway/runs/{'a' * 32}/fix").status_code, 401)
         self.assertEqual(self.client.get(f"/api/gateway/runs/{'a' * 32}/export").status_code, 401)
+        self.assertEqual(self.client.get("/api/gateway/runs").status_code, 401)
+        self.assertEqual(self.client.get(f"/api/gateway/runs/{'a' * 32}").status_code, 401)
 
     def test_missing_session_key_is_a_server_error_not_an_open_door(self):
-        client = app_for(self.root, env={"GATEWAY_PASSWORD_LAN": "mat-khau-lan"})
-        response = client.post("/api/gateway/login", json={"email": LAN[0], "password": LAN[1]})
+        client = app_for(self.root, env={"GATEWAY_PASSWORD_NV1": "mat-khau-lan"})
+        response = client.post("/api/gateway/login", json={"email": NV1[0], "password": NV1[1]})
         self.assertEqual(response.status_code, 503)
 
     def test_cross_site_post_is_refused(self):
-        response = self.client.post("/api/gateway/login", json={"email": LAN[0], "password": LAN[1]},
+        response = self.client.post("/api/gateway/login", json={"email": NV1[0], "password": NV1[1]},
                                     headers={"origin": "http://evil.test"})
         self.assertEqual(response.status_code, 403)
 
@@ -142,6 +171,35 @@ class Audit(unittest.TestCase):
         self.assertEqual((body["result"], body["metrics"]["violations"], body["metrics"]["schema_flags"]), ("Đạt", 0, 0))
         self.assertEqual([step["step"] for step in body["steps"]], ["relabel"])
         self.assertEqual(body["steps"][0]["changed"], 1959)
+        self.assertEqual(body["exposed_people"], [])
+
+    def test_sensitive_facts_on_real_names_never_pass(self):
+        """Adversarial drafts: nothing masked, one salary left on a name, and a name missing from the mapping file."""
+        self.assertEqual(self.audits["nhay_cam"].json()["metrics"]["named_sensitive_facts"], 0)
+        files = self.sets["nhay_cam"]
+        mapping = dict(line.split("\t") for line in files["anh_xa.tsv"].decode().splitlines())
+        rows = [line.split("\t") for line in files["ban_nhap.tsv"].decode().splitlines()]
+        index = next(i for i, row in enumerate(rows) if row[1] == "salary_band")
+
+        def draft(name):
+            changed = [[name, *row[1:]] if i == index else row for i, row in enumerate(rows)]
+            return "".join("\t".join(row) + "\n" for row in changed).encode()
+
+        name = mapping[rows[index][0]]
+        sensitive = sum(row[1] in {"salary_band", "has_medical_condition", "receives_treatment", "has_disability_status"}
+                        for row in (line.split("\t") for line in files["kg_goc.tsv"].decode().splitlines()))
+        for case, content, count in (("unmasked", files["kg_goc.tsv"], sensitive), ("one", draft(name), 1),
+                                     ("unlisted", draft(name.upper()), 1)):
+            with self.subTest(case=case):
+                body = upload(self.client, "nhay_cam", {**files, "ban_nhap.tsv": content}).json()
+                self.assertEqual((body["result"], body["metrics"]["named_sensitive_facts"]), ("Chưa đạt", count))
+                self.assertIn("tên thật", body["reasons"][0])
+                fixed = self.client.post(f"/api/gateway/runs/{body['run_id']}/fix").json()
+                self.assertEqual((fixed["result"], fixed["metrics"]["named_sensitive_facts"]), ("Chưa đạt", count))
+                self.assertEqual(self.client.get(f"/api/gateway/runs/{body['run_id']}/export").status_code, 409)
+                asked = self.client.post(f"/api/gateway/runs/{body['run_id']}/exception", json={"reason": "Đối tác cần gấp."})
+                self.assertEqual(asked.status_code, 409)
+                self.assertIn("xuất lại bản nháp", asked.json()["detail"])
 
     def test_full_mask_demo_gives_the_numbers_of_phase_ui8(self):
         body = self.audits["che_het"].json()
@@ -153,12 +211,20 @@ class Audit(unittest.TestCase):
         self.assertEqual(body["exposed_count"], 196)
 
     def test_full_mask_fix_stops_at_step_one(self):
-        body = self.fixes["che_het"].json()
+        response = self.fixes["che_het"]
+        body = response.json()
         self.assertEqual((body["result"], body["metrics"]["hits"]), ("Đạt", 25))
         self.assertAlmostEqual(body["metrics"]["wilson_95"][1], 0.060785162940953735)
         self.assertEqual([step["step"] for step in body["steps"]], ["generalize"])
+        mapping = dict(line.split("\t") for line in self.sets["che_het"]["anh_xa.tsv"].decode("utf-8").splitlines())
+        people = body["exposed_people"]
+        self.assertEqual(len(people), 25)
+        self.assertEqual([person["name"] for person in people], [mapping[key] for key in body["exposed"]])
+        self.assertTrue(any(person["shared_fields"] for person in people))
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertIsNone(LEAKS.search(response.text))
 
-    def test_export_returns_only_the_fixed_draft_of_a_passing_run(self):
+    def test_full_mask_export_contains_only_masked_employee_keys(self):
         run_id = self.audits["che_het"].json()["run_id"]
         response = self.client.get(f"/api/gateway/runs/{run_id}/export")
         self.assertEqual(response.status_code, 200)
@@ -166,15 +232,164 @@ class Audit(unittest.TestCase):
         rows = [line.split("\t") for line in response.text.splitlines()]
         self.assertTrue(rows and all(len(row) == 3 for row in rows))
         self.assertIn("YEAR_RANGE_", response.text)
+        relations = export_gateway.parse_relations(self.sets["che_het"]["quan_he.csv"])
+        for head, relation, tail in rows:
+            for key, column in ((head, "kieu_dau"), (tail, "kieu_duoi")):
+                if relations[relation][column] == export_gateway.PERSON:
+                    self.assertRegex(key, r"^ANO_[0-9]+$")
+        self.assertIsNone(LEAKS.search(response.text))
         saved = json.loads((self.root / "data/private/gateway_runs" / run_id / "run.json").read_bytes())
-        self.assertEqual(saved["account"], LAN[0])
+        self.assertEqual(saved["account"], NV1[0])
         self.assertEqual(len(saved["exports"]), 1)
         self.assertTrue(saved["created_at"])
+        assert_no_demo_names(self, response)
 
-    def test_responses_never_carry_codes_profiles_source_ids_or_mapping_rows(self):
-        for response in (*self.audits.values(), *self.fixes.values()):
+    def test_named_export_matches_corpus_00(self):
+        run_id = self.audits["nhay_cam"].json()["run_id"]
+        response = self.client.get(f"/api/gateway/runs/{run_id}/export")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        release = export_gateway.two_key_releases(SEED, ("00",))["00"]
+        self.assertEqual(response.content, export_gateway.tsv_bytes(release["triples"]))
+        names = {node["id"] for node in release["nodes"] if node["key_role"] == "identified"}
+        self.assertEqual(len(names), 600)
+        self.assertIsNone(LEAKS.search(response.text))
+
+    def test_audit_only_names_people_identified_in_the_upload(self):
+        for kind, response in self.audits.items():
+            with self.subTest(kind=kind):
+                body = response.json()
+                mapping = dict(line.split("\t") for line in self.sets[kind]["anh_xa.tsv"].decode("utf-8").splitlines())
+                people = body["exposed_people"]
+                self.assertEqual(len(people), body["exposed_count"])
+                self.assertEqual([person["name"] for person in people], [mapping[key] for key in body["exposed"]])
+                self.assertTrue(any(person["shared_fields"] for person in people))
+                ordinary = {key for key, row in export_gateway.parse_relations(self.sets[kind]["quan_he.csv"]).items()
+                            if row["loai"] == export_gateway.ORDINARY}
+                for person in people:
+                    self.assertEqual(set(person), {"name", "shared_fields"})
+                    self.assertLessEqual(set(person["shared_fields"]), ordinary)
+                self.assertIsNone(LEAKS.search(response.text))
+                self.assertEqual(response.headers["cache-control"], "no-store")
+
+    def test_audit_names_come_from_an_uploaded_mapping_outside_the_demo(self):
+        files = dict(self.sets["nhay_cam"])
+        mapping = dict(line.split("\t") for line in files["anh_xa.tsv"].decode("utf-8").splitlines())
+        names = {name: f"Hồ sơ thử {number:03d}" for number, name in enumerate(sorted(mapping.values()), 1)}
+        for field in ("ban_nhap.tsv", "kg_goc.tsv", "anh_xa.tsv"):
+            rows = (line.split("\t") for line in files[field].decode("utf-8").splitlines())
+            files[field] = export_gateway.tsv_bytes([tuple(names.get(value, value) for value in row) for row in rows])
+        response = upload(self.client, "nhay_cam", files)
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertTrue(body["exposed_people"])
+        self.assertEqual([person["name"] for person in body["exposed_people"]],
+                         [names[mapping[key]] for key in body["exposed"]])
+        assert_no_demo_names(self, response)
+
+    def test_other_employee_responses_do_not_carry_names_codes_or_mapping_rows(self):
+        self.assertEqual(len(demo_employee_names()), 600)
+        client = app_for(self.root)
+        login = client.post("/api/gateway/login", json={"email": NV1[0], "password": NV1[1]})
+        policy = "/api/gateway/policy"
+        responses = [login, client.get("/api/gateway/me"),
+                     client.get(policy), *(client.get(f"{policy}/{kind}/quan_he.csv") for kind in self.sets)]
+        for audit_response in self.audits.values():
+            audit = audit_response.json()
+            run_id = audit["run_id"]
+            run = f"/api/gateway/runs/{run_id}"
+            responses.extend((client.get(f"{run}/exception"),
+                              client.post(f"{run}/exception", json={"reason": "Cần gửi cho đối tác"}),
+                              client.get(f"/api/gateway/admin/runs/{run_id}/people/{audit['exposed'][0]}")))
+        responses.append(client.post("/api/gateway/logout"))
+        for response in responses:
             self.assertIsNone(LEAKS.search(response.text))
+            assert_no_demo_names(self, response)
+        for response in (*self.audits.values(), *self.fixes.values()):
             self.assertNotIn("anh_xa", json.dumps(response.json()["metrics"]))
+
+    def test_history_lists_own_runs_and_reopens_them_without_names(self):
+        history = self.client.get("/api/gateway/runs")
+        self.assertEqual(history.headers["cache-control"], "no-store")
+        rows = {row["run_id"]: row for row in history.json()["runs"]}
+        for kind in self.sets:
+            audit, fixed = self.audits[kind].json(), self.fixes[kind].json()
+            with self.subTest(kind=kind):
+                row = rows[audit["run_id"]]
+                self.assertEqual((row["kind"], row["audit"]["result"], row["fix"]["result"]), (kind, audit["result"], "Đạt"))
+                self.assertEqual((row["can_fix"], row["can_export"], row["export_by_exception"]), (False, True, False))
+                self.assertIsNone(row["exception"])
+                detail = self.client.get(f"/api/gateway/runs/{audit['run_id']}")
+                self.assertEqual(detail.headers["cache-control"], "no-store")
+                body = detail.json()
+                # The reopened run gives back the same verdicts, without the names of the people guessed right.
+                self.assertEqual(body["audit_result"], {key: value for key, value in audit.items() if key != "exposed_people"})
+                self.assertEqual(body["fix_result"], {key: value for key, value in fixed.items() if key != "exposed_people"})
+                self.assertNotIn("exposed_people", detail.text)
+                for response in (history, detail):
+                    self.assertIsNone(LEAKS.search(response.text))
+                    assert_no_demo_names(self, response)
+        other = signed_in(app_for(self.root), NV2)
+        self.assertFalse(set(rows) & {row["run_id"] for row in other.get("/api/gateway/runs").json()["runs"]})
+        self.assertEqual(other.get(f"/api/gateway/runs/{self.audits['che_het'].json()['run_id']}").status_code, 404)
+        self.assertEqual(self.client.get("/api/gateway/runs/" + "0" * 32).status_code, 404)
+
+    def test_validation_errors_do_not_echo_employee_names(self):
+        name = demo_employee_names()[0]
+        invalid = dict(self.sets["nhay_cam"])
+        invalid["ban_nhap.tsv"] += f"ANO_00001\t{name}\tSKILL_X\n".encode("utf-8")
+        malformed = upload(self.client, "nhay_cam", invalid)
+        self.assertEqual(malformed.status_code, 422)
+        assert_no_demo_names(self, malformed)
+        bad_login = self.client.post("/api/gateway/login", json={"email": name, "password": "", "extra": name})
+        self.assertEqual(bad_login.status_code, 422)
+        assert_no_demo_names(self, bad_login)
+
+    def test_full_mask_rejects_an_employee_name_in_a_value(self):
+        name = demo_employee_names()[0]
+        invalid = dict(self.sets["che_het"])
+        invalid["ban_nhap.tsv"] += f"ANO_00001\thas_skill\tKỹ năng {name}\n".encode("utf-8")
+        response = upload(self.client, "che_het", invalid)
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("còn họ tên trong giá trị ở dòng", response.json()["detail"])
+        assert_no_demo_names(self, response)
+
+    def test_names_from_the_mapping_are_found_in_values_however_they_are_written(self):
+        import unicodedata
+        full, two = self.sets["che_het"], self.sets["nhay_cam"]
+        names = [line.split("\t")[1] for line in full["anh_xa.tsv"].decode().splitlines()]
+        suffixed = next(name for name in names if name.endswith(")"))
+        bare = suffixed.rsplit(" (", 1)[0]
+        plain = "".join(c for c in unicodedata.normalize("NFD", bare) if not unicodedata.combining(c)).replace("đ", "d").replace("Đ", "D")
+        line = len(full["ban_nhap.tsv"].splitlines()) + 1
+        for value in (suffixed, bare, bare.upper(), plain.lower(), bare.replace(" ", "   "), f"Kỹ năng {plain}"):
+            with self.subTest(value=value):
+                response = upload(self.client, "che_het", {**full, "ban_nhap.tsv": full["ban_nhap.tsv"]
+                                                           + f"ANO_00001\thas_skill\t{value}\n".encode()})
+                self.assertEqual(response.status_code, 422)
+                # An exact key is refused earlier, as a person outside an ANO_ position.
+                exact = value in names
+                self.assertEqual(response.json()["error"], "format" if exact else "names")
+                self.assertIn(f"dòng {line}, quan hệ has_skill" if exact else f"dòng {line} (has_skill)", response.json()["detail"])
+                self.assertNotIn(plain.lower(), unicodedata.normalize("NFD", response.text).lower())
+                self.assertNotIn(bare.lower(), response.text.lower())
+                log = log_text(self.root).lower()
+                self.assertFalse(bare.lower() in log or plain.lower() in log)
+        # One word of a name, or an abbreviation, is not a full name.
+        for value in (bare.split()[-1], "".join(word[0] for word in bare.split())):
+            self.assertEqual(upload(self.client, "che_het", {**full, "ban_nhap.tsv": full["ban_nhap.tsv"]
+                                    + f"ANO_00001\thas_skill\t{value}\n".encode()}).status_code, 200)
+        response = upload(self.client, "nhay_cam", {**two, "ban_nhap.tsv": two["ban_nhap.tsv"]
+                                                    + f"ANO_00001\thas_medical_condition\tBệnh của {plain}\n".encode()})
+        self.assertEqual((response.status_code, response.json()["error"]), (422, "names"))
+
+    def test_demo_sets_are_not_refused_by_the_name_check(self):
+        for seed in (4242, 7):
+            for kind, version in (("nhay_cam", "v3_3"), ("nhay_cam", "v3_2"), ("che_het", "v3_3")):
+                with self.subTest(seed=seed, kind=kind, version=version):
+                    files = export_gateway.bundle(seed, kind, version=version)
+                    inputs = export_gateway.parse_inputs(files, kind, seed=seed, corpus="15", two_key=version)
+                    self.assertEqual(gateway_audit.name_lines(files["ban_nhap.tsv"], inputs), [])
 
     def test_export_is_blocked_before_fix(self):
         response = upload(self.client, "nhay_cam", self.sets["nhay_cam"])
@@ -197,26 +412,30 @@ class Audit(unittest.TestCase):
 
     def test_another_account_cannot_fix_or_download_the_run(self):
         run_id = self.audits["nhay_cam"].json()["run_id"]
-        other = signed_in(app_for(self.root), QUAN)
+        other = signed_in(app_for(self.root), NV2)
         self.assertEqual(other.post(f"/api/gateway/runs/{run_id}/fix").status_code, 404)
         self.assertEqual(other.get(f"/api/gateway/runs/{run_id}/export").status_code, 404)
         self.assertEqual(other.get("/api/gateway/runs/../export").status_code, 404)
 
-    def test_relation_policy_with_a_changed_label_is_refused_and_named(self):
+    def test_relation_policy_is_never_uploaded_the_approved_one_is_used(self):
         files = dict(self.sets["che_het"])
         files["quan_he.csv"] = files["quan_he.csv"].replace(b"salary_band,nhay_cam,", b"salary_band,thuong,")
-        response = upload(self.client, "che_het", files)
-        self.assertEqual(response.status_code, 422)
-        body = response.json()
-        self.assertEqual(body["error"], "policy")
-        self.assertIn("salary_band", body["detail"])
-        self.assertEqual(body["differences"], [{"quan_he": "salary_band", "cot": "loai", "da_duyet": "nhay_cam",
-                                                "tai_len": "thuong"}])
+        for content in (files["quan_he.csv"], self.sets["che_het"]["quan_he.csv"]):
+            response = upload(self.client, "che_het", {**files, "quan_he.csv": content}, send_policy=True)
+            self.assertEqual(response.status_code, 422)
+            self.assertIn("chính sách quan hệ hiện hành", response.json()["detail"])
+        approved = (self.root / "data" / "private" / "gateway_policy" / "che_het" / "quan_he.csv").read_bytes()
+        stored = self.root / "data" / "private" / "gateway_runs" / self.audits["che_het"].json()["run_id"] / "input"
+        self.assertEqual(sorted(path.name for path in stored.iterdir()),
+                         ["anh_xa.tsv", "ban_nhap.tsv", "kg_goc.tsv", "quan_he.csv"])
+        self.assertEqual((stored / "quan_he.csv").read_bytes(), approved)
 
     def test_wrong_kind_and_bad_rows_are_explained(self):
         response = upload(self.client, "che_het", self.sets["nhay_cam"])
         self.assertEqual(response.status_code, 422)
-        self.assertEqual(response.json()["error"], "policy")
+        self.assertEqual(response.json()["error"], "format")
+        self.assertIn("chính sách quan hệ hiện hành", response.json()["detail"])
+        self.assertIn("department_has_member", response.json()["detail"])
         files = dict(self.sets["che_het"])
         files["kg_goc.tsv"] += b"NV0001\thas_skill\n"
         response = upload(self.client, "che_het", files)

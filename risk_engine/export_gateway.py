@@ -3,8 +3,8 @@
 The Gateway reads four files (docs/GATEWAY_APP.md, mục 4):
 
 - `ban_nhap.tsv`  the draft the company means to send: `đầu<TAB>quan_hệ<TAB>đuôi`;
-- `kg_goc.tsv`    the KG before masking, keyed by employee code, with the catalogue relations;
-- `anh_xa.tsv`    `ANO_xxxxx<TAB>NVxxxx`;
+- `kg_goc.tsv`    the KG before masking, with the catalogue relations;
+- `anh_xa.tsv`    `ANO_xxxxx<TAB>named key`, kept inside the trusted zone;
 - `quan_he.csv`   `quan_he,loai,nguoi_ngoai_biet,kieu_dau,kieu_duoi,chieu_xuoi` (loai: thuong / nhay_cam /
                   danh_muc; chieu_xuoi: for a reverse-direction relation, its forward relation, else empty).
 
@@ -14,9 +14,9 @@ Two kinds of draft:
   relations in both directions, the main demo set) or v3.2 (one direction, kept as reference);
 - `che_het`:  the L2 release of v3.1 that `deal.py` and the Fix ladder score (every employee is only `ANO_`).
 
-Employee codes `NV0001…` follow the order of the two-key named key (full name with its duplicate suffix). In the
-`nhay_cam` draft the named node becomes this code, so no file carries a name, and every sort order the scorers use
-stays as it was for the scored release: the results match the stored ones exactly.
+The original KG and mapping use the corpus named key, including any suffix that distinguishes duplicate names.
+The `nhay_cam` draft retains its named nodes. The `che_het` draft identifies employees only by their `ANO_` keys.
+Employee codes `NV0001…` are used for admin display and supported for previously uploaded files.
 
 The files hold the mapping table and the original KG, so they stay in the trusted zone:
 `data/private/gateway_demo/<seed>/<folder>/` (`nhay_cam_v3_3`, `nhay_cam` for v3.2, `che_het`), with `manifest.json` (SHA-256 of each file). The public KG and its
@@ -34,6 +34,7 @@ from hashlib import sha256
 import io
 import json
 from pathlib import Path
+import re
 import time
 
 from company_rag.two_key_dataset import (
@@ -49,7 +50,7 @@ from fb15k_demo.baselines import STRUCTURAL
 from .deal import ATTACK_EXPOSURES, LEVEL, MAIN_EXPOSURE, Evaluator, source_facts
 from .full_mask_auditoring import generalize
 from .full_mask_ladder import (
-    PERCENT_GATE, PERCENT_THRESHOLD, REPORTS, STEPS, cell, digest, drop_rare_values, ordinary_edges, percent_gate,
+    PERCENT_GATE, PERCENT_THRESHOLD, REPORTS, STEPS, cell, digest, drop_rare_values, ordinary_edges, regate, stop_step,
 )
 from .two_key_mitigation import Case
 
@@ -73,11 +74,16 @@ PERSON = "employee"
 
 # Export --------------------------------------------------------------------------------------------------------
 
-def employee_codes(source: dict, seed: int) -> dict[str, str]:
-    """Employee id -> `NVxxxx`, numbered in the order of the two-key named key."""
+def _employee_directory(source: dict, seed: int) -> dict[str, tuple[str, str]]:
+    """Employee id -> (named key, NV code), including any duplicate-name suffix."""
     rows, _ = identity_keys(source, seed, json.loads(PLAN_V3_2.read_bytes())["release"])
     ordered = sorted(rows, key=lambda row: row["identified_key"])
-    return {row["employee_id"]: CODE.format(index) for index, row in enumerate(ordered, 1)}
+    return {row["employee_id"]: (row["identified_key"], CODE.format(index)) for index, row in enumerate(ordered, 1)}
+
+
+def employee_codes(source: dict, seed: int) -> dict[str, str]:
+    """Employee id -> `NVxxxx`, numbered in the order of the two-key named key."""
+    return {employee: code for employee, (_, code) in _employee_directory(source, seed).items()}
 
 
 def tsv_bytes(rows) -> bytes:
@@ -126,16 +132,14 @@ def _labels(ordinary, sensitive, catalog) -> dict[str, str]:
     return labels
 
 
-def _check_release_keys(triples, allowed_people: set[str]) -> None:
-    """The draft may hold `ANO_` keys and, for the two-key draft, employee codes; never a source id or profile."""
+def _check_release_keys(triples) -> None:
+    """Check that a generated draft uses only the release keys, not internal or public profile codes."""
     for head, _, tail in triples:
         for node in (head, tail):
             if node.startswith(("SRC_", "PUB_", "EMP_", "IND_")) or "@" in node:
                 raise ValueError("Bản nháp chứa mã nguồn, hồ sơ công khai hoặc email.")
-    if allowed_people is not None:
-        named = {node for head, _, tail in triples for node in (head, tail) if node.startswith("NV")}
-        if not named <= allowed_people:
-            raise ValueError("Bản nháp chứa mã nhân viên lạ.")
+            if node.startswith("NV"):
+                raise ValueError("Bản nháp sinh ra chứa mã nhân viên NV.")
 
 
 def bundle_che_het(seed: int, corpus: str | None = None) -> tuple[dict[str, bytes], dict]:
@@ -145,18 +149,18 @@ def bundle_che_het(seed: int, corpus: str | None = None) -> tuple[dict[str, byte
     if manifest["seed"] != seed:
         raise ValueError("Seed không khớp manifest.")
     source = data["source.json"]
-    codes = employee_codes(source, seed)
+    names = {employee: name for employee, (name, _) in _employee_directory(source, seed).items()}
     release = data[f"release/{LEVEL}.json"]
-    _check_release_keys(release["triples"], set())
+    _check_release_keys(release["triples"])
     ordinary, sensitive = source_facts(source)
     hierarchy = {tuple(row) for row in source["hierarchy_triples"]}
-    original = {(codes.get(head, head), relation, codes.get(tail, tail)) for head, relation, tail in ordinary | sensitive}
+    original = {(names.get(head, head), relation, names.get(tail, tail)) for head, relation, tail in ordinary | sensitive}
     original |= hierarchy
     types = {row["id"]: row["type"] for row in source["entities"]}
     types.update({node["id"]: node["type"] for node in release["nodes"]})
-    types.update({code: PERSON for code in codes.values()})
+    types.update({name: PERSON for name in names.values()})
     labels = _labels(REGULAR_RELATIONS, SENSITIVE_RELATIONS, {relation for _, relation, _ in hierarchy})
-    mapping = [(row["masked_key"], codes[row["employee_id"]]) for row in identity_rows(source, seed)]
+    mapping = [(row["masked_key"], names[row["employee_id"]]) for row in identity_rows(source, seed)]
     files = {
         "ban_nhap.tsv": tsv_bytes(release["triples"]),
         "kg_goc.tsv": tsv_bytes(original),
@@ -174,49 +178,36 @@ def _two_key(seed: int, version: str = DEFAULT_TWO_KEY):
     variant = TWO_KEY[version][0]
     manifest, raw = read_dataset(destination_for(seed, variant))
     data = {name: json.loads(value) for name, value in raw.items() if name.endswith(".json")}
-    codes = employee_codes(data["source.json"], seed)
     base = build_base(data["source.json"], data["plan.json"], seed)
     if bool(base.inverses) != (variant == INVERSE):
         raise ValueError("Quan hệ chiều ngược không khớp phiên bản hai khóa.")
-    named = {row["identified_key"]: codes[row["employee_id"]] for row in base.identities}
-    return manifest, data, codes, base, named
-
-
-def with_codes(graph: dict, named: dict[str, str]) -> dict:
-    """A two-key graph with each named key replaced by the employee code; `ANO_` keys and values unchanged."""
-    nodes = [{**node, "id": named.get(node["id"], node["id"]), "label": named.get(node["id"], node["label"])}
-             for node in graph["nodes"]]
-    return {"nodes": sorted(nodes, key=lambda node: node["id"]),
-            "triples": sorted((named.get(head, head), relation, named.get(tail, tail))
-                              for head, relation, tail in graph["triples"])}
+    return manifest, data, base
 
 
 def two_key_releases(seed: int, corpora, version: str = DEFAULT_TWO_KEY) -> dict[str, dict]:
-    """Stored two-key releases with employee codes in place of names (trusted zone, for the round-trip check)."""
-    _, data, _, _, named = _two_key(seed, version)
-    return {corpus: with_codes(data[f"release/{corpus}.json"], named) for corpus in corpora}
+    """Stored two-key releases in their original key space (trusted zone, for the round-trip check)."""
+    _, data, _ = _two_key(seed, version)
+    return {corpus: data[f"release/{corpus}.json"] for corpus in corpora}
 
 
 def bundle_nhay_cam(seed: int, corpus: str | None = None, version: str = DEFAULT_TWO_KEY) -> tuple[dict[str, bytes], dict]:
     corpus = corpus or DEFAULT_CORPUS
-    manifest, data, codes, base, named = _two_key(seed, version)
+    manifest, data, base = _two_key(seed, version)
     if corpus not in manifest["corpora"]:
         raise ValueError(f"Corpus {corpus} không có trong bộ hai khóa {version}.")
     source, plan = data["source.json"], data["plan.json"]
-    rename = {**named, **{row["masked_key"]: codes[row["employee_id"]] for row in base.identities}}
-    release = with_codes(data[f"release/{corpus}.json"], named)["triples"]
-    _check_release_keys(release, set(codes.values()))
-    original = {(rename.get(head, head), relation, rename.get(tail, tail)) for head, relation, tail in base.triples}
+    mapping = {row["masked_key"]: row["identified_key"] for row in base.identities}
+    release = data[f"release/{corpus}.json"]["triples"]
+    _check_release_keys(release)
+    original = {(mapping.get(head, head), relation, mapping.get(tail, tail)) for head, relation, tail in base.triples}
     types = {node["id"]: node["type"] for node in base.nodes}
-    types.update({code: PERSON for code in codes.values()})
     hierarchy = {relation for _, relation, _ in source["hierarchy_triples"]}
     labels = _labels(base.ordinary_relations, plan["release"]["sensitive_relations"], hierarchy)
-    mapping = [(row["masked_key"], codes[row["employee_id"]]) for row in base.identities]
     files = {
         "ban_nhap.tsv": tsv_bytes(release),
         "kg_goc.tsv": tsv_bytes(original),
-        "anh_xa.tsv": tsv_bytes(mapping),
-        "quan_he.csv": relation_table(set(release) | original, types, labels,
+        "anh_xa.tsv": tsv_bytes(mapping.items()),
+        "quan_he.csv": relation_table(set(map(tuple, release)) | original, types, labels,
                                       public_relations(data["public_web/high.json"]), base.inverses),
     }
     origin = {"dataset": f"Minh Hòa {version.replace('_', '.')}", "two_key": version, "release": f"release/{corpus}.json",
@@ -235,7 +226,7 @@ def bundle(seed: int, kind: str, corpus: str | None = None, version: str = DEFAU
     files, origin = bundle_nhay_cam(seed, corpus, version) if kind == "nhay_cam" else bundle_che_het(seed, corpus)
     manifest = {
         "version": VERSION, "kind": kind, "seed": seed, "origin": origin,
-        "employee_code": "NV + số thứ tự theo khóa tên của bản hai khóa (họ tên, hậu tố trùng tên); không ghi tên",
+        "named_key": "Khóa tên nguyên gốc của corpus hai khóa, gồm hậu tố nếu có người trùng tên.",
         "files": {name: {"sha256": sha256(content).hexdigest(), "bytes": len(content),
                          "lines": content.count(b"\n")} for name, content in files.items()},
     }
@@ -324,8 +315,32 @@ def parse_relations(content: bytes) -> dict[str, dict]:
     return relations
 
 
+def parse_mapping(content: bytes) -> dict[str, str]:
+    mapping = {}
+    for number, line in enumerate(_lines(content, "anh_xa.tsv"), 1):
+        parts = line.split("\t")
+        if len(parts) != 2 or not re.fullmatch(r"ANO_[0-9]+", parts[0]) or parts[0] in mapping:
+            raise ValueError(f"anh_xa.tsv dòng {number} sai định dạng: cần đúng 2 cột ANO_xxxxx và khóa tên.")
+        masked, named_key = parts
+        if not named_key.strip() or "@" in named_key or named_key.startswith(("ANO_", "SRC_", "PUB_", "EMP_", "IND_")):
+            raise ValueError(f"anh_xa.tsv dòng {number} có khóa tên không hợp lệ.")
+        mapping[masked] = named_key
+    if not mapping:
+        raise ValueError("anh_xa.tsv trống.")
+    if len(set(mapping.values())) != len(mapping):
+        raise ValueError("anh_xa.tsv có khóa tên trùng.")
+    return mapping
+
+
+def check_node_type(types: dict, key: str, node_type: str, relation: str, source: str) -> None:
+    previous = types.setdefault(key, node_type)
+    if previous != node_type:
+        raise ValueError(f"Một node trong {source} có hai kiểu ({previous} và {node_type}); "
+                         f"kiểm tra quan hệ {relation} trong quan_he.csv.")
+
+
 def parse_inputs(files: dict[str, bytes], kind: str, *, seed: int, corpus: str,
-                 two_key: str | None = None) -> GatewayInputs:
+                 two_key: str | None = None, person_type: str = PERSON, redact_private: bool = False) -> GatewayInputs:
     """Check the four files and rebuild the draft graph with typed nodes. Errors are ValueError in Vietnamese."""
     if kind not in KINDS:
         raise ValueError(f"Loại dữ liệu phải là một trong {KINDS}.")
@@ -333,45 +348,43 @@ def parse_inputs(files: dict[str, bytes], kind: str, *, seed: int, corpus: str,
     if missing:
         raise ValueError(f"Thiếu file: {', '.join(missing)}.")
     relations = parse_relations(files["quan_he.csv"])
-    mapping = {}
-    for number, line in enumerate(_lines(files["anh_xa.tsv"], "anh_xa.tsv"), 1):
-        parts = line.split("\t")
-        if len(parts) != 2 or not parts[0].startswith(MASKED_PREFIX) or not parts[1].startswith("NV") or parts[0] in mapping:
-            raise ValueError(f"anh_xa.tsv dòng {number} sai định dạng: cần đúng 2 cột ANO_xxxxx và mã NV.")
-        mapping[parts[0]] = parts[1]
-    if not mapping:
-        raise ValueError("anh_xa.tsv trống.")
-    if len(set(mapping.values())) != len(mapping):
-        raise ValueError("anh_xa.tsv có mã nhân viên trùng.")
     draft = _triples(files["ban_nhap.tsv"], "ban_nhap.tsv")
     original = set(_triples(files["kg_goc.tsv"], "kg_goc.tsv"))
     if not draft or not original:
         raise ValueError("ban_nhap.tsv hoặc kg_goc.tsv trống.")
     unknown = sorted({relation for _, relation, _ in original} - relations.keys())
     if unknown:
-        raise ValueError(f"kg_goc.tsv có quan hệ không có trong quan_he.csv: {', '.join(unknown[:5])}.")
+        suffix = f": {', '.join(unknown[:5])}" if all(re.fullmatch(r"[a-z0-9_]+", relation) for relation in unknown[:5]) else ""
+        raise ValueError(f"kg_goc.tsv có quan hệ không có trong quan_he.csv{suffix}.")
+    mapping = parse_mapping(files["anh_xa.tsv"])
     people = set(mapping.values())
     nodes = {key: {"id": key, "label": key, "type": PERSON, "key_role": "masked"} for key in mapping}
     if kind == "nhay_cam":
         nodes.update({key: {"id": key, "label": key, "type": PERSON, "key_role": "identified"} for key in people})
+    types = dict.fromkeys(nodes, PERSON)
     named = 0
-    for head, relation, tail in draft:
+    for number, (head, relation, tail) in enumerate(draft, 1):
         if relation not in relations:
-            raise ValueError(f"Quan hệ {relation} trong bản nháp không có trong quan_he.csv.")
+            subject = f"Quan hệ {relation}" if re.fullmatch(r"[a-z0-9_]+", relation) else "Có quan hệ"
+            raise ValueError(f"{subject} trong bản nháp không có trong quan_he.csv.")
         for key, node_type in ((head, relations[relation]["kieu_dau"]), (tail, relations[relation]["kieu_duoi"])):
+            if node_type == person_type:
+                node_type = PERSON
+            if kind == "che_het" and (key in people or (node_type == PERSON and key not in mapping)):
+                raise ValueError("File không khớp loại dữ liệu: bản che hết chỉ dùng mã ANO_ cho nhân viên "
+                                 f"(dòng {number}, quan hệ {relation}).")
             if key.startswith(MASKED_PREFIX) and key not in mapping:
-                raise ValueError(f"{key} trong bản nháp không có trong anh_xa.tsv.")
+                if not re.fullmatch(r"ANO_[0-9]+", key):
+                    raise ValueError("Bản nháp có mã ẩn danh sai định dạng.")
+                shown = f"Mã ẩn danh ở dòng {number}" if redact_private else key
+                raise ValueError(f"{shown} trong bản nháp không có trong anh_xa.tsv.")
             role = "masked" if key in mapping else "identified" if key in people else "value"
             if role == "identified":
-                if kind != "nhay_cam":
-                    raise ValueError("File không khớp loại dữ liệu: bản che hết không được chứa mã nhân viên.")
                 named += 1
-            node = nodes.setdefault(key, {"id": key, "label": key, "type": node_type, "key_role": role})
-            if node["type"] != node_type:
-                raise ValueError(f"Một node trong bản nháp có hai kiểu ({node['type']} và {node_type}); "
-                                 f"kiểm tra quan hệ {relation} trong quan_he.csv.")
+            check_node_type(types, key, node_type, relation, "bản nháp")
+            nodes.setdefault(key, {"id": key, "label": key, "type": node_type, "key_role": role})
     if kind == "nhay_cam" and not named:
-        raise ValueError("File không khớp loại dữ liệu: bản chỉ che nhạy cảm phải có node tên (mã nhân viên).")
+        raise ValueError("File không khớp loại dữ liệu: bản chỉ che nhạy cảm phải có khóa tên.")
     release = {"nodes": [nodes[key] for key in sorted(nodes)], "triples": sorted(draft)}
     return GatewayInputs(kind, seed, corpus, release, original, mapping, relations,
                          (two_key or DEFAULT_TWO_KEY) if kind == "nhay_cam" else None)
@@ -442,7 +455,7 @@ def check_nhay_cam(inputs: GatewayInputs, *, reference: Path | None = None) -> d
     stored = json.loads(((reference or REPORTS) / f"two_key_m3_{inputs.seed}{suffix}.json").read_bytes())["corpora"][inputs.corpus]
     match = {"before": _plain(before) == stored["scopes"]["none"]["before"],
              "fix": _plain(after) == stored["proposals"]["A"]["after"]["none"]}
-    # Trusted-zone check: the draft read back is the stored corpus, and the Fix gives corpus 00, both with codes.
+    # Compare in the original key space so score ties and random candidate order are preserved.
     sources = two_key_releases(inputs.seed, (inputs.corpus, "00"), inputs.two_key)
     match["release"] = digest(inputs.release) == digest(sources[inputs.corpus])
     match["fix_equals_00"] = digest(fixed) == digest(sources["00"])
@@ -454,6 +467,7 @@ def check_nhay_cam(inputs: GatewayInputs, *, reference: Path | None = None) -> d
                 "retained_ordinary_fraction": cell["utility"]["retained_ordinary_fraction"],
                 "median_relative_error": cell["utility"]["median_relative_error"],
                 "strongest": strongest, "hits": cell["methods"][strongest]["hits"], "subjects": cell["subjects"],
+                "controls": {name: cell["methods"][name]["hits"] for name in ("random_global", "random_2hop")},
                 "checks": checks, "passed": all(checks.values())}
 
     return {"kind": inputs.kind, "two_key": inputs.two_key, "seed": inputs.seed, "corpus": inputs.corpus, "matches": match,
@@ -465,23 +479,39 @@ def admin_side(seed: int) -> dict:
 
     Built in memory from the v3.1 data; nothing here is written out."""
     _, data = load_dataset(V3_1_OUTPUT / str(seed))
-    codes = employee_codes(data["source.json"], seed)
+    directory = _employee_directory(data["source.json"], seed)
+    codes = {employee: code for employee, (_, code) in directory.items()}
     identity = [{"employee_id": codes.get(row["employee_id"]) if row["employee_id"] is not None else None,
                  "pub_id": row["pub_id"]} for row in data["evaluation/public_identity.json"]]
     return {"plan.json": data["plan.json"], "policy/policy.json": data["policy/policy.json"],
+            "employee_names": {code: name for name, code in directory.values()},
             "evaluation/public_identity.json": identity,
             "public_web/entity_aliases.json": data["public_web/entity_aliases.json"],
             **{f"public_web/{exposure}.json": data[f"public_web/{exposure}.json"] for exposure in ATTACK_EXPOSURES}}
+
+
+def full_mask_identity_refs(mapping: dict[str, str], side: dict) -> tuple[list[dict], list[dict]]:
+    """Join by the keys in the uploaded files while retaining the admin's code-based directory untouched."""
+    keys = set(mapping.values())
+    key_by_code = {code: name for code, name in side["employee_names"].items() if name in keys and code not in keys}
+    release_ids = [{"employee_id": named_key, "masked_key": masked} for masked, named_key in sorted(mapping.items())]
+    public_ids = [{**row, "employee_id": key_by_code.get(row["employee_id"], row["employee_id"])}
+                  for row in side["evaluation/public_identity.json"]]
+    return release_ids, public_ids
+
+
+def full_mask_evaluator(inputs: GatewayInputs, side: dict) -> Evaluator:
+    identities, public_ids = full_mask_identity_refs(inputs.mapping, side)
+    facts = ({fact for fact in inputs.original if fact[1] in _of(inputs, ORDINARY)},
+             {fact for fact in inputs.original if fact[1] in _of(inputs, SENSITIVE)})
+    return Evaluator({**side, "evaluation/public_identity.json": public_ids}, inputs.seed, identities=identities, facts=facts)
 
 
 def check_che_het(inputs: GatewayInputs, *, threshold: float = PERCENT_THRESHOLD, reference: Path | None = None) -> dict:
     """Run the Fix ladder on the four files at every exposure and compare with the stored ladder and percent gate."""
     clock = Clock()
     side = clock("doc_kg_cong_khai", admin_side, inputs.seed)
-    identities = [{"employee_id": code, "masked_key": key} for key, code in sorted(inputs.mapping.items())]
-    facts = ({fact for fact in inputs.original if fact[1] in _of(inputs, ORDINARY)},
-             {fact for fact in inputs.original if fact[1] in _of(inputs, SENSITIVE)})
-    evaluate = Evaluator(side, inputs.seed, identities=identities, facts=facts)
+    evaluate = full_mask_evaluator(inputs, side)
     public_main = side[f"public_web/{MAIN_EXPOSURE}.json"]
     built = {"original": (inputs.release, [])}
     built["generalize"] = clock("fix_buoc_1", generalize, inputs.release)
@@ -504,19 +534,21 @@ def check_che_het(inputs: GatewayInputs, *, threshold: float = PERCENT_THRESHOLD
     folder = reference or REPORTS
     stored = json.loads((folder / f"full_mask_ladder_{inputs.seed}.json").read_bytes())
     gate = json.loads((folder / PERCENT_GATE).read_bytes())["seeds"][str(inputs.seed)]
-    gates = {step: {exposure: percent_gate(cells[step][exposure], threshold) for exposure in ATTACK_EXPOSURES}
-             for step in STEPS}
-    stop = next((step for step in STEPS if gates[step][MAIN_EXPOSURE]["passed"]), None)
+    ladder_stop = stop_step(cells)
+    recomputed = {**stored, "cells": cells, "steps": steps, "stop": ladder_stop,
+                  "result": "pass" if ladder_stop is not None else "fail"}
+    gates = regate(recomputed, threshold)
     match = {"cells": _plain(cells) == stored["cells"], "steps": _plain(steps) == stored["steps"],
-             "percent_gate": all(_plain(gates[step][exposure]) == gate["cells"][step][exposure]["percent_gate"]
-                                 for step in STEPS for exposure in ATTACK_EXPOSURES) and stop == gate["stop"]}
+             "percent_gate": _plain(gates) == gate}
     table = {step: {exposure: {"strongest": cells[step][exposure]["strongest"], "hits": cells[step][exposure]["hits"],
                                "wilson_upper": cells[step][exposure]["wilson_95"][1],
                                "queries": cells[step][exposure]["queries"],
-                               "passed": gates[step][exposure]["passed"]}
+                               "controls": {name: cells[step][exposure]["methods"][name]["hits"]
+                                            for name in ("random_global", "random_2hop")},
+                               "passed": gates["cells"][step][exposure]["percent_gate"]["passed"]}
                     for exposure in ATTACK_EXPOSURES} for step in STEPS}
-    return {"kind": inputs.kind, "seed": inputs.seed, "threshold": threshold, "matches": match, "stop": stop,
-            "result": "pass" if stop is not None else "fail", "cells": table, "seconds": clock.seconds}
+    return {"kind": inputs.kind, "seed": inputs.seed, "threshold": threshold, "matches": match, "stop": gates["stop"],
+            "result": gates["result"], "cells": table, "seconds": clock.seconds}
 
 
 CHECKS = {"nhay_cam": check_nhay_cam, "che_het": check_che_het}

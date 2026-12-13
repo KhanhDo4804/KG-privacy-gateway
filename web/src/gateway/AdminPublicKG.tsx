@@ -55,8 +55,8 @@ export default function AdminPublicKG() {
 
   return (
     <AdminLayout current="/admin/public-kg">
-      <div className="gw-row" style={{ alignItems: "flex-end", gap: 16 }}>
-        <div className="gw-stack" style={{ flex: 1, minWidth: 300, gap: 6 }}>
+      <div className="gw-admin-heading">
+        <div className="gw-stack gw-admin-heading-copy">
           <h1 className="gw-h1">KG công khai</h1>
           <p className="gw-muted" style={{ maxWidth: 760 }}>Những gì người ngoài có thể biết về nhân viên. Bảo vệ dữ liệu quản lý một bản dùng chung; mọi lần kiểm định dữ liệu che hết đều gộp với bản này, người dùng không phải thu thập gì.</p>
         </div>

@@ -12,6 +12,7 @@ def main(argv=None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("setup-local", "start-local", "stop-local", "migrate", "status"):
         commands.add_parser(name)
+    commands.add_parser("import-gateway", aliases=["migrate-gateway"], help="Nhập dữ liệu cũ vào Gateway đã tạo bằng SQL")
     for name in ("import", "verify"):
         command = commands.add_parser(name)
         command.add_argument("--dataset", choices=("all", "fb15k_237"), default="all")
@@ -27,6 +28,13 @@ def main(argv=None) -> int:
             from .local import stop_local
             stop_local()
             result = {"status": "stopped"}
+        elif args.command in ("import-gateway", "migrate-gateway"):
+            from .gateway import GatewayStorageError, import_gateway
+            try:
+                result = {"status": "imported", **import_gateway()}
+            except GatewayStorageError as error:
+                print(str(error), file=sys.stderr)
+                return 1
         else:
             settings = Settings.from_env()
             settings.require_database(admin=args.command in ("migrate", "import", "purge-company-x"))
