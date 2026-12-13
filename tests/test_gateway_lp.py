@@ -279,7 +279,7 @@ class RequestAPI(unittest.TestCase):
         self.assertEqual(reopened["audit_result"]["metrics"]["checks"]["relative_error"], "khong_ap_dung")
         self.assertEqual(self.user.post(f"/api/gateway/runs/{identifier}/fix").json()["result"], "Đạt")
         self.assertEqual(submit(self.user).status_code, 200)
-        self.assertIn("Knowledge Graph công khai", submit(self.user, kind="che_het").text)
+        self.assertIn("Fix trực tiếp", submit(self.user, kind="che_het").text)
 
     def _held_draft(self):
         """Submit while the provider is slow; returns the request path and the event that lets it answer."""

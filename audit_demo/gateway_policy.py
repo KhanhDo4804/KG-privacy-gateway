@@ -1,12 +1,9 @@
-"""Approved Gateway policy (trusted zone): fully masked threshold and relation table per kind, with a version.
+"""Versioned Gateway relation policies kept in the trusted zone.
 
-Files: `data/private/gateway_policy/policy.json` (threshold, version, who changed it and when) and
-`data/private/gateway_policy/<kind>/quan_he.csv` (the five policy columns). The admin may change the threshold
-(only 0 < t ≤ 0.09) and, per relation, `loai`. The node types and the forward direction are read-only because they
-describe the export format. `nguoi_ngoai_biet` is read-only too: no gate reads it (the two-key gate uses `loai`,
-`chieu_xuoi` and the node types; the fully masked gate uses the public KG built on the server), so editing it would
-look like a policy choice while changing nothing. Every change raises the version by one.
+The admin edits relation labels and approves additions. Node types and forward direction describe the export format.
 """
+
+
 from __future__ import annotations
 
 import csv
@@ -20,7 +17,6 @@ import threading
 from tempfile import NamedTemporaryFile
 
 from risk_engine.export_gateway import CATALOG, HEADER, KINDS, ORDINARY, SENSITIVE, parse_relations
-from risk_engine.full_mask_ladder import PERCENT_THRESHOLD
 from risk_engine.policy_schema import IDENTIFIER
 
 HR_DOMAIN = "nhan_su"
@@ -46,8 +42,7 @@ class DomainPolicy:
 
 EDITABLE = {"loai": (ORDINARY, SENSITIVE, CATALOG)}
 READ_ONLY_NOTE = {
-    "nguoi_ngoai_biet": "Cột nguoi_ngoai_biet chỉ để xem: mô tả kênh công khai; KG demo dựng sẵn theo mô hình kênh, "
-                        "chưa đổi theo cột này.",
+    "nguoi_ngoai_biet": "Cột nguoi_ngoai_biet chỉ để xem.",
 }
 
 
@@ -79,9 +74,6 @@ class PolicyStore:
     def version(self) -> int:
         return int(self._meta().get("version", 1))
 
-    def threshold(self) -> float:
-        return self._meta().get("full_mask_threshold", PERCENT_THRESHOLD)
-
     def approved(self, kind: str) -> bytes | None:
         path = self.folder / kind / "quan_he.csv"
         return path.read_bytes() if path.is_file() else None
@@ -104,8 +96,7 @@ class PolicyStore:
         if name == HR_DOMAIN:
             with self._lock:
                 content = self.approved(kind)
-                threshold = self.threshold() if kind == "che_het" else None
-                return DomainPolicy(name, self.version(), threshold, content) if content is not None else None
+                return DomainPolicy(name, self.version(), None, content) if content is not None else None
         if kind != "nhay_cam" or not IDENTIFIER.fullmatch(name):
             return None
         paths = [path for path in (self.folder / "domains" / name).glob("*.json") if path.stem.isdecimal()]
@@ -119,7 +110,60 @@ class PolicyStore:
         choices = (self.domain(name, kind) for name in self.domain_names())
         return [policy for policy in choices if policy is not None and relations <= policy.rows.keys()]
 
+    def overlaps(self, kind: str, relations: set[str]) -> list[dict]:
+        """How many of an upload's relations each approved domain already has, most first. Domains with none are left out."""
+        found = []
+        for name in self.domain_names():
+            policy = self.domain(name, kind)
+            shared = len(relations & policy.rows.keys()) if policy else 0
+            if shared:
+                found.append({"mien": name, "policy_version": policy.version, "trung": shared, "tong": len(relations)})
+        return sorted(found, key=lambda row: -row["trung"])
+
+    def added(self, name: str) -> dict[str, int]:
+        """The version that added each relation of a two-key policy, for those added after its first version."""
+        if name == HR_DOMAIN:
+            return self._meta().get("added", {}).get("nhay_cam", {})
+        paths = sorted((path for path in (self.folder / "domains" / name).glob("*.json") if path.stem.isdecimal()),
+                       key=lambda path: int(path.stem))
+        first = {}
+        for path in paths:
+            for row in json.loads(path.read_bytes())["relations"]:
+                first.setdefault(row["quan_he"], int(path.stem))
+        return {relation: version for relation, version in first.items() if version != int(paths[0].stem)}
+
+    def _save(self, meta: dict, tables: dict[str, bytes], account: str, **values) -> None:
+        """Write the changed HR tables, then `policy.json` with the next version. The caller holds the lock."""
+        for kind, content in tables.items():
+            path = self.folder / kind / "quan_he.csv"
+            temporary = path.with_suffix(".csv.tmp")
+            temporary.write_bytes(content)
+            temporary.replace(path)
+        meta.update({"version": int(meta.get("version", 1)) + 1, **values,
+                     "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "updated_by": account})
+        meta["quan_he_sha256"] = {kind: sha256(self.approved(kind) or b"").hexdigest() for kind in KINDS}
+        temporary = self.folder / "policy.json.tmp"
+        temporary.write_text(json.dumps(meta, ensure_ascii=False, sort_keys=True, indent=2), encoding="utf-8")
+        temporary.replace(self.folder / "policy.json")
+
+    def _extend_hr(self, policy: DomainPolicy, actor: str) -> None:
+        with self._lock:
+            meta = self._meta()
+            current = parse_relations(self.approved("nhay_cam"))
+            if policy.content == self.approved("nhay_cam"):
+                return
+            if policy.version != int(meta.get("version", 1)) + 1:
+                raise PolicyError("Chính sách miền vừa thay đổi. Hãy tải lại yêu cầu.", 409)
+            if any(policy.rows.get(name) != row for name, row in current.items()):
+                raise PolicyError("Bổ sung quan hệ không được đổi các quan hệ đã duyệt của miền.")
+            added = meta.get("added", {})
+            fresh = dict.fromkeys(sorted(policy.rows.keys() - current.keys()), policy.version)
+            self._save(meta, {"nhay_cam": policy.content}, actor,
+                       added={**added, "nhay_cam": {**added.get("nhay_cam", {}), **fresh}})
+
     def publish(self, policy: DomainPolicy, actor: str, request_id: str) -> None:
+        if policy.name == HR_DOMAIN:
+            return self._extend_hr(policy, actor)
         folder = self.folder / "domains" / policy.name
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"{policy.version}.json"
@@ -139,12 +183,11 @@ class PolicyStore:
     def read(self) -> dict:
         meta = self._meta()
         return {"version": int(meta.get("version", 1)),
-                "threshold": meta.get("full_mask_threshold", PERCENT_THRESHOLD), "threshold_max": PERCENT_THRESHOLD,
                 "updated_at": meta.get("updated_at", meta.get("decided")), "updated_by": meta.get("updated_by"),
                 "editable": {column: list(values) for column, values in EDITABLE.items()},
                 "relations": {kind: self.rows(kind) for kind in KINDS}}
 
-    def update(self, base_version: int, threshold, relations: dict | None, account: str) -> tuple[dict, list[dict]]:
+    def update(self, base_version: int, relations: dict | None, account: str) -> tuple[dict, list[dict]]:
         """Apply the admin's edits; returns the new policy and the changes (old → new). No change keeps the version."""
         with self._lock:
             meta = self._meta()
@@ -152,13 +195,6 @@ class PolicyStore:
             if base_version != current:
                 raise PolicyError(f"Chính sách đã đổi sang phiên bản {current} trong lúc bạn sửa. Tải lại rồi sửa tiếp.", 409)
             changes = []
-            old_threshold = meta.get("full_mask_threshold", PERCENT_THRESHOLD)
-            if threshold is not None:
-                if isinstance(threshold, bool) or not isinstance(threshold, (int, float)) or not 0 < threshold <= PERCENT_THRESHOLD:
-                    raise PolicyError("Ngưỡng bản che hết phải lớn hơn 0 và không vượt 9%.")
-                if float(threshold) != float(old_threshold):
-                    changes.append({"field": "threshold", "old": old_threshold, "new": float(threshold),
-                                    "text": f"Ngưỡng bản che hết {_pct(old_threshold)} → {_pct(threshold)}"})
             tables = {}
             for kind, edits in (relations or {}).items():
                 if kind not in KINDS or not isinstance(edits, list):
@@ -201,17 +237,7 @@ class PolicyStore:
                     tables[kind] = content
             if not changes:
                 return self.read(), []
-            for kind, content in tables.items():
-                path = self.folder / kind / "quan_he.csv"
-                temporary = path.with_suffix(".csv.tmp")
-                temporary.write_bytes(content)
-                temporary.replace(path)
-            meta.update({"version": current + 1, "full_mask_threshold": float(threshold) if threshold is not None else old_threshold,
-                         "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "updated_by": account})
-            meta["quan_he_sha256"] = {kind: sha256(self.approved(kind) or b"").hexdigest() for kind in KINDS}
-            temporary = self.folder / "policy.json.tmp"
-            temporary.write_text(json.dumps(meta, ensure_ascii=False, sort_keys=True, indent=2), encoding="utf-8")
-            temporary.replace(self.folder / "policy.json")
+            self._save(meta, tables, account)
             return self.read(), changes
 
 

@@ -1,4 +1,4 @@
-"""Sinh dữ liệu mô phỏng Công ty Minh Hòa v3."""
+"""Sinh dữ liệu mô phỏng Công ty."""
 import argparse
 import json
 

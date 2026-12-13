@@ -6,19 +6,10 @@ import { TWO_KEY_MAX_MEDIAN_ERROR_PERCENT, TWO_KEY_MIN_RETAINED_PERCENT, pct } f
 const number = (value: number) => value.toLocaleString("vi-VN");
 const STEP_LABELS: Record<string, string> = {
   relabel: "Đưa thông tin thường về hồ sơ có tên",
-  generalize: "Giảm độ chi tiết",
-  rare_values: "Bỏ chi tiết hiếm",
 };
 
 function reasonsToReview(result: RunResult) {
   const { metrics } = result;
-  if (result.kind === "che_het") {
-    return [
-      metrics.wilson_95[1] > metrics.threshold && "Tỷ lệ đoán đúng sau khi tính phần dự phòng vượt mức cho phép.",
-      metrics.queries.lost > 0 && `Có ${number(metrics.queries.lost)} câu hỏi thống kê không còn trả lời được.`,
-    ].filter((reason) => typeof reason === "string");
-  }
-
   const { checks, violations, schema_flags, named_sensitive_facts = 0, retained_ordinary_fraction, median_relative_error } = metrics;
   return [
     named_sensitive_facts > 0 &&
@@ -39,8 +30,7 @@ function reasonsToReview(result: RunResult) {
 export default function AuditSummary({ audit, fixed, children }: { audit: RunResult; fixed: RunResult | null; children: ReactNode }) {
   const result = fixed ?? audit;
   const { metrics } = result;
-  const fullyMasked = result.kind === "che_het";
-  const sharedFieldsMessage = fullyMasked ? "Trùng thông tin về" : "Gán nhầm sang phần nhạy cảm ở các mục";
+  const sharedFieldsMessage = "Gán nhầm sang phần nhạy cảm ở các mục";
   const reasons = result.passed ? [] : reasonsToReview(result);
   const steps = fixed?.steps ?? [];
   const multipleSteps = steps.length > 1;
@@ -70,11 +60,7 @@ export default function AuditSummary({ audit, fixed, children }: { audit: RunRes
           <progress className="gw-audit-meter" aria-label="Tỷ lệ đoán đúng" max={1} value={metrics.rate} />
           <p>Trong lần thử, Gateway đoán đúng danh tính của <strong>{number(metrics.hits)} trên {number(metrics.subjects)} người</strong>.</p>
           {fixed && <p className="gw-muted">Trước khi sửa, Gateway đoán đúng {number(audit.metrics.hits)} trên {number(audit.metrics.subjects)} người.</p>}
-          {fullyMasked ? (
-            <p className="gw-muted">Kết quả đoán có thể dao động. Gateway tính thêm phần dự phòng rồi dùng mức <strong>{pct(metrics.wilson_95[1])}</strong> để so với giới hạn <strong>{pct(metrics.threshold)}</strong>.</p>
-          ) : (
-            <p className="gw-muted">Kết quả thử đoán chỉ dùng để tham khảo đối với bản chỉ che nhạy cảm.</p>
-          )}
+          <p className="gw-muted">Kết quả thử đoán chỉ dùng để tham khảo đối với bản chỉ che nhạy cảm.</p>
           <details className="gw-audit-details">
             <summary>Xem cách Gateway đoán</summary>
             <p>Gateway thử nhiều cách đoán dựa vào mối liên hệ giữa các thông tin. Số người đoán đúng ở trên là kết quả của cách đoán đúng nhiều nhất.</p>

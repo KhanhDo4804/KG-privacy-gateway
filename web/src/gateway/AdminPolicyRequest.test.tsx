@@ -22,6 +22,12 @@ const DETAIL: PolicyRequestDetail = {
   draft: { rows: ROWS, meta: { status: "ok", provider: "test", model: "test-model", served_model: "test-model", ly_do: null, prompt_version: "lp-policy-v2" } },
 };
 
+const SUPPLEMENT: PolicyRequestDetail = {
+  ...DETAIL, overlaps: [{ mien: "nhan_su", policy_version: 3, trung: 1, tong: 2 }],
+  choice: { kieu: "bo_sung", mien: "nhan_su", policy_version: 3, tu_dong: true },
+  rows: [{ ...row("ky_nang", "thuong", []), loai_de_xuat: null, khoa: true }, row("nhom_mau", "nhay_cam", [])],
+};
+
 type Call = { path: string; method: string; body: unknown };
 function serve(answer: (call: Call) => { status?: number; body: unknown } | undefined) {
   const calls: Call[] = [];
@@ -149,12 +155,85 @@ describe("Màn duyệt yêu cầu chính sách", () => {
     expect(calls.filter((call) => call.method !== "GET")).toEqual([{ path: `${URL_BASE}/approve`, method: "POST", body: { mien: "nhan_su" } }]);
   });
 
+  it("bổ sung vào miền đã có: khối đối chiếu, dòng khóa, duyệt theo phiên bản đang xem", async () => {
+    const calls = serve(({ path }) => {
+      if (path === URL_BASE) return { body: SUPPLEMENT };
+      if (path === `${URL_BASE}/approve`) return { body: { ...SUPPLEMENT, status: "da_kiem_dinh", mien: "nhan_su", policy_version: 4, added: ["nhom_mau"] } };
+    });
+    render(<AdminPolicyRequest />);
+    const compare = within(await screen.findByRole("region", { name: "Đối chiếu với miền đã có" }));
+    expect(compare.getByText("Trùng 1/2 quan hệ với Nhân sự (phiên bản 3)").closest(".gw-choice")?.getAttribute("data-current")).toBe("true");
+    expect(compare.getByText(/Đang áp dụng: Bổ sung vào Nhân sự/)).toBeTruthy();
+    expect(compare.queryByRole("button", { name: "Bổ sung vào Nhân sự" })).toBeNull();
+    const table = within(screen.getByRole("table", { name: "Bảng chính sách nháp" }));
+    expect(table.getAllByRole("rowheader")[0].textContent).toContain("nhom_mau");
+    const locked = table.getByRole("rowheader", { name: /ky_nang/ }).closest("tr")!;
+    expect(locked.textContent).toContain("Đã duyệt, phiên bản 3");
+    expect(locked.querySelector("svg")).toBeTruthy();
+    expect(locked.querySelectorAll("select, input")).toHaveLength(0);
+    expect(screen.getByLabelText("Loại của nhom_mau")).toHaveProperty("disabled", false);
+    expect(table.queryByRole("columnheader", { name: /Nhãn ở miền/ })).toBeNull();
+    expect(screen.queryByLabelText("Tên miền")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Duyệt và kiểm định" }));
+    await screen.findByRole("link", { name: "Xem kết quả kiểm định" });
+    expect(calls.filter((call) => call.method !== "GET")).toEqual([
+      { path: `${URL_BASE}/approve`, method: "POST", body: { mien: "nhan_su", policy_version: 3 } }]);
+  });
+
+  it("đổi lựa chọn thì hỏi lại; miền mới có cột tham khảo và cờ khác miền", async () => {
+    const calls = serve(({ path }) => {
+      if (path === URL_BASE) return { body: SUPPLEMENT };
+      if (path === `${URL_BASE}/choice`) return { body: { ...SUPPLEMENT, reruns_remaining: 1, choice: { kieu: "mien_moi", mien: null, policy_version: null, tu_dong: false },
+        rows: [{ ...row("ky_nang", "nhay_cam", ["Khác miền Nhân sự"]), nhan_tham_khao: [{ mien: "nhan_su", loai: "thuong" }] }, { ...row("nhom_mau", "nhay_cam", []), nhan_tham_khao: [] }] } };
+    });
+    render(<AdminPolicyRequest />);
+    fireEvent.click(await screen.findByRole("button", { name: "Tạo miền mới" }));
+    const dialog = within(screen.getByRole("alertdialog", { name: "Xác nhận đổi lựa chọn" }));
+    expect(dialog.getByText(/dùng 1 trong 2 lượt còn lại/)).toBeTruthy();
+    fireEvent.click(dialog.getByRole("button", { name: "Giữ lựa chọn hiện tại" }));
+    expect(calls.some((call) => call.method === "POST")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Tạo miền mới" }));
+    fireEvent.click(screen.getByRole("button", { name: "Đổi và soạn lại" }));
+    expect(await screen.findByText("Đang áp dụng: Tạo miền mới")).toBeTruthy();
+    expect(calls.filter((call) => call.method === "POST").map((call) => call.body)).toEqual([{ kieu: "mien_moi", mien: null }]);
+    const table = within(screen.getByRole("table", { name: "Bảng chính sách nháp" }));
+    expect(table.getByRole("columnheader", { name: "Nhãn ở miền Nhân sự" })).toBeTruthy();
+    const flagged = table.getByText("Khác miền Nhân sự").closest("tr")!;
+    expect(flagged.dataset.flagged).toBe("true");
+    expect(flagged.querySelector("td:last-child")?.textContent).toBe("Thường");
+    expect(table.getByRole("rowheader", { name: /nhom_mau/ }).closest("tr")!.querySelector("td:last-child")?.textContent).toBe("—");
+    fireEvent.change(screen.getByLabelText("Tên miền"), { target: { value: "nhan_su" } });
+    expect(screen.getByText(/Miền này đã có và trùng quan hệ/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Duyệt và kiểm định" })).toHaveProperty("disabled", true);
+  });
+
+  it("chờ chọn miền: chưa có bảng, chọn lần đầu không hỏi lại, đang soạn thì khóa nút", async () => {
+    const waiting = { ...SUPPLEMENT, status: "cho_chon_mien", choice: null, rows: [], draft: null, attempts: 0, reruns_remaining: 3,
+      overlaps: [...SUPPLEMENT.overlaps!, { mien: "truong_hoc", policy_version: 1, trung: 1, tong: 2 }] };
+    const calls = serve(({ path }) => {
+      if (path === URL_BASE) return { body: waiting };
+      if (path === `${URL_BASE}/choice`) return { body: { ...waiting, status: "dang_soan_nhap", reruns_remaining: 0, rows: SUPPLEMENT.rows, choice: SUPPLEMENT.choice } };
+    });
+    render(<AdminPolicyRequest />);
+    expect(await screen.findByText("Chờ admin chọn miền")).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Duyệt và kiểm định" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Bổ sung vào truong_hoc" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Bổ sung vào Nhân sự" }));
+    expect(await screen.findByText(/LLM đang soạn nháp từ/)).toBeTruthy();
+    expect(calls.filter((call) => call.method === "POST").map((call) => call.body)).toEqual([{ kieu: "bo_sung", mien: "nhan_su" }]);
+    expect(screen.getByText("Đang soạn nháp")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tạo miền mới" })).toHaveProperty("disabled", true);
+  });
+
   it("danh sách yêu cầu có liên kết tới từng yêu cầu", async () => {
     window.history.pushState({}, "", "/admin/policy-request");
-    serve(({ path }) => (path === "/api/gateway/admin/policy-requests" ? { body: { pending: 1, drafting: 0, requests: [DETAIL] } } : undefined));
+    serve(({ path }) => (path === "/api/gateway/admin/policy-requests" ? { body: { pending: 1, drafting: 0, requests: [DETAIL, { ...SUPPLEMENT, run_id: "req-2" },
+      { ...DETAIL, run_id: "req-3", choice: { kieu: "mien_moi", mien: null, policy_version: null, tu_dong: true } }] } } : undefined));
     render(<AdminPolicyRequest />);
     const table = within(await screen.findByRole("table", { name: "Các yêu cầu chính sách" }));
-    expect(table.getByText("Chờ duyệt chính sách")).toBeTruthy();
-    expect(table.getByRole("link", { name: "Mở" }).getAttribute("href")).toBe("/admin/policy-request?id=req-1");
+    expect(table.getAllByText("Chờ duyệt chính sách")).toHaveLength(3);
+    for (const type of ["Chờ chọn", "Bổ sung vào Nhân sự", "Miền mới"]) expect(table.getByText(type)).toBeTruthy();
+    expect(table.getAllByRole("link", { name: "Mở" })[0].getAttribute("href")).toBe("/admin/policy-request?id=req-1");
   });
 });

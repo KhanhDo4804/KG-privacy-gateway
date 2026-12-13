@@ -40,7 +40,7 @@ class ResetDemo(unittest.TestCase):
             "gateway_runs", "gateway_log.jsonl", "gateway_policy/policy.json",
             "gateway_policy/che_het/quan_he.csv", "gateway_policy/nhay_cam/quan_he.csv"])
         self.assertEqual([item["detail"] for item in result["moved"][:3]],
-                         ["2 lần kiểm định", "3 dòng nhật ký", "phiên bản 4, ngưỡng 0.05"])
+                         ["2 lần kiểm định", "3 dòng nhật ký", "phiên bản 4"])
         # Nothing deleted: every old file is in the archive, byte for byte.
         for relative, content in self.before.items():
             self.assertEqual((archive / relative).read_bytes(), content, relative)
@@ -49,7 +49,8 @@ class ResetDemo(unittest.TestCase):
         self.assertFalse((self.private / "gateway_log.jsonl").exists())
 
         meta = json.loads((self.private / "gateway_policy" / "policy.json").read_bytes())
-        self.assertEqual((meta["version"], meta["full_mask_threshold"]), (1, 0.09))
+        self.assertEqual(meta["version"], 1)
+        self.assertNotIn("full_mask_threshold", meta)
         self.assertEqual((self.private / "gateway_policy" / "nhay_cam" / "quan_he.csv").read_bytes(),
                          export_gateway.bundle(SEED, "nhay_cam", version="v3_3")["quan_he.csv"])
         self.assertEqual((self.private / "gateway_policy" / "che_het" / "quan_he.csv").read_bytes(),
@@ -65,7 +66,7 @@ class ResetDemo(unittest.TestCase):
         self.assertTrue(again["archive"].endswith("20261212T093000Z-2"))
         self.assertEqual([item["from"] for item in again["moved"]], [
             "gateway_policy/policy.json", "gateway_policy/che_het/quan_he.csv", "gateway_policy/nhay_cam/quan_he.csv"])
-        self.assertEqual(again["moved"][0]["detail"], "phiên bản 1, ngưỡng 0.09")
+        self.assertEqual(again["moved"][0]["detail"], "phiên bản 1")
 
 
 if __name__ == "__main__":

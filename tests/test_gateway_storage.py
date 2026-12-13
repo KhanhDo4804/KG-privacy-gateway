@@ -1,5 +1,6 @@
 """Opt-in PostgreSQL integration using a fresh database and runtime role."""
 
+from tests.test_gateway_api import low_utility_draft
 import json
 import os
 from pathlib import Path
@@ -65,9 +66,7 @@ class GatewayPostgres(unittest.TestCase):
         legacy = app_for(root)
         employee = signed_in(legacy)
         admin = signed_in(app_for(root), ADMIN)
-        self.assertEqual(admin.put("/api/gateway/admin/policy", json={"version": 1, "threshold": .05}).status_code, 200)
-        full = export_gateway.bundle(SEED, "che_het")
-        audited = upload(employee, "che_het", full).json()
+        audited = upload(employee, "nhay_cam", low_utility_draft()).json()
         path = f"/api/gateway/runs/{audited['run_id']}"
         self.assertEqual(employee.post(f"{path}/fix").json()["result"], "Chưa đạt")
         self.assertEqual(employee.post(f"{path}/exception", json={"reason": "Cần gửi bản thử cho kiểm toán."}).json()["status"], "pending")

@@ -357,8 +357,25 @@ def parse_inputs(files: dict[str, bytes], kind: str, *, seed: int, corpus: str,
         suffix = f": {', '.join(unknown[:5])}" if all(re.fullmatch(r"[a-z0-9_]+", relation) for relation in unknown[:5]) else ""
         raise ValueError(f"kg_goc.tsv có quan hệ không có trong quan_he.csv{suffix}.")
     mapping = parse_mapping(files["anh_xa.tsv"])
-    people = set(mapping.values())
-    nodes = {key: {"id": key, "label": key, "type": PERSON, "key_role": "masked"} for key in mapping}
+    release = parse_release(draft, mapping, relations, kind, person_type, redact_private)
+    return GatewayInputs(kind, seed, corpus, release, original, mapping, relations,
+                         (two_key or DEFAULT_TWO_KEY) if kind == "nhay_cam" else None)
+
+
+def parse_release(draft: list[tuple], mapping: dict[str, str] | None, relations: dict[str, dict], kind: str,
+                  person_type: str = PERSON, redact_private: bool = True, *,
+                  generalized_tails: dict[tuple[str, str], str] | None = None) -> dict:
+    """Validate and type the draft independently of the original graph."""
+    if not draft:
+        raise ValueError("ban_nhap.tsv trống.")
+    if mapping is None:
+        if kind != "che_het":
+            raise ValueError("Thiếu bảng ánh xạ cho bản chỉ che nhạy cảm.")
+        masked = {key for head, _, tail in draft for key in (head, tail) if re.fullmatch(r"ANO_[0-9]+", key)}
+        people = set()
+    else:
+        masked, people = set(mapping), set(mapping.values())
+    nodes = {key: {"id": key, "label": key, "type": PERSON, "key_role": "masked"} for key in masked}
     if kind == "nhay_cam":
         nodes.update({key: {"id": key, "label": key, "type": PERSON, "key_role": "identified"} for key in people})
     types = dict.fromkeys(nodes, PERSON)
@@ -367,27 +384,28 @@ def parse_inputs(files: dict[str, bytes], kind: str, *, seed: int, corpus: str,
         if relation not in relations:
             subject = f"Quan hệ {relation}" if re.fullmatch(r"[a-z0-9_]+", relation) else "Có quan hệ"
             raise ValueError(f"{subject} trong bản nháp không có trong quan_he.csv.")
-        for key, node_type in ((head, relations[relation]["kieu_dau"]), (tail, relations[relation]["kieu_duoi"])):
+        tail_type = relations[relation]["kieu_duoi"]
+        if generalized_tails:
+            tail_type = generalized_tails.get((relation, tail), tail_type)
+        for key, node_type in ((head, relations[relation]["kieu_dau"]), (tail, tail_type)):
             if node_type == person_type:
                 node_type = PERSON
-            if kind == "che_het" and (key in people or (node_type == PERSON and key not in mapping)):
+            if kind == "che_het" and (key in people or (node_type == PERSON and key not in masked)):
                 raise ValueError("File không khớp loại dữ liệu: bản che hết chỉ dùng mã ANO_ cho nhân viên "
                                  f"(dòng {number}, quan hệ {relation}).")
-            if key.startswith(MASKED_PREFIX) and key not in mapping:
+            if key.startswith(MASKED_PREFIX) and key not in masked:
                 if not re.fullmatch(r"ANO_[0-9]+", key):
                     raise ValueError("Bản nháp có mã ẩn danh sai định dạng.")
                 shown = f"Mã ẩn danh ở dòng {number}" if redact_private else key
                 raise ValueError(f"{shown} trong bản nháp không có trong anh_xa.tsv.")
-            role = "masked" if key in mapping else "identified" if key in people else "value"
+            role = "masked" if key in masked else "identified" if key in people else "value"
             if role == "identified":
                 named += 1
             check_node_type(types, key, node_type, relation, "bản nháp")
             nodes.setdefault(key, {"id": key, "label": key, "type": node_type, "key_role": role})
     if kind == "nhay_cam" and not named:
         raise ValueError("File không khớp loại dữ liệu: bản chỉ che nhạy cảm phải có khóa tên.")
-    release = {"nodes": [nodes[key] for key in sorted(nodes)], "triples": sorted(draft)}
-    return GatewayInputs(kind, seed, corpus, release, original, mapping, relations,
-                         (two_key or DEFAULT_TWO_KEY) if kind == "nhay_cam" else None)
+    return {"nodes": [nodes[key] for key in sorted(nodes)], "triples": sorted(draft)}
 
 
 def read_inputs(folder: Path) -> GatewayInputs:

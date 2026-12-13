@@ -5,6 +5,8 @@
 Once a real run has used this version, any change to the content needs a new PROMPT_VERSION.
 """
 PROMPT_VERSION = "lp-policy-v2"
+# Used when a request adds relations to an approved domain: v2 plus SUPPLEMENT and the list of relations to draft.
+SUPPLEMENT_VERSION = "lp-policy-v3-bo-sung"
 SENSITIVE_CATEGORIES = (
     "a) Dữ liệu tiết lộ nguồn gốc chủng tộc, nguồn gốc dân tộc;",
     "b) Quan điểm về chính trị, tôn giáo, tín ngưỡng;",
@@ -43,4 +45,9 @@ SYSTEM = (
     "Ghi đúng điều lời mô tả nói, kể cả khi khác loai bạn đề xuất. "
     "trich_mo_ta là đoạn trích nguyên văn làm căn cứ cho mo_ta_noi, để rỗng nếu khong_nhac.\n"
     "Nếu không chắc, dùng chac_chan=thap."
+)
+SUPPLEMENT = (
+    "\nYêu cầu này chỉ bổ sung một số quan hệ; các quan hệ khác của bộ file đã có chính sách được duyệt. "
+    "Chỉ trả mục cho các quan hệ trong danh sách cần soạn nháp ở cuối, đúng một mục mỗi quan hệ. "
+    "Thống kê của các quan hệ còn lại chỉ là bối cảnh."
 )

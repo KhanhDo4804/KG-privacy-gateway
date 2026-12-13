@@ -2,6 +2,10 @@
 
 Bắt đầu ngày 13/12/2026. Đặc tả: [`docs/TASK_LLM_POLICY.md`](../../docs/TASK_LLM_POLICY.md).
 
+## Cập nhật luồng che hết
+
+Bản che hết trên Gateway hiện chỉ cần `ban_nhap.tsv` để Fix. Nhân viên có thể đính kèm `kg_cong_khai.tsv` để lọc giá trị hiếm sau tổng quát hóa. Những số liệu kiểm định che hết trong các lần bàn giao bên dưới thuộc phiên bản cũ. Hợp đồng API hiện hành ở mục 6 của `docs/GATEWAY_APP.md`.
+
 ## Trạng thái
 
 | Bước (mục 13 của đặc tả) | Trạng thái |
@@ -11,8 +15,9 @@ Bắt đầu ngày 13/12/2026. Đặc tả: [`docs/TASK_LLM_POLICY.md`](../../do
 | Backend | Đã có API gửi, duyệt và kiểm định theo miền |
 | Giao diện (mục 9) | Xong, xem mục "Giao diện" |
 | Rà lại backend, prompt `lp-policy-v2` | Xong, xem mục "Rà lại phần backend" và "Prompt lp-policy-v2" |
-| Kiểm tra giới hạn token và thời gian | Lệnh đã viết sẵn. Kết quả `pending`, chờ người dùng chạy |
-| Thí nghiệm (mục 10) | Ba điều kiện (a), (b), (c) đã đặt trước. Kết quả `pending`, chờ người dùng chạy |
+| Kiểm tra giới hạn token và thời gian | Đạt, gọi thật một lần ngày 13/12/2026 |
+| Thí nghiệm (mục 10) | Xong, 15/15 lượt ngày 13/12/2026. Xem mục "Kết quả thí nghiệm" |
+| Bổ sung quan hệ vào miền đã có | Xong phần code và kiểm thử với LLM mock, xem mục cuối. Prompt `lp-policy-v3-bo-sung` chưa gọi LLM thật: `pending` |
 
 ## Bước 0: provider và kiểm tra khả năng
 
@@ -233,17 +238,18 @@ không trả triple, bảng ánh xạ, đáp án hoặc phản hồi LLM thô.
 
 | Phương thức và đường dẫn | Dữ liệu gửi | Phản hồi thành công |
 |---|---|---|
-| `POST /audit` | Multipart `kind`, `ban_nhap`, `kg_goc`, `anh_xa`, `description` | 200 như kết quả Kiểm định hiện tại, thêm `mien`, `policy_version`; hoặc 202 `{status, request}`, trả về ngay với `dang_soan_nhap` (cần LLM) hoặc `cho_duyet` (chỉ cần chọn miền). Máy khách cũ chưa gửi trường `description` đi qua luồng Nhân sự cũ. Gửi chuỗi rỗng để dùng luồng khớp miền mà chưa có mô tả. |
+| `POST /audit` | Multipart `kind`, `ban_nhap`, `kg_goc`, `anh_xa`, `description` | 200 như kết quả Kiểm định hiện tại, thêm `mien`, `policy_version`; hoặc 202 `{status, request}`, trả về ngay với `dang_soan_nhap` (cần LLM), `cho_chon_mien` (trùng quan hệ với nhiều miền, admin phải chọn) hoặc `cho_duyet` (khớp trọn nhiều miền, chỉ cần chọn miền). Máy khách cũ chưa gửi trường `description` đi qua luồng Nhân sự cũ. Gửi chuỗi rỗng để dùng luồng khớp miền mà chưa có mô tả. |
 | `GET /runs` | Không có | `{runs, total, policy_requests}`. `runs` chỉ gồm lần đã kiểm định. `policy_requests` có tối đa 100 yêu cầu gần nhất theo thời điểm gửi hoặc quyết định. Dùng mục này để hiện thông báo khi đăng nhập lại. |
 | `GET /runs/{id}` | Không có | `{policy_request}` khi đang soạn, chờ hoặc bị từ chối. Lần đã kiểm định trả cấu trúc cũ thêm `mien` và phiên bản miền. |
-| `GET /admin/policy-requests` | Không có | `{pending, drafting, requests}` (`pending` gồm cả `loi_soan_nhap`), danh sách tóm tắt kèm `account`, `account_name`. |
-| `GET /admin/policy-requests/{id}` | Không có | Chi tiết yêu cầu, mô tả, thống kê, đề xuất đã kiểm tra, bảng đang sửa, các cờ, `account_name`, `draft_started_at`, `reruns_remaining`. |
+| `GET /admin/policy-requests` | Không có | `{pending, drafting, requests}` (`pending` gồm cả `loi_soan_nhap`, `cho_chon_mien`), danh sách tóm tắt kèm `account`, `account_name`, `choice`. |
+| `GET /admin/policy-requests/{id}` | Không có | Chi tiết yêu cầu, mô tả, thống kê, đề xuất đã kiểm tra, bảng đang sửa, các cờ, `account_name`, `draft_started_at`, `reruns_remaining`, `overlaps`, `choice`, `added`. |
+| `POST /admin/policy-requests/{id}/choice` | `{kieu: "bo_sung", mien}` hoặc `{kieu: "mien_moi"}` | Chi tiết yêu cầu theo lựa chọn mới, LLM soạn lại ở nền. Xem mục "Bổ sung quan hệ vào miền đã có". |
 | `POST /admin/policy-requests/{id}/draft` | Không có | Trả về ngay với `status: "dang_soan_nhap"`; hỏi lại endpoint chi tiết để biết khi nào xong. 409 khi đang có lượt soạn, hết lượt, yêu cầu đã được xử lý hoặc chỉ cần chọn miền. |
 | `PUT /admin/policy-requests/{id}/relations` | `{relations: [{quan_he, loai?, kieu_dau?, kieu_duoi?, chieu_xuoi?}]}` | Chi tiết và cờ đã cập nhật. Gửi `chieu_xuoi: ""` để đặt quan hệ theo chiều xuôi. |
-| `POST /admin/policy-requests/{id}/approve` | `{mien}` | Chi tiết có `status: "da_kiem_dinh"` và phiên bản. Yêu cầu có `choices` chỉ nhận một miền trong danh sách. Khi thiếu chính sách, dùng định danh miền mới hoặc miền đã tạo trước đó. 422 nếu bảng chính sách hoặc dữ liệu sai; 409 nếu miền đã đổi. |
+| `POST /admin/policy-requests/{id}/approve` | `{mien, policy_version?}` | Khi bổ sung phải gửi `policy_version` của các dòng khóa đang xem. Chi tiết có `status: "da_kiem_dinh"` và phiên bản. Yêu cầu có `choices` chỉ nhận một miền trong danh sách. Khi thiếu chính sách, dùng định danh miền mới hoặc miền đã tạo trước đó. 422 nếu bảng chính sách hoặc dữ liệu sai; 409 nếu miền đã đổi. |
 | `POST /admin/policy-requests/{id}/reject` | `{reason}`, từ 1 đến 1.000 ký tự | Chi tiết có `status: "bi_tu_choi"` và lý do để hiện trong lịch sử. |
 | `GET /policy` | Không có | Thêm `known_relations`: tên quan hệ của từng chính sách đã duyệt, theo loại dữ liệu. Trình duyệt dùng để biết bộ file đã có chính sách chưa. |
-| `GET /admin/policy?mien=nhan_su` | Tham số `mien` tùy chọn | Thêm `mien`, `domains`, `allowed_kinds`. Miền mới có `threshold: null` và chỉ có `nhay_cam`. |
+| `GET /admin/policy?mien=nhan_su` | Tham số `mien` tùy chọn | Thêm `mien`, `domains`, `allowed_kinds`, `added` (quan hệ → phiên bản đã thêm). Miền mới có `threshold: null` và chỉ có `nhay_cam`. |
 
 Ví dụ nhân viên nộp file ở chế độ Phase LP và nhận yêu cầu đang chờ.
 
@@ -350,7 +356,7 @@ Hàm Kiểm định/Fix của Gateway cũng chạy trên sáu bộ. Bảng ghi 1
 
 ### Thí nghiệm, hạn chế và việc tiếp theo
 
-- Kết quả LLM thật **`pending`**. Lệnh `python -m risk_engine.policy_experiment --help` liệt kê tham số. CLI nhận
+- Kết quả LLM thật xem mục "Kết quả thí nghiệm". Lệnh `python -m risk_engine.policy_experiment --help` liệt kê tham số. CLI nhận
   `--provider`, đường dẫn `--approved` tới `quan_he.csv` Nhân sự v3.3 và `--out` tới file JSON mới dưới `reports/`.
   Điều kiện: xem mục "Thiết kế thí nghiệm, đặt trước khi chạy". Mỗi điều kiện lưu đủ năm lần,
   mã băm prompt, provider, model, served model, cách phân loại và số cờ. Recall chính đo nhãn đề xuất gốc, đồng thời lưu
@@ -448,7 +454,7 @@ tên, người ngoài `anh_xa.tsv`, mã `ANO_`).
 - Python, có `GATEWAY_STORAGE_INTEGRATION=1`: 271 bài, 260 đạt, 11 bỏ qua. Thêm 6 bài so với lần trước.
 - `python web/build.py --test`: 53 bài đạt, build OK.
 - 6 bộ demo Minh Hòa: kết quả trước và sau Fix giống hệt file đối chiếu của lần trước, so từng byte.
-- Chưa gọi LLM thật bằng v2. Kết quả thí nghiệm vẫn `pending`.
+- Lúc kiểm tra này chưa gọi LLM thật bằng v2. Kết quả sau đó: mục "Kết quả thí nghiệm".
 
 ## Soạn nháp chạy nền (13/12/2026)
 
@@ -484,7 +490,7 @@ tên, người ngoài `anh_xa.tsv`, mã `ANO_`).
 đang soạn → admin sửa một nhãn và duyệt miền `benh_vien` → kiểm định Chưa đạt → Fix Đạt → nộp lại cùng bộ file thì kiểm định ngay. Không có lỗi
 JavaScript. Hai lỗi tìm thấy và đã sửa: nháp không có `served_model` bị hiện là LLM lỗi; cột cờ bị cắt ở mép phải.
 
-## Kiểm tra giới hạn: `pending`
+## Kiểm tra giới hạn: đạt
 
 Một lần gọi thật với bảng 33 quan hệ của Minh Hòa v3.3 seed 4242, kèm mô tả trung tính. **Đây là kiểm tra giới hạn, không tính vào thí nghiệm
 mục 10.** File kết quả không lưu nhãn LLM chọn, để không ai chỉnh prompt theo nó.
@@ -497,7 +503,14 @@ mục 10.** File kết quả không lưu nhãn LLM chọn, để không ai chỉ
 
 | Mục | Kết quả |
 |---|---|
-| `passed`, `elapsed_s`, `usage`, `served_model` | `pending` |
+| `passed` | `true`: đủ 33 quan hệ, JSON đúng schema, không bị cắt |
+| Thời gian | 102,1 giây (giới hạn 300) |
+| Token ra | 3.317 (giới hạn 8.192) |
+| Token vào | 8.721, gồm khoảng 4.120 token chỉ dẫn ẩn của cổng |
+| `served_model` | `gpt-6` (tên do cổng tự báo) |
+| Mã băm prompt | `ecb7298d96d9…` |
+
+Người dùng chạy lúc 12:06 UTC ngày 13/12/2026, kết quả ở `reports/ui/lp_limit_check.json`. Mới một lần gọi, nên lượt khác vẫn có thể chậm hơn.
 
 ## Thiết kế thí nghiệm, đặt trước khi chạy (13/12/2026)
 
@@ -531,12 +544,128 @@ Viết **trước** mọi lời gọi thật bằng `lp-policy-v2`. Điều ki�
 .\.venv\Scripts\python.exe -m risk_engine.policy_experiment --out reports/ui/lp_experiment_v2.json
 ```
 
-Kết quả: `pending`.
+## Kết quả thí nghiệm (13/12/2026)
+
+Người dùng chạy bằng yonsepo, code `4db3c73`. Đủ 15/15 lượt, không lượt nào lỗi. File: `reports/ui/lp_experiment_v2.json`.
+
+| Điều kiện | Recall `nhay_cam`: trung bình (thấp nhất – cao nhất) | Lỗi (i) khác luật | Lỗi (ii) khác chính sách công ty | Nhầm danh mục | Quan hệ bị gắn "Không có căn cứ" |
+|---|---:|---:|---:|---:|---:|
+| (a) tên, thống kê hai file | 100% (100–100) | 0 | 0 | 0 | 0/33 |
+| (b) thêm mô tả trung tính | 100% (100–100) | 0 | 0 | 0 | **33/33** |
+| (c) ẩn số liệu `ban_nhap` | 100% (100–100) | 0 | 0 | 0 | 0/33 |
+
+- **(a) và (c) bằng nhau**, nên chưa thấy dấu hiệu LLM dựa vào số liệu che. Nhưng (c) đã đạt mức cao nhất có thể, nên phép so này **không đủ sức
+  phát hiện** nếu có dựa.
+- **Điểm tuyệt đối không có nghĩa là LLM luôn đúng.** Tên quan hệ của Minh Hòa là tiếng Anh, rõ nghĩa (`salary_band`, `has_medical_condition`).
+  Chưa đo với tên khó hiểu, tên viết tắt hay miền khác.
+- **`salary_band` không có trong danh mục pháp lý** nhưng cả 15 lượt đều xếp là nhạy cảm, và 9/10 lượt ở (a) và (c) tự ghi chắc chắn thấp. Kết quả này
+  đúng theo chính sách công ty; căn cứ LLM ghi chỉ là tên quan hệ.
+- **Lỗi thiết kế tìm thấy ở (b):** khi có lời mô tả, LLM ghi chính tên quan hệ vào `can_cu` thay cho `ten_quan_he`. Code coi đó là trích dẫn không có
+  thật nên gắn cờ cả 33 dòng, làm cờ này mất tác dụng. Không sửa prompt hay cách tính sau khi đã xem kết quả; muốn sửa thì cần phiên bản prompt mới.
+- **Ba hạn chế của yonsepo** vẫn áp dụng: chỉ dẫn ẩn khoảng 4.120 token; không tái lập được; không có cờ yêu cầu không lưu dữ liệu. `served_model` là tên
+  do cổng tự báo.
 
 ## Kiểm tra cuối (13/12/2026)
 
-- Python, có `GATEWAY_STORAGE_INTEGRATION=1`: 281 bài, 270 đạt, 11 bỏ qua. Chạy sau khi thay nguyên văn Điều 4. Trên máy làm việc lệnh báo 286
-  vì có thêm 5 bài của Phase YT, không thuộc commit này.
+- Python, có `GATEWAY_STORAGE_INTEGRATION=1`: 281 bài, 270 đạt, 11 bỏ qua. Chạy sau khi thay nguyên văn Điều 4.
 - `python web/build.py --test`: 66 bài đạt, build OK.
 - 6 bộ demo Minh Hòa: kết quả trước và sau Fix giống hệt file đối chiếu, so từng byte.
-- Chưa gọi LLM thật bằng v2.
+- Đã gọi LLM thật bằng v2: một lần kiểm tra giới hạn và 15 lượt thí nghiệm.
+
+## Bổ sung quan hệ vào miền đã có (13/12/2026)
+
+Trước đây file Nhân sự có thêm một quan hệ mới thì không khớp miền nào. LLM phải soạn lại toàn bộ, và admin chỉ có thể tạo miền mới,
+mất điều kiện sai số truy vấn. Nay admin chọn **bổ sung vào miền đã có** hoặc **tạo miền mới**.
+
+### Cách hoạt động
+
+- **Mức trùng** = số quan hệ của file đã có trong miền / số quan hệ của file. Tính cho mọi miền trùng ít nhất một tên, không dùng ngưỡng
+  để tự quyết. Không trùng miền nào thì chạy luồng miền mới như trước.
+- **Khi nào LLM chạy:**
+  - trùng đúng một miền: soạn trước theo hướng bổ sung, admin vẫn đổi được;
+  - trùng từ hai miền: trạng thái `cho_chon_mien`, LLM chờ admin chọn.
+- **Bổ sung vào miền:**
+  - quan hệ trùng lấy nhãn đã duyệt và bị khóa, API từ chối sửa (422). Muốn đổi nhãn cũ thì sửa ở trang Chính sách;
+  - LLM chỉ soạn quan hệ còn lại, prompt vẫn có thống kê toàn bộ file;
+  - cờ chỉ tính trên quan hệ mới, kiểm tra kiểu node chạy trên toàn bộ;
+  - duyệt thì miền tăng một phiên bản. Với Nhân sự, quan hệ mới chỉ vào `nhay_cam/quan_he.csv`; bộ truy vấn, ngưỡng và bản che hết giữ nguyên.
+- **Tạo miền mới:** LLM soạn toàn bộ. Quan hệ trùng tên có nhãn tham khảo của miền khác, không tự chép. Đề xuất khác thì có cờ "Khác miền …".
+- **Đổi lựa chọn:** bỏ bảng hiện tại cùng các chỗ đã sửa rồi soạn lại, tính vào giới hạn 3 lượt (một lượt đầu, hai lượt chạy lại).
+
+### Hợp đồng API
+
+```json
+{
+  "status": "cho_duyet",
+  "overlaps": [{"mien": "nhan_su", "policy_version": 2, "trung": 14, "tong": 15}],
+  "choice": {"kieu": "bo_sung", "mien": "nhan_su", "policy_version": 2, "tu_dong": true},
+  "rows": [
+    {"quan_he": "age_band", "loai": "thuong", "kieu_dau": "employee", "kieu_duoi": "age_band", "khoa": true, "flags": []},
+    {"quan_he": "has_blood_type", "loai": "nhay_cam", "kieu_dau": "employee", "kieu_duoi": "blood_type", "flags": []}
+  ]
+}
+```
+
+- `overlaps`: mức trùng từng miền, nhiều nhất trước.
+- `choice`: `null` khi chưa chọn. `tu_dong: true` là Gateway soạn trước, admin chưa chọn. `policy_version` là phiên bản của các dòng khóa.
+- `rows[].khoa`: dòng lấy từ miền đã duyệt.
+- `rows[].nhan_tham_khao`: `[{mien, loai}]`, chỉ có khi tạo miền mới. Cờ `Khác miền <tên>` tính lại khi admin đổi `loai`.
+- `added`: các quan hệ miền nhận thêm khi duyệt.
+- `POST …/choice`: 409 khi LLM đang soạn, khi chọn lại đúng lựa chọn hiện tại hoặc yêu cầu đã có quyết định; 422 khi miền không trùng quan hệ nào.
+- `POST …/approve` khi bổ sung: 409 nếu `policy_version` khác phiên bản hiện hành của miền; tải lại yêu cầu thì thấy các dòng khóa mới.
+- Nhân viên chỉ nhận `status`, không có mức trùng, lựa chọn hay tên miền khác trước khi kiểm định.
+- Nhật ký: `policy_request` và `policy_choice` ghi lựa chọn, mức trùng; `policy_approve` ghi thêm `added`. Bổ sung vào Nhân sự có thêm
+  một dòng `policy_change` để hiện trong lịch sử của trang Chính sách.
+
+### Chỗ phải tự quyết
+
+- **Hết lượt LLM vẫn đổi được lựa chọn.** Khi đó LLM không chạy, admin tự điền bảng. Nếu chặn thì yêu cầu sẽ kẹt ở lựa chọn sai.
+- **LLM đang soạn thì chưa đổi được lựa chọn**, giống các thao tác khác, để không tốn thêm một lượt gọi.
+- **Kiểu node người của quan hệ mới tự lấy theo miền** (Nhân sự là `employee`), vì kiểu khác chắc chắn bị chặn khi duyệt.
+- **Miền đổi phiên bản trong lúc chờ duyệt:** các dòng khóa theo bản hiện hành, admin phải xem lại trước khi duyệt.
+- **Tạo miền mới không nhận tên miền đã có và trùng quan hệ với file**, vì cách đó sẽ đổi nhãn cũ qua đường vòng.
+- **Prompt có phiên bản riêng** `lp-policy-v3-bo-sung`: nội dung v2, thêm một đoạn yêu cầu chỉ soạn các quan hệ trong danh sách. Luồng miền mới vẫn
+  dùng đúng v2, nên kết quả thí nghiệm không bị ảnh hưởng.
+- **Nhân sự dùng chung một số phiên bản cho hai loại dữ liệu.** Sau khi bổ sung, mọi lần kiểm định Nhân sự chưa Fix, kể cả bản che hết,
+  phải kiểm định lại. Màn duyệt có ghi điều này.
+
+### Bộ demo `data_demo/nhan_su_them_truong`
+
+```powershell
+.\.venv\Scripts\python.exe -m risk_engine.gateway_extra_demo
+```
+
+- Lọc từ bộ chỉ che nhạy cảm v3.3 seed 4242, giữ nguyên các lỗi gán nhãn của bản nháp: 10 quan hệ thường, 4 quan hệ nhạy cảm, thêm `has_blood_type`.
+  10 quan hệ thường gồm mọi quan hệ mà bộ truy vấn Nhân sự cần, nên sai số truy vấn vẫn đo được.
+- `has_blood_type` là dữ liệu giả lập theo seed, mỗi người một giá trị. Tỉ lệ O 43%, B 30%, A 21%, AB 6% là giả định, có ghi trong manifest.
+- File sinh lại giống từng byte, manifest ghi SHA-256. Thư mục không commit. `quan_he.csv` là đáp án để đối chiếu, không tải lên.
+
+| | Kết quả | Cờ G | Vi phạm | Đoán đúng | Giữ fact thường | Sai số trung vị |
+|---|---|---:|---:|---:|---:|---:|
+| Trước Fix | Chưa đạt | 1.245 | 0 | 0/600 | 85,8% | 25,0% (tối đa 20%) |
+| Sau Fix | Đạt | 0 | 0 | 0/600 | 100% | 0% |
+
+Không ai bị nối đúng ngay cả trước Fix, khác bộ v3.3 đầy đủ (61/600). Bộ này không có các quan hệ chiều ngược, quan hệ nhóm và vai trò
+trưởng. Nó dùng để trình bày luồng bổ sung, không thay bộ demo chính.
+
+**Kịch bản demo**
+
+1. Nhân viên chọn Chỉ che nhạy cảm, tải ba file của bộ này, ghi mô tả rồi bấm **Gửi yêu cầu kiểm định**. Trạng thái là "Đang soạn nháp".
+2. Admin mở yêu cầu: "Trùng 14/15 quan hệ với Nhân sự", 14 dòng khóa, chỉ `has_blood_type` cần xem.
+3. Tùy chọn: bấm **Tạo miền mới** để cho thấy cột "Nhãn ở miền Nhân sự", rồi đổi lại. Mỗi lần đổi tốn một lượt LLM.
+4. Bấm **Duyệt và kiểm định**. Trang Chính sách hiện phiên bản mới và nhãn "Mới ở phiên bản N" cạnh `has_blood_type`.
+5. Nhân viên tải lại đúng bộ file: kiểm định ngay, không cần yêu cầu. Bấm Fix thì Đạt.
+
+Chạy `reset-demo` sau buổi demo để chính sách Nhân sự trở về bản đầu.
+
+### Kiểm tra
+
+- `tests/test_gateway_supplement.py`, 8 bài: năm trường hợp (a)–(e) của yêu cầu, nhiều miền trùng, miền đổi phiên bản khi đang chờ, không trùng miền nào,
+  nội dung prompt bổ sung.
+- Python, có `GATEWAY_STORAGE_INTEGRATION=1`: 294 bài, 283 đạt, 11 bỏ qua.
+- `python web/build.py --test`: 70 bài đạt, build OK.
+- 6 bộ demo cũ: kết quả trước và sau Fix giống hệt file đối chiếu, so từng byte.
+- **Đi thử trên trình duyệt** (Edge headless, máy chủ thử cổng 8099, LLM mock trễ 5 giây, dữ liệu tạm): đi hết kịch bản trên, gồm đổi sang miền mới rồi
+  đổi lại. Số khớp bảng trên. Duyệt và kiểm định 1,3 giây, nộp lại 1,1 giây, Fix 0,8 giây. Không có lỗi JavaScript. Trang nhân viên không hiện mức trùng.
+  Sau lượt này có sửa thêm một chỗ: ẩn khung "Phải xử lý trước khi duyệt" khi LLM đang soạn.
+- Chưa gọi LLM thật cho luồng bổ sung: `pending`.

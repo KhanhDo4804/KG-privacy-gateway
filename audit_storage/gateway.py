@@ -26,8 +26,8 @@ ACCOUNT_COLUMNS = "email, name, dept, role, active"
 ACCOUNTS = f"SELECT {ACCOUNT_COLUMNS} FROM gateway.accounts WHERE role IS NOT NULL"
 RUNS = ("SELECT r.record, r.revision, e.decision FROM gateway.runs r "
         "LEFT JOIN gateway.exceptions e USING (run_id) WHERE r.archive_key IS NULL")
-AUDITED = " AND r.record->>'audit' IS NOT NULL"
-POLICY_REQUEST = " AND r.record ? 'policy_request'"
+AUDITED = " AND r.record->>'kind' = 'nhay_cam' AND r.record->>'audit' IS NOT NULL"
+POLICY_REQUEST = " AND r.record->>'kind' = 'nhay_cam' AND r.record ? 'policy_request'"
 
 
 class GatewayStorageError(RuntimeError):

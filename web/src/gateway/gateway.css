@@ -423,13 +423,13 @@ body:has(.gw-policy-dialog[open]) { overflow: hidden; }
 /* Đồ thị */
 .gw-graph-box { border: 1px solid var(--gw-line); border-radius: 12px; background: #FCFCFD; padding: 12px; }
 .gw-graph { width: 100%; height: 420px; }
-.gw-kg-box { border-radius: 12px; background: var(--gw-navy); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-.gw-kg { width: 100%; height: 460px; }
+
+
 .gw-legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 12px; color: var(--gw-text-2); }
 .gw-legend span { display: flex; align-items: center; gap: 6px; }
 .gw-legend i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; }
-.gw-kg-box .gw-legend { color: #CBD5E1; }
-.gw-kg-info { position: relative; background: #12324F; color: #E2E8F0; border-radius: 10px; padding: 10px 14px; font-size: 13px; }
+
+
 
 /* Yêu cầu chính sách: ô mô tả của nhân viên và bảng nháp của admin */
 .gw-textarea { height: auto; padding: 10px 14px; resize: vertical; }
@@ -439,3 +439,8 @@ body:has(.gw-policy-dialog[open]) { overflow: hidden; }
 .gw-draft-table input[aria-invalid="true"]:not(:disabled) { border-color: #B91C1C; }
 .gw-admin-theme .gw-draft-table tbody tr[data-flagged="true"] :is(td, th) { background: #FFFBEB; }
 .gw-draft-flags { gap: 4px; margin-bottom: 6px; }
+.gw-locked-note { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--gw-text-2); }
+.gw-locked-note svg { flex: none; }
+.gw-added-chip { margin-left: 6px; }
+.gw-choice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 14px; border: 1px solid var(--gw-line-2); border-radius: 10px; }
+.gw-choice[data-current="true"] { border-color: var(--gw-accent); background: var(--gw-accent-soft); }

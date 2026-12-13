@@ -11,34 +11,21 @@ const UPLOAD_FILES = [
   ["File cần kiểm định", "ban_nhap.tsv"], ["Bảng ánh xạ", "anh_xa.tsv"], ["Knowledge Graph gốc", "kg_goc.tsv"],
 ] as const;
 
-const fullMetrics = (hits: number, strongest: string, wilson: [number, number], queries = { exact: 9, coarse: 0, lost: 0 }) => ({
-  strongest, hits, subjects: 600, rate: hits / 600, wilson_95: wilson, threshold: 0.09, exposure: "mid", queries,
-  retained_ordinary_fraction: hits === 196 ? 1 : 0.49, violations: 0, schema_flags: 0, median_relative_error: null,
-});
-
-const FULL_AUDIT = {
-  run_id: "run-full", kind: "che_het", stage: "audit", passed: false, result: "Chưa đạt",
-  reasons: ["Cận trên khoảng tin cậy 95% là 36,5%, vượt ngưỡng 9,0%."],
-  metrics: fullMetrics(196, "jaccard", [0.29, 0.365]), exposed: EXPOSED, exposed_count: 196, seconds: 3.9,
+const auditMetrics = { strongest: "ppr_pagerank", hits: 61, subjects: 600, rate: 61 / 600,
+  wilson_95: [0.08, 0.128] as [number, number], retained_ordinary_fraction: 0.88,
+  violations: 448, schema_flags: 1959, median_relative_error: 0.071 };
+const AUDIT: RunResult = {
+  run_id: "run-two", kind: "nhay_cam", stage: "audit", passed: false, result: "Chưa đạt",
+  reasons: [], metrics: auditMetrics, exposed: EXPOSED, exposed_count: 61, seconds: 1,
   exposed_people: [{ name: "Nguyễn Minh An", shared_fields: ["has_skill", "born_in"] }],
-} as unknown as RunResult;
-const FULL_FIX = {
-  ...FULL_AUDIT, stage: "fix", passed: true, result: "Đạt", reasons: [], exposed: ["ANO_00012"], exposed_count: 25,
-  exposed_people: [{ name: "Lê Minh Chi", shared_fields: ["has_skill"] }],
-  metrics: fullMetrics(25, "ppr", [0.028, 0.061], { exact: 6, coarse: 3, lost: 0 }),
-  steps: [{ step: "generalize", label: "Bước 1 · Tổng quát hóa", changed: 4451, passed: true,
-    metrics: fullMetrics(25, "ppr", [0.028, 0.061], { exact: 6, coarse: 3, lost: 0 }) }],
-} as unknown as RunResult;
-const strictMetrics = {
-  ...fullMetrics(22, "ppr", [0.024, 0.055], { exact: 6, coarse: 3, lost: 0 }), threshold: 0.05,
 };
-const FULL_FIX_STRICT: RunResult = {
-  ...FULL_FIX, passed: false, result: "Chưa đạt", reasons: ["Cận trên khoảng tin cậy 95% là 5,5%, vượt ngưỡng 5,0%."],
-  metrics: strictMetrics,
-  steps: [
-    { ...FULL_FIX.steps![0], passed: false, metrics: { ...FULL_FIX.metrics, threshold: 0.05 } },
-    { step: "rare_values", label: "Bước 2 · Lược bỏ giá trị hiếm", changed: 120, passed: false, metrics: strictMetrics },
-  ],
+const FIX: RunResult = {
+  ...AUDIT, stage: "fix", passed: true, result: "Đạt", exposed: [], exposed_count: 0, exposed_people: [],
+  metrics: { ...auditMetrics, violations: 0, schema_flags: 0, hits: 0, rate: 0 },
+};
+const FAILED_FIX: RunResult = {
+  ...FIX, passed: false, result: "Chưa đạt", metrics: { ...FIX.metrics, retained_ordinary_fraction: 0.6 },
+  steps: [{ step: "relabel", label: "Chuyển fact thường về node có tên", changed: 120, passed: false, metrics: FIX.metrics }],
 };
 
 type Handler = (init?: RequestInit) => { status: number; body: unknown; headers?: Record<string, string> };
@@ -86,70 +73,44 @@ describe("Cổng nhân viên nối API", () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith("/login"));
   });
 
-  it("bản che hết: xem người bị nhận ra, Fix rồi xuất", async () => {
+  it("tạo và tải bản chia sẻ từ bản nháp, có thể thêm hoặc bỏ KG công khai", async () => {
     const calls = serve({
       "/api/gateway/me": ok(ACCOUNT),
-      "/api/gateway/audit": ok(FULL_AUDIT),
-      "/api/gateway/runs/run-full/fix": ok(FULL_FIX),
-      "/api/gateway/runs/run-full/export": () => ({ status: 200, body: new Blob(["x\ty\tz\n"]) }),
+      "/api/gateway/fix-full-mask": (init) => {
+        const headers: Record<string, string> = { "X-Fix-Changed": "1" };
+        if ((init?.body as FormData).has("kg_cong_khai")) headers["X-Fix-Removed"] = "2";
+        return { status: 200, body: new Blob(["ANO_00001\tjoined_year\tYEAR_RANGE_2022_2024"]), headers };
+      },
     });
     render(<UserPortal />);
-    await chooseFiles();
-    fireEvent.click(screen.getByRole("button", { name: /Dữ liệu che hết/ }));
-    // Đổi loại dữ liệu không xóa file đã chọn.
-    const start = screen.getByRole("button", { name: "Kiểm định dữ liệu" });
-    expect(start).toHaveProperty("disabled", false);
+    fireEvent.click(await screen.findByRole("button", { name: /Dữ liệu che hết/ }));
+    const start = screen.getByRole("button", { name: "Tạo bản chia sẻ" });
+    expect(start).toHaveProperty("disabled", true);
+    expect(screen.queryByLabelText("Knowledge Graph gốc")).toBeNull();
+    expect(screen.queryByText("Kiểm định dữ liệu")).toBeNull();
+    expect(screen.queryByLabelText("Bảng ánh xạ")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Bản nháp đã che hết"), { target: { files: [new File(["file"], "file.tsv")] } });
     fireEvent.click(start);
-    expect(await screen.findByText("Chưa đạt")).toBeTruthy();
-
-    const form = calls.find((call) => call.path === "/api/gateway/audit")!.init!.body as FormData;
-    expect(form.get("kind")).toBe("che_het");
-    expect([...form.keys()].sort()).toEqual(["anh_xa", "ban_nhap", "description", "kg_goc", "kind"]);
-    expect(form.has("threshold")).toBe(false);
-
-    expect(screen.getByText("196 trên 600 người")).toBeTruthy();
-    const people = within(screen.getByRole("table", { name: "Nhân viên bị nhận ra" }));
-    expect(people.getByText("Nguyễn Minh An")).toBeTruthy();
-    expect(people.getByText(/Trùng thông tin về Kỹ năng, Nơi sinh/)).toBeTruthy();
-    expect(screen.getByText("36,5%")).toBeTruthy();
-    expect(screen.getByText("9,0%")).toBeTruthy();
-    expect(screen.getByText(/Gateway tính thêm phần dự phòng/)).toBeTruthy();
-    expect(within(screen.getByRole("list", { name: "Lý do chưa đạt" })).getByText(/vượt mức cho phép/)).toBeTruthy();
-    fireEvent.click(screen.getByText("Xem cách Gateway đoán"));
-    expect(screen.getByText(/Gateway thử nhiều cách đoán/)).toBeTruthy();
-    expect(screen.queryByText(/khoảng tin cậy/i)).toBeNull();
-    expect(screen.queryByText("ANO_00450")).toBeNull();
-    expect(screen.getByRole("button", { name: "Tải bản đã sửa" })).toHaveProperty("disabled", true);
-
-    fireEvent.click(screen.getByRole("button", { name: "Thử sửa (Fix)" }));
-    expect(await screen.findByText("Đạt")).toBeTruthy();
-    expect(screen.getByText("6,1%")).toBeTruthy();
-    expect(screen.getByText("Trước khi sửa, Gateway đoán đúng 196 trên 600 người.")).toBeTruthy();
-    expect(screen.getByText("25 trên 600 người")).toBeTruthy();
-    const fixedPeople = within(screen.getByRole("table", { name: "Nhân viên bị nhận ra" }));
-    expect(fixedPeople.getByText("Lê Minh Chi")).toBeTruthy();
-    expect(fixedPeople.getByText("Trùng thông tin về Kỹ năng.")).toBeTruthy();
-    expect(fixedPeople.queryByText("Nguyễn Minh An")).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Thông tin còn giữ được" })).toBeNull();
-    const fixSummary = screen.getByText("Cách sửa");
-    fireEvent.click(fixSummary);
-    const method = within(fixSummary.closest("details")!);
-    expect(method.getByText("Giảm độ chi tiết")).toBeTruthy();
-    expect(method.getByText("4.451 chỗ đã sửa.")).toBeTruthy();
-    expect(method.queryByRole("list")).toBeNull();
-    const exportButton = screen.getByRole("button", { name: "Tải bản đã sửa" });
-    expect(exportButton).toHaveProperty("disabled", false);
-    const download = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
-      expect(this.download).toBe("ban_nhap_da_sua.tsv");
-    });
-    fireEvent.click(exportButton);
-    expect(await screen.findByText(/Đã xuất ban_nhap_da_sua.tsv/)).toBeTruthy();
+    expect(await screen.findByText("Đã tổng quát hóa 1 dòng dữ liệu.")).toBeTruthy();
+    const form = calls.find(call => call.path.endsWith("/fix-full-mask"))!.init!.body as FormData;
+    expect([...form.keys()].sort()).toEqual(["ban_nhap", "kind"]);
+    expect(calls.some(call => call.path.endsWith("/audit"))).toBe(false);
+    const download = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const result = await screen.findByRole("region", { name: "Bản chia sẻ đã sẵn sàng" });
+    fireEvent.click(within(result).getByRole("button", { name: "Tải xuống" }));
     expect(download).toHaveBeenCalledTimes(1);
-    expect(calls.map((call) => call.path)).toContain("/api/gateway/runs/run-full/export");
-
-    const text = document.body.textContent ?? "";
-    expect(text).not.toMatch(/ANO_\d+|NV\d{4}|PUB_|SRC_/);
-    expect(screen.queryByRole("textbox", { name: /Ngưỡng/ })).toBeNull();
+    expect(download.mock.instances[0]).toHaveProperty("download", "ban_chia_se.tsv");
+    expect(screen.queryByText("Thử đoán danh tính")).toBeNull();
+    const kg = new File(["PUB_1\tx\tSKILL_A"], "kg.tsv");
+    fireEvent.change(screen.getByLabelText("KG công khai (tùy chọn)"), { target: { files: [kg] } });
+    expect(screen.queryByRole("region", { name: "Bản chia sẻ đã sẵn sàng" })).toBeNull();
+    fireEvent.click(start);
+    expect(await screen.findByText(/Đã bỏ 2 dòng thông tin thường/)).toBeTruthy();
+    const posted = calls.filter(call => call.path.endsWith("/fix-full-mask")).at(-1)!.init!.body as FormData;
+    expect([...posted.keys()].sort()).toEqual(["ban_nhap", "kg_cong_khai", "kind"]);
+    fireEvent.click(screen.getByRole("button", { name: "Bỏ file KG công khai" }));
+    expect(screen.queryByText(/Đã bỏ 2 dòng thông tin thường/)).toBeNull();
+    expect(start).toHaveProperty("disabled", false);
   });
 
   it.each([
@@ -191,7 +152,7 @@ describe("Cổng nhân viên nối API", () => {
     expect(reasons.getAllByRole("listitem")).toHaveLength(2 + informationReasons.length);
     expect(screen.queryByRole("heading", { name: "Thông tin còn giữ được" })).toBeNull();
     expect(screen.queryByRole("list", { name: "Mã ẩn danh bị nhận ra" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Thử sửa (Fix)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sửa" }));
     expect(await screen.findByText("Gateway không nhận ra ai trong lần thử này.")).toBeTruthy();
     expect(screen.queryByRole("table", { name: "Nhân viên bị nhận ra" })).toBeNull();
   });
@@ -211,7 +172,7 @@ describe("Cổng nhân viên nối API", () => {
     await chooseFiles();
     fireEvent.click(screen.getByRole("button", { name: "Kiểm định dữ liệu" }));
     expect(await screen.findByText(/Có 3 thông tin nhạy cảm nằm ngay trên tên thật/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Thử sửa (Fix)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sửa" }));
     expect(await screen.findByText(/Hãy xuất lại bản nháp rồi kiểm định lại/)).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Yêu cầu ngoại lệ" })).toBeNull();
     expect(screen.getByRole("button", { name: "Tải bản đã sửa" })).toHaveProperty("disabled", true);
@@ -225,33 +186,28 @@ describe("Cổng nhân viên nối API", () => {
     const calls = serve({
       "/api/gateway/me": ok(ACCOUNT),
       "/api/gateway/policy": ok({ version: 2, threshold: 0.05, threshold_max: 0.09, updated_at: null, updated_by: null, relations: { nhay_cam: [], che_het: [] } }),
-      "/api/gateway/audit": ok(FULL_AUDIT),
-      "/api/gateway/runs/run-full/fix": ok(FULL_FIX_STRICT),
-      "/api/gateway/runs/run-full/exception": (init) => ({ status: 200, body: init?.method === "POST" ? pending : approved }),
-      "/api/gateway/runs/run-full/export": () => ({ status: 200, body: new Blob(["# XUẤT THEO NGOẠI LỆ\n"]),
+      "/api/gateway/audit": ok(AUDIT),
+      "/api/gateway/runs/run-two/fix": ok(FAILED_FIX),
+      "/api/gateway/runs/run-two/exception": (init) => ({ status: 200, body: init?.method === "POST" ? pending : approved }),
+      "/api/gateway/runs/run-two/export": () => ({ status: 200, body: new Blob(["# XUẤT THEO NGOẠI LỆ\n"]),
         headers: { "Content-Disposition": 'attachment; filename="ban_nhap_da_sua_ngoai_le.tsv"' } }),
     });
     render(<UserPortal />);
     await chooseFiles();
-    fireEvent.click(screen.getByRole("button", { name: /Dữ liệu che hết/ }));
     fireEvent.click(screen.getByRole("button", { name: "Kiểm định dữ liệu" }));
     // Trước Fix không có nút ngoại lệ: phải Fix trước.
-    expect(await screen.findByRole("button", { name: "Thử sửa (Fix)" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Sửa" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Gửi yêu cầu ngoại lệ" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Thử sửa (Fix)" }));
-    expect(await screen.findByText("5,0%")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Sửa" }));
+    expect(await screen.findByText("Kết quả sau khi sửa")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tải bản đã sửa" })).toHaveProperty("disabled", true);
     expect(screen.getByText(/sửa file rồi kiểm định lại/)).toBeTruthy();
-    const fixSummary = screen.getByText("Xem từng bước Gateway đã sửa");
-    fireEvent.click(fixSummary);
-    expect(within(fixSummary.closest("details")!).getAllByRole("listitem")).toHaveLength(2);
-
     const send = screen.getByRole("button", { name: "Gửi yêu cầu ngoại lệ" });
     expect(send).toHaveProperty("disabled", true);
     fireEvent.change(screen.getByLabelText(/Vì sao cần gửi bản này/), { target: { value: "Đối tác cần gấp cho kiểm toán quý" } });
     fireEvent.click(send);
     expect(await screen.findByText("Đang chờ Bảo vệ dữ liệu duyệt")).toBeTruthy();
-    const post = calls.find((call) => call.path === "/api/gateway/runs/run-full/exception" && call.init?.method === "POST")!;
+    const post = calls.find((call) => call.path === "/api/gateway/runs/run-two/exception" && call.init?.method === "POST")!;
     expect(JSON.parse(String(post.init!.body))).toEqual({ reason: "Đối tác cần gấp cho kiểm toán quý" });
     expect(screen.getByRole("button", { name: "Tải bản đã sửa" })).toHaveProperty("disabled", true);
 
@@ -272,14 +228,21 @@ describe("Cổng nhân viên nối API", () => {
     const brief = (result: RunResult) => ({ passed: result.passed, result: result.result, exposed_count: result.exposed_count,
       seconds: result.seconds, steps: null, metrics: result.metrics });
     const strip = ({ exposed_people: _, ...rest }: RunResult) => rest;
-    const row = { run_id: "run-full", created_at: "2026-12-12T09:58:00+00:00", kind: "che_het", audit: brief(FULL_AUDIT),
-      fix: brief(FULL_FIX_STRICT), exception: approved, exports: 0, last_export: null, policy_version: 3,
+    const row = { run_id: "run-two", created_at: "2026-12-12T09:58:00+00:00", kind: "nhay_cam", audit: brief(AUDIT),
+      fix: brief(FAILED_FIX), exception: approved, exports: 0, last_export: null, policy_version: 3,
       policy_current_version: 3, can_fix: false, can_export: true, export_by_exception: true };
     serve({
       "/api/gateway/me": ok(ACCOUNT),
       "/api/gateway/runs": ok({ runs: [row], total: 1 }),
-      "/api/gateway/runs/run-full": ok({ ...row, audit_result: strip(FULL_AUDIT), fix_result: strip(FULL_FIX_STRICT) }),
-      "/api/gateway/runs/run-full/export": () => ({ status: 200, body: new Blob(["# XUẤT THEO NGOẠI LỆ\n"]),
+      "/api/gateway/runs/run-two": ok({
+        ...row, audit_result: strip(AUDIT), fix_result: strip(FAILED_FIX),
+        uploaded_files: {
+          ban_nhap: { name: "bản nháp tháng 12.tsv", bytes: 480 },
+          anh_xa: { name: "anh_xa.tsv", bytes: 85 },
+          kg_goc: { name: "kg_goc.tsv", bytes: 720 },
+        },
+      }),
+      "/api/gateway/runs/run-two/export": () => ({ status: 200, body: new Blob(["# XUẤT THEO NGOẠI LỆ\n"]),
         headers: { "Content-Disposition": 'attachment; filename="ban_nhap_da_sua_ngoai_le.tsv"' } }),
     });
     const portal = render(<UserPortal />);
@@ -292,10 +255,11 @@ describe("Cổng nhân viên nối API", () => {
     expect(screen.getByRole("button", { name: "Thông báo" })).toBeTruthy();
     const history = screen.getByRole("region", { name: "Lịch sử kiểm định của bạn" });
     expect(within(history).getByText("Đã duyệt")).toBeTruthy();
-    expect(within(history).getByText("Che hết")).toBeTruthy();
+    expect(within(history).queryByRole("columnheader", { name: "Loại dữ liệu" })).toBeNull();
+    expect(within(history).queryByText("Chỉ che nhạy cảm")).toBeNull();
 
-    const href = within(notices).getByRole("link", { name: /Yêu cầu ngoại lệ · Che hết/ }).getAttribute("href");
-    expect(href).toBe("/user?run=run-full");
+    const href = within(notices).getByRole("link", { name: /Yêu cầu ngoại lệ · Chỉ che nhạy cảm/ }).getAttribute("href");
+    expect(href).toBe("/user?run=run-two");
     portal.unmount();
     window.history.pushState({}, "", href);
     render(<UserPortal />);
@@ -303,6 +267,16 @@ describe("Cổng nhân viên nối API", () => {
     expect(screen.getByText(/không được lưu lại/)).toBeTruthy();
     expect(screen.queryByText("Nhân viên bị nhận ra")).toBeNull();
     expect(screen.getByRole("heading", { name: "Chi tiết lần kiểm định" })).toBeTruthy();
+    const uploads = screen.getByRole("region", { name: "File đã tải lên" });
+    for (const [label, name, bytes] of [
+      ["File cần kiểm định", "bản nháp tháng 12.tsv", 480],
+      ["Bảng ánh xạ", "anh_xa.tsv", 85],
+      ["Knowledge Graph gốc", "kg_goc.tsv", 720],
+    ]) {
+      const slot = within(uploads).getByText(label).parentElement!;
+      expect(within(slot).getByText(name)).toBeTruthy();
+      expect(within(slot).getByText(`${bytes} byte`)).toBeTruthy();
+    }
     expect(screen.queryByRole("region", { name: "Tải file" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Lịch sử kiểm định của bạn" })).toBeNull();
     expect(screen.getByRole("region", { name: "Yêu cầu ngoại lệ" }).textContent).toContain("Chỉ gửi cho đối tác A");
@@ -314,15 +288,15 @@ describe("Cổng nhân viên nối API", () => {
     expect(download).toHaveBeenCalledTimes(1);
   });
 
-  it("lịch sử: chính sách đã đổi thì khóa Thử sửa; tải lại ngay từ bảng", async () => {
+  it("lịch sử: chính sách đã đổi thì khóa nút Sửa; tải lại ngay từ bảng", async () => {
     const brief = (result: RunResult) => ({ passed: result.passed, result: result.result, exposed_count: result.exposed_count,
       seconds: result.seconds, steps: null, metrics: result.metrics });
-    const base = { kind: "che_het", exception: null, last_export: null, policy_current_version: 2, export_by_exception: false };
-    const old = { ...base, run_id: "run-old", created_at: "2026-12-11T08:00:00+00:00", audit: brief(FULL_AUDIT), fix: null,
+    const base = { kind: "nhay_cam", exception: null, last_export: null, policy_current_version: 2, export_by_exception: false };
+    const old = { ...base, run_id: "run-old", created_at: "2026-12-11T08:00:00+00:00", audit: brief(AUDIT), fix: null,
       exports: 0, policy_version: 1, can_fix: false, can_export: false };
-    const done = { ...base, run_id: "run-done", created_at: "2026-12-12T08:00:00+00:00", audit: brief(FULL_AUDIT),
-      fix: brief(FULL_FIX), exports: 1, policy_version: 2, can_fix: false, can_export: true };
-    const { exposed_people: _, ...audit } = FULL_AUDIT;
+    const done = { ...base, run_id: "run-done", created_at: "2026-12-12T08:00:00+00:00", audit: brief(AUDIT),
+      fix: brief(FIX), exports: 1, policy_version: 2, can_fix: false, can_export: true };
+    const { exposed_people: _, ...audit } = AUDIT;
     const calls = serve({
       "/api/gateway/me": ok(ACCOUNT),
       "/api/gateway/runs": ok({ runs: [done, old], total: 2 }),
@@ -347,23 +321,23 @@ describe("Cổng nhân viên nối API", () => {
     window.history.pushState({}, "", "/user?run=run-old");
     render(<UserPortal />);
     expect(await screen.findByText(/Chính sách đã đổi sang v2/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Thử sửa (Fix)" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Sửa" })).toHaveProperty("disabled", true);
     expect(screen.getByRole("link", { name: "Quay lại lịch sử" }).getAttribute("href")).toBe("/user#gw-history");
   });
 
   it("lần bị từ chối mở ở màn riêng và có thể gửi lại yêu cầu cho đúng lần đó", async () => {
     const rejected = { status: "rejected", reason: "Cần gửi bản đã sửa", note: "Chưa giải thích đủ mục đích gửi.",
       requested_at: "2026-12-12T10:00:00Z", decided_at: "2026-12-12T10:05:00Z" };
-    const row = { run_id: "run-full", kind: "che_het", created_at: "2026-12-12T09:58:00Z", policy_version: 1,
-      audit: FULL_AUDIT, fix: FULL_FIX_STRICT, exception: rejected, exports: 0 };
+    const row = { run_id: "run-two", kind: "nhay_cam", created_at: "2026-12-12T09:58:00Z", policy_version: 1,
+      audit: AUDIT, fix: FAILED_FIX, exception: rejected, exports: 0 };
     const pending = { ...rejected, status: "pending", decided_at: null, note: null };
     const intervals = vi.spyOn(window, "setInterval");
     let decided = false;
     const calls = serve({
       "/api/gateway/me": ok(ACCOUNT),
       "/api/gateway/runs": () => ({ status: 200, body: { runs: [decided ? row : { ...row, exception: pending }], total: 1 } }),
-      "/api/gateway/runs/run-full": ok({ ...row, audit_result: FULL_AUDIT, fix_result: FULL_FIX_STRICT }),
-      "/api/gateway/runs/run-full/exception": ok({ ...rejected, status: "pending" }),
+      "/api/gateway/runs/run-two": ok({ ...row, audit_result: AUDIT, fix_result: FAILED_FIX }),
+      "/api/gateway/runs/run-two/exception": ok({ ...rejected, status: "pending" }),
     });
     const portal = render(<UserPortal />);
     const history = await screen.findByRole("region", { name: "Lịch sử kiểm định của bạn" });
@@ -378,10 +352,10 @@ describe("Cổng nhân viên nối API", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Thông báo (1 mới)" }));
     const notices = screen.getByRole("region", { name: "Thông báo" });
     expect(within(notices).getByText(rejected.note)).toBeTruthy();
-    const open = within(notices).getByRole("link", { name: /Yêu cầu ngoại lệ · Che hết/ });
-    expect(open.getAttribute("href")).toBe("/user?run=run-full");
+    const open = within(notices).getByRole("link", { name: /Yêu cầu ngoại lệ · Chỉ che nhạy cảm/ });
+    expect(open.getAttribute("href")).toBe("/user?run=run-two");
     portal.unmount();
-    window.history.pushState({}, "", "/user?run=run-full");
+    window.history.pushState({}, "", "/user?run=run-two");
     render(<UserPortal />);
     const exception = await screen.findByRole("region", { name: "Yêu cầu ngoại lệ" });
     expect(exception.textContent).toContain(rejected.note);
@@ -390,7 +364,7 @@ describe("Cổng nhân viên nối API", () => {
     fireEvent.change(screen.getByLabelText("Gửi lại với lý do mới"), { target: { value: "Cần gửi cho đợt kiểm toán nội bộ." } });
     fireEvent.click(screen.getByRole("button", { name: "Gửi yêu cầu ngoại lệ" }));
     expect(await screen.findByText("Đang chờ Bảo vệ dữ liệu duyệt")).toBeTruthy();
-    expect(calls.some((call) => call.path === "/api/gateway/runs/run-full/exception" && call.init?.method === "POST")).toBe(true);
+    expect(calls.some((call) => call.path === "/api/gateway/runs/run-two/exception" && call.init?.method === "POST")).toBe(true);
   });
 
   const known = (nhay_cam: string[][], che_het: string[][] = []) => ok({ version: 1, threshold: 0.09, threshold_max: 0.09, updated_at: null,
@@ -424,6 +398,12 @@ describe("Cổng nhân viên nối API", () => {
     expect(screen.getByRole("button", { name: "Gửi yêu cầu kiểm định" })).toHaveProperty("disabled", true);
     expect(screen.queryByRole("button", { name: "Thông báo (1 mới)" })).toBeNull();
 
+    current = [{ ...drafting, status: "cho_chon_mien" }];
+    const refresh = intervals.mock.calls.find(([, delay]) => delay === 15_000)?.[0];
+    await act(async () => { if (typeof refresh === "function") refresh(); });
+    expect(await within(history).findByText("Chờ admin chọn miền")).toBeTruthy();
+    expect(within(card).getByText(/cần xác định chính sách áp dụng/)).toBeTruthy();
+
     current = [{ ...drafting, status: "bi_tu_choi", reason: "Thiếu mô tả.", decided_at: "2026-12-13T09:10:00Z" }];
     const poll = intervals.mock.calls.find(([, delay]) => delay === 15_000)?.[0];
     await act(async () => { if (typeof poll === "function") poll(); });
@@ -432,13 +412,12 @@ describe("Cổng nhân viên nối API", () => {
     expect(screen.getByRole("button", { name: "Gửi yêu cầu kiểm định" })).toHaveProperty("disabled", false);
   });
 
-  it("đã có chính sách thì kiểm định ngay; bản che hết thiếu chính sách thì khóa nút", async () => {
+  it("đã có chính sách thì kiểm định ngay; bản che hết có nút tạo bản chia sẻ riêng", async () => {
     serve({ "/api/gateway/me": ok(ACCOUNT), "/api/gateway/policy": known([["khac"], ["b", "c"]], [["khac"]]) });
     render(<UserPortal />);
     await chooseFiles();
     fireEvent.click(screen.getByRole("button", { name: /Dữ liệu che hết/ }));
-    expect(await screen.findByText(/chưa có Knowledge Graph công khai/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Gửi yêu cầu kiểm định" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Tạo bản chia sẻ" })).toHaveProperty("disabled", false);
     fireEvent.click(screen.getByRole("button", { name: /chỉ che nhạy cảm/ }));
     expect(screen.getByRole("button", { name: "Kiểm định dữ liệu" })).toHaveProperty("disabled", false);
   });

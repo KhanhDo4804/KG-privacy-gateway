@@ -6,13 +6,10 @@ import {
 import AdminLayout from "./AdminLayout";
 import { KIND_LABEL, LOAI_TEXT, domainName, shortTime } from "./adminFormat";
 import { GENERALIZE_TO, relationLabel } from "./data";
-import { THRESHOLD_SOURCE, pct, releaseGates, validThreshold } from "./gates";
+import { twoKeyGate } from "./gates";
 
 const KINDS: Kind[] = ["nhay_cam", "che_het"];
 type Draft = Record<Kind, Record<string, Pick<PolicyRelation, "loai">>>;
-
-const toText = (value: number) => String(Math.round(value * 10000) / 100).replace(".", ",");
-const parsePercent = (text: string) => Number(text.trim().replace(",", ".")) / 100;
 
 function draftOf(policy: PolicyData): Draft {
   const draft = {} as Draft;
@@ -26,6 +23,9 @@ function draftOf(policy: PolicyData): Draft {
 function loaiOf(draft: Draft, kind: Kind, row: PolicyRelation): string {
   return row.chieu_xuoi ? draft[kind][row.chieu_xuoi]?.loai ?? row.loai : draft[kind][row.quan_he].loai;
 }
+
+const AddedChip = ({ version }: { version: number | undefined }) =>
+  (version ? <span className="gw-chip info gw-added-chip">Mới ở phiên bản {version}</span> : null);
 
 /** Đổi miền là đổi trang, nên bản sửa dở của miền Nhân sự không lẫn sang miền khác. */
 function DomainPicker({ domains, current }: { domains: string[]; current: string }) {
@@ -68,7 +68,7 @@ function DomainPage({ mien }: { mien: string }) {
               <tbody>
                 {policy.relations.nhay_cam.map((row) => (
                   <tr key={row.quan_he}>
-                    <th scope="row" className="gw-mono">{row.quan_he}</th>
+                    <th scope="row"><span className="gw-mono">{row.quan_he}</span> <AddedChip version={policy.added?.[row.quan_he]} /></th>
                     <td><span className={`gw-chip ${row.loai === "nhay_cam" ? "bad" : "neutral"}`}>{LOAI_TEXT[row.loai]}</span></td>
                     <td className="gw-mono">{row.kieu_dau}</td><td className="gw-mono">{row.kieu_duoi}</td>
                     <td className="gw-mono">{row.chieu_xuoi || "—"}</td>
@@ -91,7 +91,6 @@ export default function AdminPolicy() {
 function HrPolicy() {
   const [policy, setPolicy] = useState<PolicyData | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [thresholdText, setThresholdText] = useState("");
   const [kind, setKind] = useState<Kind>("nhay_cam");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -100,14 +99,11 @@ function HrPolicy() {
   const load = () => adminPolicy().then((value) => {
     setPolicy(value);
     setDraft(draftOf(value));
-    setThresholdText(toText(value.threshold));
   });
   useEffect(() => { load().catch((failure: Error) => setError(failure.message)); }, []);
 
-  const threshold = parsePercent(thresholdText);
-  const thresholdOk = validThreshold(threshold);
   const pending = useMemo(() => {
-    if (!policy || !draft) return { edits: {} as Partial<Record<Kind, RelationEdit[]>>, texts: [] as string[], threshold: null as number | null };
+    if (!policy || !draft) return { edits: {} as Partial<Record<Kind, RelationEdit[]>>, texts: [] as string[] };
     const edits: Partial<Record<Kind, RelationEdit[]>> = {};
     const texts: string[] = [];
     for (const k of KINDS) {
@@ -121,10 +117,8 @@ function HrPolicy() {
         if (Object.keys(edit).length > 1) (edits[k] ??= []).push(edit);
       }
     }
-    const changedThreshold = thresholdOk && Math.abs(threshold - policy.threshold) > 1e-12 ? threshold : null;
-    if (changedThreshold !== null) texts.unshift(`Ngưỡng bản che hết ${pct(policy.threshold)} → ${pct(changedThreshold)}`);
-    return { edits, texts, threshold: changedThreshold };
-  }, [policy, draft, threshold, thresholdOk]);
+    return { edits, texts };
+  }, [policy, draft]);
 
   const setRelationType = (row: PolicyRelation, loai: string) => {
     const key = row.chieu_xuoi || row.quan_he;
@@ -132,11 +126,11 @@ function HrPolicy() {
     setDraft((current) => current && { ...current, [kind]: { ...current[kind], [key]: { loai } } });
   };
   const save = async () => {
-    if (!policy || !thresholdOk || pending.texts.length === 0) return;
+    if (!policy || pending.texts.length === 0) return;
     setBusy(true);
     setError("");
     try {
-      const result = await savePolicy(policy.version, pending.threshold, pending.edits);
+      const result = await savePolicy(policy.version, pending.edits);
       setSaved(result.changes);
       await load();
     } catch (failure) {
@@ -145,7 +139,7 @@ function HrPolicy() {
       setBusy(false);
     }
   };
-  const discard = () => { if (policy) { setDraft(draftOf(policy)); setThresholdText(toText(policy.threshold)); setSaved(null); } };
+  const discard = () => { if (policy) { setDraft(draftOf(policy)); setSaved(null); } };
 
   if (!policy || !draft) {
     return (
@@ -156,10 +150,7 @@ function HrPolicy() {
     );
   }
 
-  const gates = releaseGates(thresholdOk ? threshold : policy.threshold);
   const fullMask = kind === "che_het";
-  const gate = fullMask ? gates.full : gates.two;
-  const thresholdError = "Ngưỡng của bản Che hết phải lớn hơn 0 và không vượt 9%.";
   const rows = policy.relations[kind];
   const groups = [
     { loai: "thuong", title: "Quan hệ thường · giữ trên node có tên ở bản chỉ che nhạy cảm", color: "#115E59" },
@@ -178,8 +169,8 @@ function HrPolicy() {
         </div>
         <div className="gw-row" style={{ gap: 8 }}>
           <a className="gw-btn-sec" style={{ height: 42, fontSize: 14 }} href={policyCsvUrl(kind)} download="quan_he.csv">Tải quan_he.csv ({KIND_LABEL[kind].toLowerCase()})</a>
-          {(pending.texts.length > 0 || !thresholdOk) && <button type="button" className="gw-btn-sec" style={{ height: 42, fontSize: 14 }} onClick={discard} disabled={busy}>Bỏ thay đổi</button>}
-          <button type="button" className="gw-btn" style={{ height: 42, fontSize: 14 }} disabled={!thresholdOk || pending.texts.length === 0 || busy} onClick={save}>
+          {(pending.texts.length > 0) && <button type="button" className="gw-btn-sec" style={{ height: 42, fontSize: 14 }} onClick={discard} disabled={busy}>Bỏ thay đổi</button>}
+          <button type="button" className="gw-btn" style={{ height: 42, fontSize: 14 }} disabled={pending.texts.length === 0 || busy} onClick={save}>
             {busy ? "Đang lưu…" : `Lưu thành v${policy.version + 1}`}
           </button>
         </div>
@@ -204,33 +195,14 @@ function HrPolicy() {
           {KINDS.map((k) => <button key={k} type="button" aria-pressed={k === kind} onClick={() => setKind(k)}>{KIND_LABEL[k]}</button>)}
         </div>
       </div>
-      {!thresholdOk && !fullMask && <p className="gw-error" role="alert">{thresholdError}</p>}
-
-      <section className="gw-card">
-        <h2 className="gw-h2">Ngưỡng phát hành</h2>
-        <ul className="gw-muted" style={{ margin: 0, paddingLeft: 18, fontSize: 14 }}>
-          {gate.conditions.map((condition) => <li key={condition}>{condition}</li>)}
-        </ul>
-        {fullMask ? (
-          <>
-            <div className="gw-field">
-              <label htmlFor="gw-threshold">Ngưỡng cận trên (chỉ được đặt chặt hơn, tối đa 9%)</label>
-              <div className="gw-row" style={{ gap: 8 }}>
-                <input id="gw-threshold" className="gw-input" style={{ width: 90, height: 40 }} inputMode="decimal" value={thresholdText}
-                  aria-invalid={!thresholdOk} aria-describedby="gw-threshold-note"
-                  onChange={(event) => { setThresholdText(event.target.value); setSaved(null); }} />
-                <span>%</span>
-              </div>
-              {!thresholdOk && <p className="gw-error" role="alert">{thresholdError}</p>}
-            </div>
-            <span id="gw-threshold-note" className="gw-small">{THRESHOLD_SOURCE}</span>
-            <span className="gw-small">Cổng theo % chốt ngày 12/12/2026, sau khi đã xem kết quả thang Fix (Phase FM). Mỗi lần đổi ngưỡng được ghi vào nhật ký.</span>
-            <span className="gw-small">KG công khai dùng cho bản che hết: mức vừa, đặt trong cấu hình máy chủ (gateway_config.json).</span>
-          </>
-        ) : (
-          <span className="gw-small">Theo release_gate của plan v3.2, đặt trước khi chấm. Điều kiện nhạy cảm trên tên thật thêm ngày 13/12/2026, chỉ làm cổng chặt hơn · chỉ để đọc</span>
-        )}
-      </section>
+      {!fullMask && (
+        <section className="gw-card">
+          <h2 className="gw-h2">Ngưỡng phát hành</h2>
+          <ul className="gw-muted" style={{ margin: 0, paddingLeft: 18, fontSize: 14 }}>
+            {twoKeyGate.conditions.map((condition) => <li key={condition}>{condition}</li>)}
+          </ul>
+        </section>
+      )}
 
       <section className="gw-card" style={{ gap: 18 }}>
         <div className="gw-stack" style={{ gap: 2 }}>
@@ -242,9 +214,8 @@ function HrPolicy() {
           <div className="gw-stack" style={{ gap: 8 }}>
             {fullMask ? (
               <>
-                <p>Gateway kiểm định lại sau mỗi bước và dừng khi bản dữ liệu đạt.</p>
-                <p><strong>Bước 1 · Tổng quát hóa.</strong> {Object.entries(GENERALIZE_TO).map(([name, up]) => `${relationLabel(name)} → ${up.toLowerCase()}`).join(" · ")}</p>
-                <p><strong>Bước 2 · Bỏ chi tiết hiếm.</strong> Bỏ thông tin thường chỉ xuất hiện trong một hoặc hai hồ sơ công khai.</p>
+                <p><strong>Tổng quát hóa.</strong> {Object.entries(GENERALIZE_TO).map(([name, up]) => `${relationLabel(name)} → ${up.toLowerCase()}`).join(" · ")}</p>
+                <p><strong>Lọc giá trị hiếm.</strong> Khi nhân viên đính kèm KG công khai, Gateway bỏ các dòng thông tin thường có giá trị sau tổng quát hóa gắn với 1–2 hồ sơ trong file đó.</p>
               </>
             ) : (
               <p>Gateway dùng bảng ánh xạ để chuyển thông tin thường gắn nhầm với mã ANO_ về hồ sơ có tên.</p>
@@ -266,7 +237,7 @@ function HrPolicy() {
                     <tbody>
                       {chosen.map((row) => (
                         <tr key={row.quan_he}>
-                          <th scope="row"><span className="gw-mono">{row.quan_he}</span><br /><span className="gw-small">{relationLabel(row.quan_he)}</span></th>
+                          <th scope="row"><span className="gw-mono">{row.quan_he}</span> {!fullMask && <AddedChip version={policy.added?.[row.quan_he]} />}<br /><span className="gw-small">{relationLabel(row.quan_he)}</span></th>
                           <td>
                             <select className="gw-select" aria-label={`Loại của ${row.quan_he}`} value={loaiOf(draft, kind, row)}
                               onChange={(event) => setRelationType(row, event.target.value)}>

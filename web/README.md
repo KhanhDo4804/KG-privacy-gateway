@@ -5,8 +5,8 @@
 | Đường dẫn | Cổng | Ghi chú |
 |---|---|---|
 | `/login` | Đăng nhập | Email bắt đầu bằng `hoa` hoặc `admin` vào cổng admin, email khác vào cổng nhân viên |
-| `/user` | Nhân viên | Chọn loại dữ liệu, tải file, Kiểm định, Fix, Xuất bản đã sửa, xem chính sách |
-| `/admin`, `/admin/run`, `/admin/public-kg`, `/admin/policy` | Bảo vệ dữ liệu | Dashboard, chi tiết người bị lộ, KG công khai, chính sách |
+| `/user` | Nhân viên | Kiểm định bản chỉ che nhạy cảm hoặc Fix trực tiếp bản che hết |
+| `/admin`, `/admin/run`, `/admin/policy` | Bảo vệ dữ liệu | Dashboard, chi tiết người bị lộ, chính sách |
 | `/paper` | Luồng bài báo | Màn Reagraph bên dưới |
 
 Code ở `src/gateway/`; dữ liệu mẫu ở `src/gateway/data.ts` (chưa nối API). Thiết kế:

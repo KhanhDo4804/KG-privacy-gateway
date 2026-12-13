@@ -5,7 +5,6 @@ import AdminDashboard from "./AdminDashboard";
 import AdminLog from "./AdminLog";
 import AdminPolicy from "./AdminPolicy";
 import AdminPolicyRequest from "./AdminPolicyRequest";
-import AdminPublicKG from "./AdminPublicKG";
 import AdminRun from "./AdminRun";
 import Login from "./Login";
 import UserPortal from "./UserPortal";
@@ -19,7 +18,6 @@ const PAGES: Record<string, ComponentType> = {
   "/admin/run": AdminRun,
   "/admin/accounts": AdminAccounts,
   "/admin/log": AdminLog,
-  "/admin/public-kg": AdminPublicKG,
   "/admin/policy": AdminPolicy,
   "/admin/policy-request": AdminPolicyRequest,
 };

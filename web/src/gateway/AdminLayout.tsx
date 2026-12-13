@@ -9,7 +9,6 @@ const LINKS = [
   { href: "/admin/policy-request", label: "Yêu cầu chính sách", icon: FileClock },
   { href: "/admin/accounts", label: "Quản lý tài khoản", icon: Users },
   { href: "/admin/log", label: "Nhật ký", icon: History },
-  { href: "/admin/public-kg", label: "KG công khai", icon: Network },
   { href: "/admin/policy", label: "Chính sách", icon: SlidersHorizontal },
 ];
 

@@ -52,12 +52,12 @@ def public_profile_counts(public: dict) -> dict[str, int]:
     return {value: len(people) for value, people in profiles.items()}
 
 
-def drop_rare_values(release: dict, public: dict) -> tuple[dict, list[tuple]]:
+def drop_rare_values(release: dict, public: dict, ordinary=REGULAR_RELATIONS) -> tuple[dict, list[tuple]]:
     """Remove ordinary edges from an `ANO_` key to a value that only 1-2 public profiles link to."""
     roles = {node["id"]: node["key_role"] for node in release["nodes"]}
     counts = public_profile_counts(public)
     changes = [((head, relation, tail), None) for head, relation, tail in sorted(map(tuple, release["triples"]))
-               if roles.get(head) == "masked" and relation in REGULAR_RELATIONS and roles.get(tail) == "value"
+               if roles.get(head) == "masked" and relation in ordinary and roles.get(tail) == "value"
                and RARE_MIN <= counts.get(tail, 0) <= RARE_MAX]
     return _apply(release, changes), changes
 

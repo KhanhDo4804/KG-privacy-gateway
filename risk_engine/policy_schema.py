@@ -72,8 +72,10 @@ class SchemaInspection:
             raise ValueError("Không ghi họ tên, mã hay giá trị cụ thể của dữ liệu trong phần mô tả.")
         return text.strip()
 
-    def check_rows(self, rows: dict[str, dict], *, check_inverses: bool = True) -> str:
-        """Find the person type from the private map and verify consistency across both files."""
+    def check_rows(self, rows: dict[str, dict], *, check_inverses: bool = True, approved=frozenset()) -> str:
+        """Find the person type from the private map and verify consistency across both files.
+
+        Relations in `approved` keep the direction already approved for their domain; their forward relation may be missing here."""
         if rows.keys() != self.names:
             raise ValueError("Bảng chính sách phải có đủ và đúng các quan hệ của bộ file.")
         types = {}
@@ -96,7 +98,7 @@ class SchemaInspection:
             edges[relation].add((head, tail))
         for relation, row in rows.items():
             forward = row["chieu_xuoi"]
-            if forward and check_inverses:
+            if forward and check_inverses and relation not in approved:
                 reversed_edges = {(tail, head) for head, tail in edges[relation]}
                 forward_edges = edges[forward]
                 size = max(len(reversed_edges), len(forward_edges))

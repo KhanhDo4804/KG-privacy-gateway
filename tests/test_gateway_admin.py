@@ -8,14 +8,12 @@ import unittest
 
 from fastapi.testclient import TestClient
 
-from audit_demo.gateway import LADDER_REFERENCE
 from risk_engine import export_gateway, gateway_audit
 from tests.test_gateway_api import NV1, NEEDS_DATA, NV2, SEED, app_for, assert_no_demo_names, signed_in, upload
 
 ADMIN = ("admin", "mat-khau-hoa")
 NO_CODES = re.compile(r"NV\d{4}|PUB_|SRC_")
-ADMIN_GETS = ("/api/gateway/admin/summary", "/api/gateway/admin/runs", "/api/gateway/admin/accounts", "/api/gateway/admin/log",
-              "/api/gateway/admin/reference/full-mask-ladder")
+ADMIN_GETS = ("/api/gateway/admin/summary", "/api/gateway/admin/runs", "/api/gateway/admin/accounts", "/api/gateway/admin/log")
 
 
 def log_lines(root: Path) -> list[dict]:
@@ -69,13 +67,10 @@ class AdminAccess(unittest.TestCase):
         self.assertTrue(all(item["account"] == NV1[0] for item in rest["items"]))
         self.assertEqual(self.admin.get("/api/gateway/admin/log", params={"limit": 0}).status_code, 422)
 
-    def test_reference_ladder_is_the_stored_report(self):
+    def test_retired_admin_routes(self):
         signed_in(self.admin, ADMIN)
-        body = self.admin.get("/api/gateway/admin/reference/full-mask-ladder").json()
-        stored = json.loads(LADDER_REFERENCE.read_bytes())
-        self.assertEqual(body["reference"], stored)
-        self.assertIn("tham khảo", body["note"])
-        self.assertEqual(body["reference"]["seeds"]["4242"]["cells"]["generalize"]["mid"]["hits"], 25)
+        for path in ("public-kg", "reference/full-mask-ladder"):
+            self.assertEqual(self.admin.get("/api/gateway/admin/" + path).status_code, 404)
 
 
 @NEEDS_DATA
@@ -84,15 +79,14 @@ class AdminRuns(unittest.TestCase):
     def setUpClass(cls):
         cls.root = Path(tempfile.mkdtemp())
         gateway_audit.init_policy(SEED, out=cls.root / "data" / "private" / "gateway_policy")
-        sets = {"nhay_cam": export_gateway.bundle(SEED, "nhay_cam", version="v3_3"),
-                "che_het": export_gateway.bundle(SEED, "che_het")}
+        sets = {"nhay_cam": export_gateway.bundle(SEED, "nhay_cam", version="v3_3")}
         cls.mappings = {kind: dict(line.split("\t") for line in files["anh_xa.tsv"].decode().splitlines())
                         for kind, files in sets.items()}
         cls.user = signed_in(app_for(cls.root))
         cls.audits = {kind: upload(cls.user, kind, files).json() for kind, files in sets.items()}
         cls.ids = {kind: body["run_id"] for kind, body in cls.audits.items()}
         cls.fixes = {kind: cls.user.post(f"/api/gateway/runs/{run_id}/fix").json() for kind, run_id in cls.ids.items()}
-        assert cls.user.get(f"/api/gateway/runs/{cls.ids['che_het']}/export").status_code == 200
+        assert cls.user.get(f"/api/gateway/runs/{cls.ids['nhay_cam']}/export").status_code == 200
         cls.admin = signed_in(TestClient(cls.user.app), ADMIN)
 
     @classmethod
@@ -104,37 +98,29 @@ class AdminRuns(unittest.TestCase):
 
     def test_summary_counts_runs_by_kind(self):
         body = self.admin.get("/api/gateway/admin/summary").json()
-        self.assertEqual((body["runs"], body["accounts"]), (2, 1))
-        self.assertEqual(body["by_kind"]["nhay_cam"]["status"]["fix_passed"], 1)
-        self.assertEqual(body["by_kind"]["che_het"]["status"]["exported"], 1)
-        self.assertEqual((body["by_kind"]["che_het"]["passed"], body["by_kind"]["che_het"]["failed"]), (1, 0))
-        self.assertEqual(body["settings"]["threshold"], 0.09)
+        self.assertEqual((body["runs"], body["accounts"]), (1, 1))
+        self.assertEqual(body["by_kind"]["nhay_cam"]["status"]["exported"], 1)
+        self.assertNotIn("che_het", body["by_kind"])
+        self.assertNotIn("threshold", body["settings"])
         self.assertEqual({run["run_id"] for run in body["recent"]}, set(self.ids.values()))
 
     def test_runs_of_every_account_with_gate_numbers_before_and_after_fix(self):
         runs = {run["kind"]: run for run in self.admin.get("/api/gateway/admin/runs").json()["runs"]}
         two = runs["nhay_cam"]
-        self.assertEqual((two["account"]["name"], two["status"]), ("Nhân viên 1", "fix_passed"))
+        self.assertEqual((two["account"]["name"], two["status"]), ("Nhân viên 1", "exported"))
         self.assertEqual((two["audit"]["metrics"]["violations"], two["audit"]["metrics"]["hits"]), (448, 61))
         self.assertEqual((two["fix"]["result"], two["fix"]["metrics"]["violations"]), ("Đạt", 0))
-        self.assertEqual((runs["che_het"]["audit"]["metrics"]["hits"], runs["che_het"]["fix"]["metrics"]["hits"]), (196, 25))
-        self.assertEqual(runs["che_het"]["exports"], 1)
 
     def test_run_detail_has_the_nine_methods(self):
-        body = self.admin.get(f"/api/gateway/admin/runs/{self.ids['che_het']}").json()
-        self.assertEqual(len(body["audit"]["methods"]), 9)
-        self.assertEqual(body["audit"]["methods"]["jaccard"]["hits"], 196)
-        self.assertEqual(body["fix"]["methods"]["ppr_pagerank"]["hits"], 25)
-        self.assertEqual(body["fix"]["steps"][0]["step"], "generalize")
-        self.assertIn("control_expected", body["audit"]["reference_random_2hop"])
         two = self.admin.get(f"/api/gateway/admin/runs/{self.ids['nhay_cam']}").json()
         self.assertEqual(two["audit"]["methods"]["ppr_pagerank"]["hits"], 61)
         self.assertEqual(len(two["audit"]["exposed"]), 61)
+        self.assertEqual(len(two["audit"]["methods"]), 9)
 
     def test_person_evidence_marks_the_correct_candidate_with_name_and_code(self):
         directory = export_gateway.admin_side(SEED)["employee_names"]
         codes = {name: code for code, name in directory.items()}
-        for kind in ("nhay_cam", "che_het"):
+        for kind in self.ids:
             target = self.audits[kind]["exposed"][0]
             response = self.person(kind, target)
             self.assertEqual(response.status_code, 200)
@@ -144,10 +130,7 @@ class AdminRuns(unittest.TestCase):
             first = body["graph"]["candidates"][0]
             self.assertTrue(first["truth"] and first["rank"] == 1)
             key = self.mappings[kind][target]
-            if kind == "nhay_cam":
-                self.assertEqual(first["label"], f"{key} ({codes[key]})")
-            else:
-                self.assertEqual(first["label"], f"Hồ sơ công khai của {key} ({codes[key]})")
+            self.assertEqual(first["label"], f"{key} ({codes[key]})")
             self.assertEqual(len(body["methods"]), 9)
             strongest = next(row for row in body["methods"] if row["method"] == body["strongest"])
             self.assertTrue(strongest["hit"])
@@ -158,12 +141,12 @@ class AdminRuns(unittest.TestCase):
             self.assertIsNone(re.search(r"PUB_|SRC_", response.text))
 
     def test_person_after_fix_and_unknown_keys(self):
-        target = self.fixes["che_het"]["exposed"][0]
-        self.assertTrue(self.person("che_het", target, "fix").json()["exposed"])
+        target = self.audits["nhay_cam"]["exposed"][0]
+        self.assertFalse(self.person("nhay_cam", target, "fix").json()["exposed"])
         before = len(log_lines(self.root))
-        self.assertEqual(self.person("che_het", "ANO_99999").status_code, 404)
-        self.assertEqual(self.person("che_het", "../run.json").status_code, 404)
-        self.assertEqual(self.person("che_het", target, "goc").status_code, 404)
+        self.assertEqual(self.person("nhay_cam", "ANO_99999").status_code, 404)
+        self.assertEqual(self.person("nhay_cam", "../run.json").status_code, 404)
+        self.assertEqual(self.person("nhay_cam", target, "goc").status_code, 404)
         self.assertEqual(len(log_lines(self.root)), before)
 
     def test_users_cannot_see_people_and_every_admin_view_is_one_log_line(self):
@@ -188,11 +171,11 @@ class AdminRuns(unittest.TestCase):
         for kind, run_id in self.ids.items():
             self.assertIn(("audit", run_id), actions)
             self.assertIn(("fix", run_id), actions)
-        self.assertIn(("export", self.ids["che_het"]), actions)
+        self.assertIn(("export", self.ids["nhay_cam"]), actions)
         self.assertIsNone(NO_CODES.search((self.root / "data/private/gateway_log.jsonl").read_text(encoding="utf-8")))
 
     def test_other_admin_endpoints_never_carry_names_or_codes(self):
-        self.person("che_het", self.audits["che_het"]["exposed"][0])
+        self.person("nhay_cam", self.audits["nhay_cam"]["exposed"][0])
         paths = (*ADMIN_GETS, *(f"/api/gateway/admin/runs/{run_id}" for run_id in self.ids.values()))
         for path in paths:
             response = self.admin.get(path)

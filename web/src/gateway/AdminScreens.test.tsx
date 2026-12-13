@@ -126,6 +126,7 @@ describe("Cổng admin nối API", () => {
     });
     render(<AdminDashboard />);
     expect(await screen.findByText("61/600 · 10,2%")).toBeTruthy();
+    expect(screen.queryByRole("columnheader", { name: "Loại dữ liệu" })).toBeNull();
     expect(screen.getByText("0/600 · 0,0%")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Xem" }).getAttribute("href")).toBe(`/admin/run?id=${RUN_ID}`);
     expect(await screen.findByText("Nhân viên 1 chạy Fix · Chỉ che nhạy cảm · Đạt")).toBeTruthy();
@@ -138,6 +139,21 @@ describe("Cổng admin nối API", () => {
     expect(requests.getAllByRole("link").map((link) => link.getAttribute("href")))
       .toEqual(["/admin/policy-request?id=req-1", "/admin/policy-request?id=req-2"]);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("hiện cột loại dữ liệu khi bảng gần đây có hai loại", async () => {
+    serve({
+      "/api/gateway/me": ADMIN,
+      "/api/gateway/admin/summary": { ...SUMMARY, recent: [SUMMARY_RUN, { ...SUMMARY_RUN, run_id: "second", kind: "che_het" }] },
+      "/api/gateway/admin/exceptions": { exceptions: [] },
+      "/api/gateway/admin/policy-requests": { requests: [] },
+      "/api/gateway/admin/log": { items: [] },
+    });
+    render(<AdminDashboard />);
+    const table = within(await screen.findByRole("table"));
+    expect(table.getByRole("columnheader", { name: "Loại dữ liệu" })).toBeTruthy();
+    expect(table.getByRole("cell", { name: "Chỉ che nhạy cảm" })).toBeTruthy();
+    expect(table.getByRole("cell", { name: "Che hết" })).toBeTruthy();
   });
 
   it("bấm một mã mới tải dự đoán của từng phương pháp và có thể đánh dấu đáp án trên đồ thị", async () => {

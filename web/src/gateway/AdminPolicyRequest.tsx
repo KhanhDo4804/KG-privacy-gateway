@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, RefreshCw } from "lucide-react";
+import { ArrowLeft, Lock, RefreshCw } from "lucide-react";
 import {
-  ApiError, adminPolicy, approveRequest, policyRequest, policyRequests, redraftPolicy, rejectRequest, saveRequestRows,
-  type DraftRow, type PolicyRequestDetail, type PolicyRequestSummary, type RelationStats, type RowEdit,
+  ApiError, adminPolicy, approveRequest, chooseDomain, policyRequest, policyRequests, redraftPolicy, rejectRequest, saveRequestRows,
+  type DraftRow, type PolicyRequestDetail, type PolicyRequestSummary, type RelationStats, type RequestChoice, type RowEdit,
 } from "./api";
 import AdminLayout from "./AdminLayout";
-import { KIND_LABEL, LOAI_TEXT, REQUEST_CHIP, domainName, num, shortTime } from "./adminFormat";
+import { KIND_LABEL, LOAI_TEXT, REQUEST_CHIP, domainName, hasMultipleKinds, num, requestType, shortTime } from "./adminFormat";
 
-const COLUMNS = ["loai", "kieu_dau", "kieu_duoi", "chieu_xuoi"] as const;
+const COLUMNS = ["loai", "kieu_dau", "kieu_duoi"] as const;
 type Column = (typeof COLUMNS)[number];
 type Edits = Record<string, Partial<Record<Column, string>>>;
 const CERTAINTY = { cao: "cao", trung_binh: "trung bình", thap: "thấp" } as const;
@@ -20,6 +20,7 @@ const message = (failure: unknown) => (failure instanceof ApiError ? failure.mes
 function RequestList() {
   const [requests, setRequests] = useState<PolicyRequestSummary[] | null>(null);
   const [error, setError] = useState("");
+  const showKind = hasMultipleKinds(requests ?? []);
   useEffect(() => { policyRequests().then((value) => setRequests(value.requests)).catch((failure) => setError(message(failure))); }, []);
   return (
     <AdminLayout current="/admin/policy-request">
@@ -35,13 +36,14 @@ function RequestList() {
           <div className="gw-table-wrap">
             <table className="gw-table" aria-label="Các yêu cầu chính sách">
               <thead><tr>
-                <th scope="col">Thời gian</th><th scope="col">Người gửi</th><th scope="col">Loại dữ liệu</th>
+                <th scope="col">Thời gian</th><th scope="col">Người gửi</th><th scope="col">Loại yêu cầu</th>{showKind && <th scope="col">Loại dữ liệu</th>}
                 <th scope="col">Trạng thái</th><th scope="col">Miền</th><th scope="col">Chi tiết</th>
               </tr></thead>
               <tbody>
                 {requests.map((item) => (
                   <tr key={item.run_id}>
-                    <td className="gw-num">{shortTime(item.created_at, true)}</td><td>{item.account_name}</td><td>{KIND_LABEL[item.kind]}</td>
+                    <td className="gw-num">{shortTime(item.created_at, true)}</td><td>{item.account_name}</td><td>{requestType(item.choice)}</td>
+                    {showKind && <td>{KIND_LABEL[item.kind]}</td>}
                     <td><span className={REQUEST_CHIP[item.status].cls}>{REQUEST_CHIP[item.status].text}</span></td>
                     <td>{item.mien ? `${domainName(item.mien)} v${item.policy_version}` : "—"}</td>
                     <td><a href={`/admin/policy-request?id=${item.run_id}`}>Mở</a></td>
@@ -72,6 +74,58 @@ function Counts({ stat }: { stat: RelationStats | undefined }) {
   if (!stat) return null;
   const { facts, ano_heads, ano_tails } = stat.ban_nhap;
   return <span className="gw-small">{num(stat.kg_goc.facts)} fact gốc · {num(stat.chieu_xuoi ? ano_tails : ano_heads)}/{num(facts)} đã che</span>;
+}
+
+type Target = Pick<RequestChoice, "kieu" | "mien">;
+const targetName = ({ kieu, mien }: Target) => (kieu === "bo_sung" ? `Bổ sung vào ${domainName(mien ?? "")}` : "Tạo miền mới");
+
+/** Các miền đã duyệt có quan hệ trùng tên với bộ file. Đổi lựa chọn thì hỏi lại, vì bảng hiện tại bị bỏ và LLM soạn lại. */
+function Comparison({ detail, disabled, onChoose }: { detail: PolicyRequestDetail; disabled: boolean; onChoose: (target: Target) => void }) {
+  const [asking, setAsking] = useState<Target | null>(null);
+  const overlaps = detail.overlaps ?? [];
+  const choice = detail.choice;
+  const decided = detail.status === "da_kiem_dinh" || detail.status === "bi_tu_choi";
+  const options = [...overlaps.map((item) => ({
+    target: { kieu: "bo_sung", mien: item.mien } as Target, title: `Trùng ${item.trung}/${item.tong} quan hệ với ${domainName(item.mien)} (phiên bản ${item.policy_version})`,
+    note: `Giữ nhãn đã duyệt của các quan hệ trùng, chỉ soạn nháp ${item.tong - item.trung} quan hệ còn lại.`,
+  })), {
+    target: { kieu: "mien_moi", mien: null } as Target, title: "Không thuộc miền nào ở trên",
+    note: "Soạn nháp toàn bộ quan hệ. Nhãn của miền khác chỉ để tham khảo.",
+  }];
+  const pick = (target: Target) => { if (choice) setAsking(target); else onChoose(target); };
+  return (
+    <section className="gw-card" aria-labelledby="gw-compare-title">
+      <h2 id="gw-compare-title" className="gw-h2">Đối chiếu với miền đã có</h2>
+      {!choice && !decided && <p className="gw-muted" style={{ fontSize: 14 }}>Chọn một hướng thì LLM mới soạn nháp.</p>}
+      {options.map(({ target, title, note }) => {
+        const current = !!choice && choice.kieu === target.kieu && choice.mien === target.mien;
+        return (
+          <div key={targetName(target)} className="gw-choice" data-current={current}>
+            <div className="gw-stack" style={{ gap: 2 }}>
+              <span style={{ fontWeight: 600 }}>{title}</span>
+              <span className="gw-small">{note}</span>
+            </div>
+            {current ? <span className="gw-chip teal">Đang áp dụng: {targetName(target)}{choice.tu_dong && " (Gateway soạn trước)"}</span>
+              : !decided && <button type="button" className="gw-btn-sec gw-btn-sm" disabled={disabled} onClick={() => pick(target)}>{targetName(target)}</button>}
+          </div>
+        );
+      })}
+      {asking && (
+        <div className="gw-banner warn gw-stack" style={{ gap: 10 }} role="alertdialog" aria-label="Xác nhận đổi lựa chọn">
+          <span>
+            Đổi sang “{targetName(asking)}”? Bảng hiện tại và các chỗ đã sửa sẽ bị bỏ.{" "}
+            {detail.reruns_remaining > 0 ? `LLM soạn lại, dùng 1 trong ${detail.reruns_remaining} lượt còn lại.` : "Đã hết lượt chạy LLM nên bạn phải tự điền bảng."}
+          </span>
+          <div className="gw-row" style={{ gap: 8 }}>
+            <button type="button" className="gw-btn gw-btn-sm" disabled={disabled} onClick={() => { setAsking(null); onChoose(asking); }}>
+              {detail.reruns_remaining > 0 ? "Đổi và soạn lại" : "Đổi và tự điền"}
+            </button>
+            <button type="button" className="gw-btn-sec gw-btn-sm" onClick={() => setAsking(null)}>Giữ lựa chọn hiện tại</button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
 }
 
 function RequestDetail({ runId }: { runId: string }) {
@@ -115,7 +169,9 @@ function RequestDetail({ runId }: { runId: string }) {
   }
 
   const failed = detail.status === "loi_soan_nhap";
+  const unchosen = detail.status === "cho_chon_mien";
   const open = detail.status === "cho_duyet" || failed;
+  const supplement = detail.choice?.kieu === "bo_sung" ? detail.choice : null;
   const locked = !open || !!busy;
   const choosing = detail.choices.length > 0;
   const stats = Object.fromEntries(detail.stats.map((row) => [row.quan_he, row]));
@@ -146,13 +202,22 @@ function RequestDetail({ runId }: { runId: string }) {
       setError("Chưa duyệt được. Bản sửa đã lưu nhưng còn lỗi phải xử lý, xem danh sách phía trên bảng.");
       return;
     }
-    setDetail(await approveRequest(runId, domain));
+    setDetail(supplement ? await approveRequest(runId, supplement.mien ?? "", supplement.policy_version) : await approveRequest(runId, domain));
+  });
+  const choose = (target: Target) => act("choice", async () => {
+    setDetail(await chooseDomain(runId, target.kieu, target.mien));
+    setEdits({});
+    setDomain("");
   });
   const meta = detail.draft?.meta;
   const proposed = !!detail.draft?.rows.some((row) => row.loai_de_xuat);
   const blocking = detail.flags.filter((flag) => flag.blocking);
   const notes = detail.flags.filter((flag) => !flag.blocking);
   const flagged = detail.rows.filter((row) => row.flags.length > 0).length;
+  const rows = [...detail.rows.filter((row) => !row.khoa), ...detail.rows.filter((row) => row.khoa)];
+  const fresh = detail.rows.filter((row) => !row.khoa).length;
+  const references = [...new Set(detail.rows.flatMap((row) => (row.nhan_tham_khao ?? []).map((item) => item.mien)))];
+  const taken = !choosing && !supplement && (domain === "nhan_su" || !!detail.overlaps?.some((item) => item.mien === domain));
 
   return (
     <AdminLayout current="/admin/policy-request">
@@ -199,7 +264,11 @@ function RequestDetail({ runId }: { runId: string }) {
         {detail.description ? <p style={{ whiteSpace: "pre-wrap" }}>{detail.description}</p> : <p className="gw-muted">Nhân viên không ghi mô tả.</p>}
       </section>
 
-      {choosing ? (
+      {!!detail.overlaps?.length && (
+        <Comparison detail={detail} disabled={!!busy || !(open || unchosen || (drafting && detail.reruns_remaining > 0))} onChoose={choose} />
+      )}
+
+      {unchosen ? null : choosing ? (
         <section className="gw-card" aria-labelledby="gw-choices-title">
           <h2 id="gw-choices-title" className="gw-h2">Chọn miền chính sách</h2>
           <p className="gw-muted" style={{ fontSize: 14 }}>
@@ -229,14 +298,15 @@ function RequestDetail({ runId }: { runId: string }) {
           </div>
           {meta && (!proposed ? (
             <div className="gw-banner warn">
-              {meta.status}{meta.ly_do ? `: ${meta.ly_do.replace(/\.$/, "")}` : ""}. Mọi quan hệ tạm đặt là nhạy cảm, hãy tự điền bảng.
+              {meta.status}{meta.ly_do ? `: ${meta.ly_do.replace(/\.$/, "")}` : ""}. {supplement ? "Các quan hệ mới tạm đặt là nhạy cảm, hãy tự điền." : "Mọi quan hệ tạm đặt là nhạy cảm, hãy tự điền bảng."}
             </div>
           ) : (
             <span className="gw-small">
               {meta.provider} · {meta.served_model ?? "không rõ model"} · prompt {meta.prompt_version} · {flagged} quan hệ có cờ cần xem
             </span>
           ))}
-          {blocking.length > 0 && (
+          {supplement && <span className="gw-small">{fresh} quan hệ mới cần duyệt · {detail.rows.length - fresh} quan hệ đã khóa theo miền {domainName(supplement.mien ?? "")}</span>}
+          {blocking.length > 0 && !drafting && (
             <div className="gw-banner bad gw-stack" style={{ gap: 4 }} role="region" aria-label="Lỗi phải xử lý trước khi duyệt">
               <span style={{ fontWeight: 600 }}>Phải xử lý trước khi duyệt</span>
               <ul style={{ margin: 0, paddingLeft: 18 }}>{blocking.map((flag) => <li key={flag.message}>{flag.message}</li>)}</ul>
@@ -246,10 +316,20 @@ function RequestDetail({ runId }: { runId: string }) {
             <table className="gw-table gw-draft-table" aria-label="Bảng chính sách nháp">
               <thead><tr>
                 <th scope="col">Quan hệ</th><th scope="col">Cờ và đề xuất của LLM</th><th scope="col">Loại</th><th scope="col">Kiểu đầu</th>
-                <th scope="col">Kiểu đuôi</th><th scope="col">Chiều xuôi</th>
+                <th scope="col">Kiểu đuôi</th>
+                {references.map((mien) => <th key={mien} scope="col">Nhãn ở miền {domainName(mien)}</th>)}
               </tr></thead>
               <tbody>
-                {detail.rows.map((row) => {
+                {rows.map((row) => {
+                  if (row.khoa) {
+                    return (
+                      <tr key={row.quan_he} data-locked="true">
+                        <th scope="row"><span className="gw-mono">{row.quan_he}</span><br /><Counts stat={stats[row.quan_he]} /></th>
+                        <td><span className="gw-locked-note"><Lock size={14} aria-hidden="true" />Đã duyệt, phiên bản {supplement?.policy_version}</span></td>
+                        <td>{LOAI_TEXT[row.loai]}</td><td className="gw-mono">{row.kieu_dau}</td><td className="gw-mono">{row.kieu_duoi}</td>
+                      </tr>
+                    );
+                  }
                   const value = (key: Column) => edits[row.quan_he]?.[key] ?? row[key];
                   const flags = [...row.flags, ...notes.filter((flag) => flag.quan_he === row.quan_he).map((flag) => flag.message)];
                   const label = (text: string) => `${text} của ${row.quan_he}`;
@@ -279,14 +359,10 @@ function RequestDetail({ runId }: { runId: string }) {
                             aria-invalid={!IDENTIFIER.test(value(key).trim())} onChange={(event) => set(row.quan_he, key, event.target.value)} />
                         </td>
                       ))}
-                      <td>
-                        <select className="gw-select" aria-label={label("Chiều xuôi")} disabled={locked} value={value("chieu_xuoi")}
-                          onChange={(event) => set(row.quan_he, "chieu_xuoi", event.target.value)}>
-                          <option value="">Là chiều xuôi</option>
-                          {detail.rows.filter((other) => other.quan_he !== row.quan_he)
-                            .map((other) => <option key={other.quan_he} value={other.quan_he}>{other.quan_he}</option>)}
-                        </select>
-                      </td>
+                      {references.map((mien) => {
+                        const other = row.nhan_tham_khao?.find((item) => item.mien === mien);
+                        return <td key={mien}>{other ? LOAI_TEXT[other.loai] : "—"}</td>;
+                      })}
                     </tr>
                   );
                 })}
@@ -311,28 +387,35 @@ function RequestDetail({ runId }: { runId: string }) {
         </section>
       )}
 
-      {open && (
+      {(open || unchosen) && (
         <div className="gw-grid gw-grid-2">
-          <section className="gw-card" aria-labelledby="gw-approve-title">
+          {open && <section className="gw-card" aria-labelledby="gw-approve-title">
             <h2 id="gw-approve-title" className="gw-h2">Duyệt</h2>
-            {choosing ? <p className="gw-muted" style={{ fontSize: 14 }}>Kiểm định theo miền đã chọn ở trên.</p> : (
+            {choosing ? <p className="gw-muted" style={{ fontSize: 14 }}>Kiểm định theo miền đã chọn ở trên.</p> : supplement ? (
+              <p className="gw-muted" style={{ fontSize: 14 }}>
+                Thêm {fresh} quan hệ vào miền {domainName(supplement.mien ?? "")}, từ phiên bản {supplement.policy_version} lên {(supplement.policy_version ?? 0) + 1}. Nhãn
+                cũ giữ nguyên. Lần kiểm định theo phiên bản cũ mà chưa sửa phải kiểm định lại.
+              </p>
+            ) : (
               <div className="gw-field">
                 <label htmlFor="gw-domain-name">Tên miền</label>
                 <input id="gw-domain-name" className="gw-input gw-mono" list="gw-domains" maxLength={80} value={domain} placeholder="ví dụ benh_vien"
                   aria-describedby="gw-domain-note" onChange={(event) => setDomain(event.target.value)} />
                 <datalist id="gw-domains">{domains.map((name) => <option key={name} value={name} />)}</datalist>
-                <span id="gw-domain-note" className="gw-small">{domains.includes(domain)
+                <span id="gw-domain-note" className="gw-small">{taken
+                  ? "Miền này đã có và trùng quan hệ với bộ file. Đặt tên khác, hoặc chọn bổ sung ở khối đối chiếu."
+                  : domains.includes(domain)
                   ? "Miền này đã có. Nếu bảng khác chính sách hiện tại thì duyệt sẽ tạo phiên bản mới; lần kiểm định cũ chưa sửa phải kiểm định lại."
                   : "Chữ thường không dấu, số và gạch dưới. Miền mới bắt đầu từ phiên bản 1."}</span>
               </div>
             )}
             <div className="gw-row">
               <button type="button" className="gw-btn" onClick={approve}
-                disabled={!!busy || !IDENTIFIER.test(domain) || (!choosing && domain === "nhan_su")}>
+                disabled={!!busy || (!supplement && (!IDENTIFIER.test(domain) || taken))}>
                 {busy === "approve" ? "Đang kiểm định…" : "Duyệt và kiểm định"}
               </button>
             </div>
-          </section>
+          </section>}
           <section className="gw-card" aria-labelledby="gw-reject-title">
             <h2 id="gw-reject-title" className="gw-h2">Từ chối</h2>
             <div className="gw-field">

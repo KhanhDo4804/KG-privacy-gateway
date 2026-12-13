@@ -2,7 +2,7 @@
 
 The admin sees one key at a time, including shared values, the top candidates, the correct candidate and the
 nine method scores. Minh Hòa employees are shown by their corpus named key and employee code.
-Public profiles of outsiders have a generic label. `PUB_` and `SRC_` identifiers stay server-side.
+`PUB_` and `SRC_` identifiers stay server-side.
 The uploader's audit and Fix responses contain the submitted names and types of ordinary information shared by
 the correctly identified people.
 
@@ -17,41 +17,30 @@ from dataclasses import dataclass, field
 
 from fb15k_demo.baselines import CONTROLS, METHODS, STRUCTURAL, rank_scores
 
-from .deal import LEVEL
-from .experiment import truths
-from .export_gateway import ORDINARY, SENSITIVE, GatewayInputs, full_mask_identity_refs, relabel
-from .full_mask_auditoring import generalize
-from .full_mask_ladder import drop_rare_values
-from .gateway_audit import Settings, _admin_side, _labels, two_key_case
+from .export_gateway import ORDINARY, SENSITIVE, GatewayInputs, relabel
+from .gateway_audit import Settings, employee_names, _labels, two_key_case
 from .scoring import build_structures, predict_subject
-from .v3 import AssessmentGraph
 
 TOP = 5
 MAX_VALUES = 12
 RANDOM = ("random_global", "random_2hop")
-OUTSIDER = "Người ngoài công ty"
 
 
 @dataclass
 class PeopleIndex:
     """Scoring structures of one release, ready to explain any of its `ANO_` keys."""
-    kind: str
     structures: dict
     seed: int
     control_label: str
     subject_type: str
     gold: dict[str, set[str]]
-    owner: dict[str, str | None]
     employee_labels: dict[str, str]
     node_type: dict[str, str]
     sensitive: dict[str, list[tuple[str, str]]]
     relations: dict[tuple[str, str], list[str]] = field(default_factory=dict)
 
     def label(self, candidate: str) -> str:
-        if self.kind == "nhay_cam":
-            return self.employee_labels.get(candidate, candidate)
-        code = self.owner.get(candidate)
-        return f"Hồ sơ công khai của {self.employee_labels.get(code, code)}" if code else OUTSIDER
+        return self.employee_labels.get(candidate, candidate)
 
     def person(self, target: str, strongest: str) -> dict:
         if target not in self.gold:
@@ -151,55 +140,25 @@ def two_key_index(inputs: GatewayInputs, release: dict, settings: Settings | Non
     for head, relation, tail in release["triples"]:
         if relation in sensitive_relations and head in gold:
             sensitive[head].append((relation, tail))
-    labels = _employee_labels(_admin_side(inputs.seed)["employee_names"]) if settings is None or settings.mien == "nhan_su" else {}
-    return PeopleIndex("nhay_cam", structures, inputs.seed, inputs.corpus, "employee", gold, {}, labels,
+    labels = _employee_labels(employee_names(inputs.seed)) if settings is None or settings.mien == "nhan_su" else {}
+    return PeopleIndex(structures, inputs.seed, inputs.corpus, "employee", gold, labels,
                        {key: node["type"] for key, node in nodes.items()}, dict(sensitive),
                        _relations(release["triples"], set(gold)))
 
 
-def full_index(inputs: GatewayInputs, release: dict, settings: Settings, step: str) -> PeopleIndex:
-    side = _admin_side(inputs.seed)
-    policy = side["policy/policy.json"]
-    sensitive_relations = {relation for relation, label in policy["relation_labels"].items() if label == "sensitive"}
-    graph = AssessmentGraph(release, side[f"public_web/{settings.exposure}.json"], policy["hub_fraction"],
-                            sensitive_relations)
-    identities, public_ids = full_mask_identity_refs(inputs.mapping, side)
-    gold = truths(graph, identities, public_ids)
-    structures = build_structures(graph.paper_input())["person"]
-    owner = {row["pub_id"]: row["employee_id"] for row in side["evaluation/public_identity.json"]}
-    sensitive = {target: sorted((relation, value) for relation, values in graph.sensitive[target].items()
-                                for value in values) for target in graph.subjects}
-    return PeopleIndex("che_het", structures, inputs.seed, f"{LEVEL}:ladder:{step}:{settings.exposure}", "person",
-                       gold, owner, _employee_labels(side["employee_names"]), {key: node["type"] for key, node in graph.nodes.items()}, sensitive,
-                       _relations(release["triples"], set(graph.subjects)))
-
-
-def people_index(inputs: GatewayInputs, settings: Settings, stage: str, steps: list[str] | None = None) -> PeopleIndex:
+def people_index(inputs: GatewayInputs, settings: Settings, stage: str) -> PeopleIndex:
     """Index of the audited draft (`audit`) or of the draft after Fix (`fix`, rebuilt deterministically)."""
-    if inputs.kind == "nhay_cam":
-        release = inputs.release
-        if stage == "fix":
-            release = relabel(inputs.release, inputs.mapping, _labels(inputs, ORDINARY))
-        return two_key_index(inputs, release, settings)
-    release, step = inputs.release, "original"
+    release = inputs.release
     if stage == "fix":
-        release, _ = generalize(inputs.release)
-        step = "generalize"
-        if steps and steps[-1] == "rare_values":
-            release, _ = drop_rare_values(release, _admin_side(inputs.seed)[f"public_web/{settings.exposure}.json"])
-            step = "rare_values"
-    return full_index(inputs, release, settings, step)
+        release = relabel(release, inputs.mapping, _labels(inputs, ORDINARY))
+    return two_key_index(inputs, release, settings)
 
 
 def exposed_people(inputs: GatewayInputs, settings: Settings, result: dict, release: dict) -> list[dict]:
     """Project names and matching ordinary fields from the release scored at this stage."""
     if not result["exposed"]:
         return []
-    if inputs.kind == "nhay_cam":
-        index = two_key_index(inputs, release, settings)
-    else:
-        step = result["steps"][-1]["step"] if result["stage"] == "fix" else "original"
-        index = full_index(inputs, release, settings, step)
+    index = two_key_index(inputs, release, settings)
     strongest = result["metrics"]["strongest"]
     ordinary = _labels(inputs, ORDINARY)
     neighbors = index.structures["neighbors"]

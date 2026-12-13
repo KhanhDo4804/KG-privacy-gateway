@@ -1,33 +1,4 @@
-// Phần mô tả tĩnh của cổng admin: tên hiển thị của quan hệ, quy tắc Fix, mô hình kênh và nhiễu của KG công khai.
-// Mọi con số (lần kiểm định, chính sách, KG công khai) lấy từ API (api.ts, audit_demo/gateway.py).
-
 export type DataType = "two" | "full";
-
-// ---------- Admin: KG công khai (mô tả mô hình sinh, theo company_rag/plan_v3_2.json mục public_web) ----------
-
-export const EXPOSURE_TEXT = {
-  low: { label: "Thấp", mult: "× 0,5" },
-  mid: { label: "Vừa", mult: "× 1" },
-  high: { label: "Cao", mult: "× 1,5" },
-} as const;
-
-export const CHANNELS = [
-  { name: "Hồ sơ nghề nghiệp", profile: "55% khối kỹ thuật, kinh doanh · 25% khối khác",
-    fields: "Nơi làm 95% · chức danh 90% · thành phố 85% · trường 70% · năm tốt nghiệp 65% · kỹ năng 60% · năm vào làm 55%" },
-  { name: "Trang đội ngũ công ty", profile: "100%", fields: "Chức danh 100% · phòng ban 100%" },
-  { name: "Báo chí", profile: "60% số dự án được đưa tin", fields: "1–3 thành viên mỗi dự án" },
-  { name: "Kênh kỹ thuật", profile: "20%", fields: "Kỹ năng 85% · dự án 55%" },
-  { name: "Mạng xã hội", profile: "25%", fields: "Quê quán 75% · nơi sinh 65% · thành phố 65% · trường 45%" },
-];
-
-export const NOISE = [
-  { pct: "30%", text: "tên viết không dấu" },
-  { pct: "30%", text: "quê quán theo địa danh cũ" },
-  { pct: "20%", text: "chức danh hoặc dự án đã cũ" },
-  { pct: "20%", text: "bỏ tên đệm" },
-  { pct: "10%", text: "năm vào làm lệch một năm" },
-  { pct: "5%", text: "dùng tên tiếng Anh" },
-];
 
 // ---------- Chính sách: tên hiển thị của quan hệ và quy tắc Fix ----------
 
@@ -44,6 +15,7 @@ export const RELATION_LABELS: Record<string, string> = {
   graduated_year: "Năm tốt nghiệp",
   has_disability_status: "Khuyết tật",
   has_job_title: "Chức danh",
+  has_blood_type: "Nhóm máu",
   has_level: "Cấp bậc",
   has_medical_condition: "Nhóm bệnh",
   has_skill: "Kỹ năng",
@@ -69,7 +41,7 @@ export const RELATION_LABELS: Record<string, string> = {
 };
 export const relationLabel = (name: string) => RELATION_LABELS[name] ?? name;
 
-/** Bước 1 của thang Fix bản che hết: quy tắc cố định trong risk_engine/full_mask_auditoring.py (generalize). */
+/** Quy tắc Fix bản che hết: quy tắc cố định trong risk_engine/full_mask_auditoring.py (generalize). */
 export const GENERALIZE_TO: Record<string, string> = {
   has_skill: "Nhóm kỹ năng",
   member_of_team: "Phòng ban",

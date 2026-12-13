@@ -10,5 +10,6 @@ web/dist/
 fb15k_demo/layout/node_modules/
 
 
-# Bộ 4 file đầu vào Gateway cho demo (có anh_xa.tsv, không commit)
 data_demo/
+AGENTS.md
+CLAUDE.md

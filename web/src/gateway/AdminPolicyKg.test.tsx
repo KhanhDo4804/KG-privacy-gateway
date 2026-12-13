@@ -1,20 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PublicKgView } from "./api";
 import AdminDashboard from "./AdminDashboard";
 import AdminPolicy from "./AdminPolicy";
-import AdminPublicKG from "./AdminPublicKG";
 import PolicyView from "./PolicyView";
 import { installMemoryStorage } from "./testStorage";
-
-// Sigma cần WebGL, jsdom không có: thay đồ thị bằng một khối ghi lại đồ thị con nhận được.
-vi.mock("./PublicKgGraph", () => ({
-  PERSON_TYPE: "public_person",
-  NODE_COLORS: { public_person: "#5EEAD4" },
-  default: ({ subgraph }: { subgraph: PublicKgView["subgraph"] }) => (
-    <div data-testid="kg">{subgraph.focus} · {subgraph.nodes.map((node) => node.label).join(", ")}</div>
-  ),
-}));
 
 const ADMIN = { email: "admin", name: "Admin", dept: "Bảo vệ dữ liệu", role: "admin" };
 const row = (quan_he: string, loai: string, nguoi_ngoai_biet: string, kieu_dau = "employee", kieu_duoi = "value", chieu_xuoi = "") =>
@@ -50,7 +39,7 @@ beforeEach(() => { installMemoryStorage(); window.history.pushState({}, "", "/ad
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("Chính sách qua API", () => {
-  it("chặn ngưỡng lỏng hơn 9%, gửi đúng thay đổi và hiện phiên bản mới", async () => {
+  it("lưu loại quan hệ theo cặp và hiện phiên bản mới", async () => {
     let saved = false;
     const calls = serve({
       "/api/gateway/me": ok(ADMIN),
@@ -68,33 +57,9 @@ describe("Chính sách qua API", () => {
       },
     });
     render(<AdminPolicy />);
-    const fullTab = await screen.findByRole("button", { name: "Che hết" });
-    const sensitiveTab = screen.getByRole("button", { name: "Chỉ che nhạy cảm" });
-    expect(screen.getByText("0 vi phạm luật một node trung gian")).toBeTruthy();
+    const save = await screen.findByRole("button", { name: "Lưu thành v2" });
+    expect(save).toHaveProperty("disabled", true);
     expect(screen.queryByLabelText(/Ngưỡng cận trên/)).toBeNull();
-
-    fireEvent.click(fullTab);
-    const input = screen.getByLabelText(/Ngưỡng cận trên/);
-    expect((input as HTMLInputElement).value).toBe("9");
-    expect(screen.queryByText("0 vi phạm luật một node trung gian")).toBeNull();
-    expect(screen.getByText(/Không truy vấn nghiệp vụ nào bị mất/)).toBeTruthy();
-    expect(screen.getByText(/EMA Policy 0070 và Health Canada PRCI/)).toBeTruthy();
-    const save = screen.getByRole("button", { name: "Lưu thành v2" });
-    expect(save).toHaveProperty("disabled", true);
-
-    fireEvent.change(input, { target: { value: "12" } });
-    expect(screen.getByRole("alert").textContent).toContain("không vượt 9%");
-    expect(save).toHaveProperty("disabled", true);
-
-    fireEvent.click(sensitiveTab);
-    expect(screen.getByRole("alert").textContent).toContain("Ngưỡng của bản Che hết");
-    expect(save).toHaveProperty("disabled", true);
-    fireEvent.click(fullTab);
-    const reopenedInput = screen.getByLabelText(/Ngưỡng cận trên/);
-    expect(reopenedInput).toHaveProperty("value", "12");
-    fireEvent.change(reopenedInput, { target: { value: "6" } });
-    fireEvent.click(sensitiveTab);
-    expect(screen.queryByRole("alert")).toBeNull();
     const paired = screen.getByRole("combobox", { name: "Loại của department_has_member" });
     expect(within(paired).getAllByRole("option").map((option) => option.textContent)).toEqual(["Thường", "Nhạy cảm", "Danh mục"]);
     fireEvent.change(paired, { target: { value: "nhay_cam" } });
@@ -102,13 +67,13 @@ describe("Chính sách qua API", () => {
     expect(screen.queryByRole("columnheader", { name: "Người ngoài biết (chỉ xem)" })).toBeNull();
     expect(screen.queryByRole("columnheader", { name: "Chiều xuôi" })).toBeNull();
     const pending = screen.getByRole("region", { name: "Thay đổi chưa lưu" });
-    expect(within(pending).getByText("Ngưỡng bản che hết 9,0% → 6,0%")).toBeTruthy();
+    expect(within(pending).getByText(/belongs_to_department/)).toBeTruthy();
     fireEvent.click(save);
 
     expect(await screen.findByText(/Đã lưu chính sách v2/)).toBeTruthy();
     const put = calls.find((call) => call.init?.method === "PUT")!;
     expect(JSON.parse(String(put.init!.body))).toEqual({
-      version: 1, threshold: 0.06, relations: { nhay_cam: [{ quan_he: "belongs_to_department", loai: "nhay_cam" }] },
+      version: 1, relations: { nhay_cam: [{ quan_he: "belongs_to_department", loai: "nhay_cam" }] },
     });
     expect(await screen.findByRole("button", { name: "Lưu thành v3" })).toBeTruthy();
     expect(screen.getByText("v1 → v2")).toBeTruthy();
@@ -129,12 +94,12 @@ describe("Chính sách qua API", () => {
     render(<AdminPolicy />);
     fireEvent.click(await screen.findByText("Cách Fix"));
     expect(screen.getByText(/chuyển thông tin thường gắn nhầm/)).toBeTruthy();
-    expect(screen.queryByText("Bước 1 · Tổng quát hóa.")).toBeNull();
+    expect(screen.queryByText("Tổng quát hóa.")).toBeNull();
     expect(screen.queryByRole("heading", { name: /Quan hệ danh mục/ })).toBeNull();
     expect(screen.queryByLabelText("Loại của skill_in_group")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Che hết" }));
-    expect(screen.getByText("Bước 1 · Tổng quát hóa.")).toBeTruthy();
+    expect(screen.getByText("Tổng quát hóa.")).toBeTruthy();
     expect(screen.queryByText(/chuyển thông tin thường gắn nhầm/)).toBeNull();
     expect(screen.getByRole("heading", { name: /Quan hệ danh mục/ })).toBeTruthy();
     expect(screen.getByLabelText("Loại của skill_in_group")).toHaveProperty("value", "danh_muc");
@@ -144,7 +109,7 @@ describe("Chính sách qua API", () => {
     serve({ "/api/gateway/policy": ok({ ...POLICY, version: 2, threshold: 0.06 }) });
     const { rerender } = render(<PolicyView id="p" kind="nhay_cam" onClose={() => {}} />);
     expect(await screen.findByText(/^Phiên bản 2/)).toBeTruthy();
-    expect(screen.getByText("85%")).toBeTruthy();
+    expect(screen.getByText(/Mục tiêu sau khi sửa.*trừ kết quả từ các phương pháp đoán ngẫu nhiên/)).toBeTruthy();
     expect(screen.queryByText(/6,0%/)).toBeNull();
     fireEvent.click(screen.getByText("Xem danh sách thông tin theo chính sách"));
     expect(screen.getByText("Dải lương")).toBeTruthy();
@@ -153,10 +118,10 @@ describe("Chính sách qua API", () => {
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.getByRole("link", { name: "Tải bảng chính sách" }).getAttribute("href")).toBe("/api/gateway/policy/nhay_cam/quan_he.csv");
     rerender(<PolicyView id="p" kind="che_het" onClose={() => {}} />);
-    expect(screen.getByText("6,0% trở xuống")).toBeTruthy();
-    expect(screen.getByText(/tính thêm phần dự phòng/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Quy tắc tạo bản chia sẻ" })).toBeTruthy();
+    expect(screen.queryByText(/tính thêm phần dự phòng/)).toBeNull();
     expect(screen.queryByText(/khoảng tin cậy/i)).toBeNull();
-    expect(screen.queryByText("85%")).toBeNull();
+    expect(screen.queryByText(/Mục tiêu sau khi sửa/)).toBeNull();
     expect(screen.getByText("Kỹ năng")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Tải bảng chính sách" }).getAttribute("href")).toBe("/api/gateway/policy/che_het/quan_he.csv");
   });
@@ -174,13 +139,23 @@ describe("Chọn miền chính sách", () => {
     expect(assign).toHaveBeenCalledWith("/admin/policy?mien=benh_vien");
   });
 
+  it("quan hệ vừa bổ sung có nhãn phiên bản, chỉ ở bản chỉ che nhạy cảm", async () => {
+    serve({ "/api/gateway/me": ok(ADMIN), "/api/gateway/admin/policy": ok({ ...POLICY, version: 4, added: { salary_band: 4 } }) });
+    render(<AdminPolicy />);
+    expect((await screen.findByText("Mới ở phiên bản 4")).closest("th")?.textContent).toContain("salary_band");
+    expect(screen.getAllByText(/Mới ở phiên bản/)).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Che hết" }));
+    expect(screen.queryByText(/Mới ở phiên bản/)).toBeNull();
+  });
+
   it("miền mới chỉ để xem", async () => {
     window.history.pushState({}, "", "/admin/policy?mien=benh_vien");
-    const calls = serve({ "/api/gateway/me": ok(ADMIN), "/api/gateway/admin/policy": ok({ mien: "benh_vien", domains: ["nhan_su", "benh_vien"], version: 2,
+    const calls = serve({ "/api/gateway/me": ok(ADMIN), "/api/gateway/admin/policy": ok({ mien: "benh_vien", domains: ["nhan_su", "benh_vien"], version: 2, added: { chan_doan: 2 },
       relations: { nhay_cam: [row("chan_doan", "nhay_cam", "khong", "benh_nhan", "benh")], che_het: [] } }) });
     render(<AdminPolicy />);
     const table = within(await screen.findByRole("table", { name: "Chính sách miền benh_vien" }));
     expect(table.getByText("Nhạy cảm")).toBeTruthy();
+    expect(table.getByText("Mới ở phiên bản 2")).toBeTruthy();
     expect(screen.getByRole("heading", { name: /phiên bản v2/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Lưu thành/ })).toBeNull();
     expect(calls.map((call) => call.path)).toContain("/api/gateway/admin/policy?mien=benh_vien");
@@ -224,43 +199,5 @@ describe("Ngoại lệ trên dashboard", () => {
     const post = calls.find((call) => call.init?.method === "POST")!;
     expect(post.path).toBe(`/api/gateway/admin/exceptions/${run.run_id}`);
     expect(JSON.parse(String(post.init!.body))).toEqual({ decision: "approve", note: "Chỉ gửi đối tác A" });
-  });
-});
-
-describe("KG công khai qua API", () => {
-  const view = (exposure: string, focus: string, profiles: number): PublicKgView => ({
-    seed: 4242, exposure: exposure as PublicKgView["exposure"], main_exposure: "mid",
-    totals: { nodes: profiles + 316, edges: 13239, profiles, nodes_by_type: { public_person: profiles, skill: 66 },
-      edges_by_relation: { has_skill: 4967, works_at_company: 1393 }, profiles_by_channel: { "Hồ sơ nghề nghiệp": 1477 },
-      facts_by_channel: { "Hồ sơ nghề nghiệp": 11616 }, by_exposure: { low: 1648, mid: 2091, high: 2504 } },
-    suggestions: [{ id: "PROV_01", label: "Hà Nội", type: "province", degree: 893 }, { id: "SKILL_01", label: "Python", type: "skill", degree: 689 }],
-    subgraph: { focus, limit: 150, truncated: true, nodes: [{ id: focus, label: focus === "PROV_01" ? "Hà Nội" : "Python", type: "province", degree: 893 },
-      { id: "PUB_00001", label: "PUB_00001", type: "public_person", degree: 6 }], edges: [{ source: "PUB_00001", relation: "works_in_city", target: focus }] },
-  });
-
-  it("đổi mức và node trung tâm thì tải lại từ máy chủ; không có mã NV hay SRC_", async () => {
-    const calls = serve({
-      "/api/gateway/me": ok(ADMIN),
-      "/api/gateway/admin/public-kg": () => {
-        const last = new URL(calls[calls.length - 1].path, "http://x").searchParams;
-        const exposure = last.get("exposure") ?? "mid";
-        return { body: view(exposure, last.get("focus") ?? "PROV_01", exposure === "high" ? 2504 : 2091) };
-      },
-    });
-    render(<AdminPublicKG />);
-    expect(await screen.findByText("2.091", { selector: "b" })).toBeTruthy();
-    expect(screen.getByTestId("kg").textContent).toBe("PROV_01 · Hà Nội, PUB_00001");
-    expect(screen.getByText(/cắt ở 150 node/)).toBeTruthy();
-    expect(screen.getByText("Nơi làm việc (công ty)")).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("button", { name: "Cao" }));
-    expect(await screen.findByText("2.504", { selector: "b" })).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Xem quanh"), { target: { value: "SKILL_01" } });
-    await waitFor(() => expect(screen.getByTestId("kg").textContent).toContain("SKILL_01"));
-    expect(calls.map((call) => call.path).filter((path) => path.includes("public-kg"))).toEqual([
-      "/api/gateway/admin/public-kg", "/api/gateway/admin/public-kg?exposure=high",
-      "/api/gateway/admin/public-kg?exposure=high&focus=SKILL_01",
-    ]);
-    expect(document.body.textContent ?? "").not.toMatch(/NV\d{4}|SRC_/);
   });
 });

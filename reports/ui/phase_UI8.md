@@ -2,6 +2,8 @@
 
 Ngày: 11–12/12/2026. Thiết kế và lý do: [`docs/GATEWAY_APP.md`](../../docs/GATEWAY_APP.md).
 
+> Cập nhật sau UI8. Để demo bản che hết, tải bản nháp, tùy chọn đính kèm KG công khai rồi bấm **Fix dữ liệu**. Bản nháp dùng để tổng quát hóa, KG đính kèm dùng để lọc giá trị hiếm. Các kết quả chấm che hết dưới đây thuộc bản bàn giao UI8. Xem `docs/GATEWAY_APP.md` cho luồng hiện hành.
+
 ## Chạy demo
 
 Mọi lệnh chạy trong PowerShell, từ thư mục gốc của repo. Đã đi lại toàn bộ đường demo ngày 12/12/2026 (Edge 159 headless,

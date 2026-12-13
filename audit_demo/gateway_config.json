@@ -10,7 +10,7 @@
   "session_key_env": "GATEWAY_SESSION_KEY",
   "session_hours": 8,
   "cookie_secure": false,
-  "public_kg": {"seed": 4242, "exposure": "mid"},
+  "seed": 4242,
   "two_key": {"version": "v3_3", "corpus_label": "15"},
   "limits": {"file_bytes": 8000000, "request_bytes": 33554432}
 }

@@ -7,7 +7,7 @@ from llm_client import MAX_TOKENS, LLMClient, LLMError, json_bytes
 from llm_client.tasks import provenance, response_object
 
 from .export_gateway import CATALOG, ORDINARY, SENSITIVE
-from .policy_draft_prompt import PROMPT_VERSION, SYSTEM
+from .policy_draft_prompt import PROMPT_VERSION, SUPPLEMENT, SUPPLEMENT_VERSION, SYSTEM
 from .policy_schema import DESCRIPTION_LIMIT, IDENTIFIER, PRIVATE_KEY
 
 PURPOSE = "policy_draft"
@@ -57,13 +57,16 @@ def original_only(stats: list[dict]) -> list[dict]:
              "person_tail": bool(row["kg_goc"]["person_tails"])} for row in stats]
 
 
-def draft_messages(description: str, stats: list[dict]) -> list[dict]:
+def draft_messages(description: str, stats: list[dict], only: set[str] | None = None) -> list[dict]:
+    """`only`: ask for these relations and send the rest of the statistics as context."""
     if len(description) > DESCRIPTION_LIMIT:
         raise ValueError("Mô tả tối đa 2.000 ký tự.")
     # JSON quoting keeps delimiters supplied by the employee inside the description string.
     quoted = json_bytes(description).decode().replace("<", "\\u003c").replace(">", "\\u003e")
     content = f"<mo_ta_tham_khao>\n{quoted}\n</mo_ta_tham_khao>\nThong ke schema:\n{json_bytes(stats).decode()}"
-    return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": content}]
+    if only is not None:
+        content += f"\nQuan he can soan nhap:\n{json_bytes(sorted(only)).decode()}"
+    return [{"role": "system", "content": SYSTEM if only is None else SYSTEM + SUPPLEMENT}, {"role": "user", "content": content}]
 
 
 def _validated(result, expected: set[str]) -> list[dict]:
@@ -126,11 +129,13 @@ def fallback_rows(stats: list[dict]) -> list[dict]:
 
 
 def draft_policy(description: str, stats: list[dict], *, client_factory=draft_client,
-                 allow_mock: bool = False, safe_text=None, hide_draft: bool = False) -> dict:
-    messages = draft_messages(description, original_only(stats) if hide_draft else stats)
+                 allow_mock: bool = False, safe_text=None, hide_draft: bool = False, only: set[str] | None = None) -> dict:
+    messages = draft_messages(description, original_only(stats) if hide_draft else stats, only)
+    stats = [row for row in stats if only is None or row["quan_he"] in only]
     by_name = {row["quan_he"]: row for row in stats}
     meta = {"status": "LLM chưa chạy", "provider": None, "model": None, "served_model": None, "ly_do": None,
-            "usage": {}, "prompt_sha256": sha256(json_bytes(messages)).hexdigest(), "prompt_version": PROMPT_VERSION}
+            "usage": {}, "prompt_sha256": sha256(json_bytes(messages)).hexdigest(),
+            "prompt_version": PROMPT_VERSION if only is None else SUPPLEMENT_VERSION}
     fallback = fallback_rows(stats)
     raw = None
     rows = []

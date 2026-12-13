@@ -4,13 +4,12 @@
   The file backend uses `gateway_config.json` and credentials from `.env`. The session key stays in `.env`.
   The session is an HttpOnly cookie signed with HMAC-SHA256 and carries the e-mail, role and expiry.
 - Uploaded files remain in `data/private/gateway_runs/<run_id>/`. The file backend holds `run.json` there as well.
-- The approved relation policy per kind is `data/private/gateway_policy/<kind>/quan_he.csv`; the fully masked
-  threshold is `data/private/gateway_policy/policy.json` (default 0.09). The client never sends either.
+- Fully masked drafts use a direct, authenticated TSV transform. Only the change count goes to the log.
 - Audit and Fix responses carry aggregates, `ANO_` keys and the people correctly identified at that stage.
   The uploader also sees the ordinary fields each person shares with the predicted profile.
   The fixed TSV for the two-key draft retains its named nodes and is served separately.
 - The log holds action metadata. In file mode it appends to `data/private/gateway_log.jsonl`.
-- The approved policy (threshold, relation table per kind, version) is `audit_demo/gateway_policy.PolicyStore`; every
+- The approved policy (relation table per kind, version) is `audit_demo/gateway_policy.PolicyStore`; every
   run keeps the policy version it used, and Fix refuses (409) once the policy has changed since the audit.
 - After a Fix that still fails, the employee may ask for an exception; once the admin approves it, the fixed draft can be
   exported, marked as an exception in its file name and first line.
@@ -25,7 +24,6 @@ from collections import OrderedDict
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
-from functools import lru_cache
 import hashlib
 import hmac
 import json
@@ -35,9 +33,10 @@ from pathlib import Path
 import re
 import secrets
 from tempfile import NamedTemporaryFile
+from functools import lru_cache
+from unicodedata import normalize
 import threading
 from time import sleep
-from unicodedata import normalize
 from urllib.parse import urlsplit
 
 from dotenv import dotenv_values
@@ -51,21 +50,18 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
 from audit_storage.gateway import GatewayConflict, GatewayStorageError, GatewayStore, gateway_dsn, password_digest
-from company_rag.v3_dataset import ROOT as REPO_ROOT
 from risk_engine.export_gateway import FILES, KINDS
-from risk_engine.full_mask_ladder import PERCENT_THRESHOLD
 from risk_engine.gateway_audit import (
-    NameInValue, PolicyMismatch, Settings, _admin_side, audit, exception_block, fix, fixed_draft, parse_upload,
+    NameInValue, PolicyMismatch, Settings, audit, employee_names, exception_block, fix, fix_full_mask, fixed_draft, parse_upload,
     read_upload,
 )
 from risk_engine.policy_schema import DESCRIPTION_LIMIT, inspect_schema
 from risk_engine.gateway_people import exposed_people, people_index
-from risk_engine.gateway_public_kg import public_kg_view
 
 from .gateway_policy import HR_DOMAIN, PolicyError, PolicyStore
-from .gateway_requests import (AUDITED, DRAFTING, FAILED, PENDING, REJECTED, ApprovePolicy, RejectPolicy, ReviewRows,
-                               approve_request, begin_draft, edit_request, finish_draft, holds_draft, new_request, propose,
-                               request_view, resume_draft)
+from .gateway_requests import (AUDITED, DRAFTING, OPEN, REJECTED, ApprovePolicy, ChooseDomain, RejectPolicy, ReviewRows,
+                               approve_request, begin_draft, choose, edit_request, finish_draft, holds_draft, new_request,
+                               outdated, propose, refresh, request_view, resume_draft)
 
 CONFIG = Path(__file__).with_name("gateway_config.json")
 COOKIE = "gw_session"
@@ -80,7 +76,6 @@ EXPORT_NAME = "ban_nhap_da_sua.tsv"
 EXCEPTION_NAME = "ban_nhap_da_sua_ngoai_le.tsv"
 ANO_KEY = re.compile(r"ANO_\d{5}")
 STAGES = ("audit", "fix")
-LADDER_REFERENCE = REPO_ROOT / "reports" / "v3" / "full_mask_gate_percent.json"
 NOT_FOUND = "Không tìm thấy."
 STATUSES = ("exported", "fix_passed", "audit_passed", "waiting_fix", "fix_failed", "exception_pending",
             "exception_approved", "exception_rejected")
@@ -115,7 +110,6 @@ class GatewayRoute(APIRoute):
 class PolicyUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     version: int
-    threshold: float | None = None
     relations: dict[str, list[dict[str, str]]] | None = None
 
 
@@ -251,11 +245,9 @@ class Gateway:
     # Policy and settings ----------------------------------------------------------------------------------------
 
     def settings(self) -> Settings:
-        threshold = self.policy.threshold()
         try:
-            return Settings(seed=self.config["public_kg"]["seed"], exposure=self.config["public_kg"]["exposure"],
-                            two_key=self.config["two_key"]["version"],
-                            corpus_label=self.config["two_key"]["corpus_label"], threshold=threshold)
+            return Settings(seed=self.config["seed"], two_key=self.config["two_key"]["version"],
+                            corpus_label=self.config["two_key"]["corpus_label"])
         except ValueError as error:
             raise GatewayError(f"Chính sách trên máy chủ không hợp lệ: {error}", 503) from error
 
@@ -283,7 +275,7 @@ class Gateway:
         else:
             record = folder / "run.json"
             run = json.loads(record.read_bytes()) if record.is_file() else None
-        if run is None:
+        if run is None or run["kind"] == "che_het":
             raise GatewayError("Không tìm thấy lần kiểm định.", 404)
         return folder, run
 
@@ -297,7 +289,7 @@ class Gateway:
             if RUN_ID.fullmatch(record.parent.name):
                 run = json.loads(record.read_bytes())
                 included = "policy_request" in run if policy_requests else run.get("audit") is not None
-                if included and (account is None or run["account"] == account):
+                if included and run["kind"] != "che_het" and (account is None or run["account"] == account):
                     runs.append(run)
         return sorted(runs, key=lambda run: (run["created_at"], run["run_id"]), reverse=True)
 
@@ -315,9 +307,9 @@ class Gateway:
                 self._people.move_to_end(key)
                 return self._people[key]
         result = run[stage]
-        settings = Settings(**result["settings"]) if stage == "fix" else Settings(**run["settings"])
+        settings = Settings.from_record(result["settings"]) if stage == "fix" else Settings.from_record(run["settings"])
         inputs = parse_upload(self.inputs(folder), run["kind"], settings)
-        index = people_index(inputs, settings, stage, [step["step"] for step in result.get("steps", [])])
+        index = people_index(inputs, settings, stage)
         with self._people_lock:
             self._people[key] = index
             while len(self._people) > 4:
@@ -397,13 +389,14 @@ class Gateway:
             try:
                 folder, run = self.admin_run(run_id)
                 inspection = inspect_schema({name: (folder / "input" / name).read_bytes() for name in FIELDS.values()})
-                draft = propose(run["policy_request"], inspection)
+                draft = propose(run["policy_request"], inspection, self.policy)
                 with self.policy_review_lock:
                     _, run = self.admin_run(run_id)
                     request = run["policy_request"]
                     if holds_draft(request, token):
                         actor = request["draft_job"]["actor"]
-                        self.save_run(folder, run, actor, "policy_draft", **finish_draft(request, inspection, draft))
+                        self.save_run(folder, run, actor, "policy_draft",
+                                      **finish_draft(request, inspection, draft, self.policy))
             except Exception:  # the request stays `dang_soan_nhap`; the reviewer can rerun it once this thread ends
                 logging.getLogger(__name__).exception("Không hoàn thành bản nháp chính sách của yêu cầu %s", run_id)
             finally:
@@ -487,8 +480,8 @@ def _brief(result: dict | None) -> dict | None:
     if result is None:
         return None
     metrics = result["metrics"]
-    keep = ("strongest", "hits", "subjects", "rate", "wilson_95", "violations", "schema_flags", "named_sensitive_facts", "threshold",
-            "queries", "retained_ordinary_fraction", "median_relative_error", "exposure")
+    keep = ("strongest", "hits", "subjects", "rate", "wilson_95", "violations", "schema_flags", "named_sensitive_facts",
+            "retained_ordinary_fraction", "median_relative_error")
     return {"passed": result["passed"], "result": "Đạt" if result["passed"] else "Chưa đạt",
             "metrics": {key: metrics[key] for key in keep if key in metrics},
             "exposed_count": len(result["exposed"]), "seconds": result["seconds"],
@@ -524,12 +517,8 @@ def run_summary(gateway: "Gateway", run: dict, accounts: dict | None = None) -> 
 
 @lru_cache(maxsize=4)
 def _employee_names_pattern(seed: int) -> re.Pattern:
-    names = sorted(_admin_side(seed)["employee_names"].values(), key=len, reverse=True)
-    return re.compile("|".join(map(re.escape, names)), re.IGNORECASE)
-
-
-def _contains_employee_name(content: bytes, seed: int) -> bool:
-    return bool(_employee_names_pattern(seed).search(normalize("NFC", content.decode("utf-8"))))
+    names = sorted(employee_names(seed).values(), key=len, reverse=True)
+    return re.compile("|".join(map(re.escape, names)) if names else r"(?!)", re.IGNORECASE)
 
 
 def exception_view(run: dict) -> dict | None:
@@ -573,11 +562,10 @@ def run_detail(gateway: "Gateway", run: dict) -> dict:
             return None
         return {**_brief(result), "reasons": result["reasons"], "metrics": result["metrics"],
                 "methods": result.get("methods"), "exposed": result["exposed"],
-                "reference_random_2hop": result.get("reference_random_2hop"),
                 "steps": [{key: step[key] for key in ("step", "label", "changed", "passed")} | {"metrics": step["metrics"]}
                           for step in result.get("steps", [])] or None,
                 "at": result.get("at")}
-    return {**run_summary(gateway, run), "settings": run["settings"],
+    return {**run_summary(gateway, run), "settings": Settings.from_record(run["settings"]).__dict__,
             "files": {name: {"bytes": value["bytes"]} for name, value in run["files"].items()},
             "audit": stage(run["audit"]), "fix": stage(run.get("fix"))}
 
@@ -643,7 +631,7 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
             return failure(error)
         return JSONResponse({key: account[key] for key in ("email", "name", "dept", "role")}, headers=NO_STORE)
 
-    async def uploaded(request: Request) -> tuple[str, dict[str, bytes], str | None]:
+    async def uploaded(request: Request, expected_kind: str = "nhay_cam") -> tuple[str, dict[str, bytes], str | None, dict[str, str]]:
         length = request.headers.get("content-length")
         if length is None or not length.isdigit():
             raise GatewayError("Thiếu độ dài yêu cầu (Content-Length).", 411)
@@ -653,38 +641,53 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
             form = await request.form(max_files=len(FIELDS) + 1, max_fields=len(FIELDS) + 2)
         except Exception as error:  # malformed multipart or too many parts
             raise GatewayError("Không đọc được dữ liệu tải lên (multipart).", 400) from error
-        kind = form.get("kind")
-        if kind not in KINDS:
-            raise GatewayError("Chọn loại dữ liệu: nhay_cam hoặc che_het.", 422)
-        if form.get(POLICY_FIELD) is not None:
-            raise GatewayError("Không tải quan_he.csv: Gateway dùng chính sách quan hệ hiện hành do Bảo vệ dữ liệu quản lý.", 422)
-        description = form.get("description")
-        if description is not None and (not isinstance(description, str) or len(description) > DESCRIPTION_LIMIT):
-            raise GatewayError("Mô tả tối đa 2.000 ký tự.", 422)
-        files = {}
-        for field, name in FIELDS.items():
-            item = form.get(field)
-            if not isinstance(item, UploadFile):
-                raise GatewayError(f"Thiếu file {name}.", 422)
-            content = await item.read(limits["file_bytes"] + 1)
-            if len(content) > limits["file_bytes"]:
-                raise GatewayError(f"File {name} vượt {limits['file_bytes'] // 1_000_000} MB.", 413)
-            if not content:
-                raise GatewayError(f"File {name} trống.", 422)
-            files[name] = content
-        await form.close()
-        return kind, files, description
+        try:
+            kind = form.get("kind")
+            if kind not in KINDS:
+                raise GatewayError("Chọn loại dữ liệu: nhay_cam hoặc che_het.", 422)
+            if kind != expected_kind:
+                raise GatewayError("Dữ liệu che hết dùng Fix trực tiếp. Chỉ bản che nhạy cảm mới kiểm định.", 422)
+            if form.get(POLICY_FIELD) is not None:
+                raise GatewayError("Không tải quan_he.csv: Gateway dùng chính sách quan hệ hiện hành do Bảo vệ dữ liệu quản lý.", 422)
+            description = form.get("description")
+            if description is not None and (not isinstance(description, str) or len(description) > DESCRIPTION_LIMIT):
+                raise GatewayError("Mô tả tối đa 2.000 ký tự.", 422)
+            files = {}
+            filenames = {}
+            fields = FIELDS if expected_kind == "nhay_cam" else {
+                "ban_nhap": "ban_nhap.tsv", "kg_cong_khai": "kg_cong_khai.tsv", "anh_xa": "anh_xa.tsv"}
+            for field, name in fields.items():
+                item = form.get(field)
+                if item is None and expected_kind == "che_het" and field != "ban_nhap":
+                    continue
+                if not isinstance(item, UploadFile):
+                    raise GatewayError(f"Thiếu file {name}.", 422)
+                content = await item.read(limits["file_bytes"] + 1)
+                if len(content) > limits["file_bytes"]:
+                    raise GatewayError(f"File {name} vượt {limits['file_bytes'] // 1_000_000} MB.", 413)
+                if not content:
+                    raise GatewayError(f"File {name} trống.", 422)
+                files[name] = content
+                basename = re.split(r"[/\\]", item.filename or "")[-1]
+                shown_name = "".join(char for char in basename if char.isprintable()).strip()
+                filenames[name] = shown_name[:255] or name
+        finally:
+            await form.close()
+        return kind, files, description, filenames
 
-    def uploaded_record(account, kind, files):
+    def uploaded_record(account, kind, files, filenames):
         run_id = secrets.token_hex(16)
         folder = gateway.runs / run_id
         (folder / "input").mkdir(parents=True)
         for name, content in files.items():
             (folder / "input" / name).write_bytes(content)
+        metadata = {name: {"bytes": len(content), "sha256": hashlib.sha256(content).hexdigest()}
+                    for name, content in files.items()}
+        for name, filename in filenames.items():
+            metadata[name]["filename"] = filename
         return folder, {
             "run_id": run_id, "account": account["email"], "created_at": _now().isoformat(timespec="seconds"),
-            "kind": kind, "files": {name: {"bytes": len(content), "sha256": hashlib.sha256(content).hexdigest()}
-                                    for name, content in files.items()},
+            "kind": kind, "files": metadata,
             "audit": None, "fix": None, "exports": [],
         }
 
@@ -693,24 +696,46 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
         run.update(audit=result, settings=settings.__dict__, mien=settings.mien, policy_version=version, policy_sha256=digest)
         run["files"]["quan_he.csv"] = {"bytes": len(policy_bytes), "sha256": digest}
 
-    def queue_request(account, kind, files, description, inspection, choices):
-        folder, run = uploaded_record(account, kind, files)
-        pending = new_request(description, inspection, choices)
+    def queue_request(account, kind, files, description, inspection, choices, filenames):
+        folder, run = uploaded_record(account, kind, files, filenames)
+        pending = new_request(description, inspection, choices, gateway.policy)
         run["policy_request"] = pending
         # The employee does not wait for the LLM; until it answers, the stored table is the all-sensitive fallback.
         with gateway.policy_review_lock:
-            token = None if choices else gateway.begin_draft(run, account)
-            gateway.save_run(folder, run, account, "policy_request")
+            token = gateway.begin_draft(run, account) if pending["choice"] else None
+            gateway.save_run(folder, run, account, "policy_request", choice=pending["choice"], overlaps=pending["overlaps"])
             if token:
                 gateway.launch_draft(run["run_id"], token)
         return request_view(run)
+
+    @router.post("/fix-full-mask")
+    async def full_mask_fix(request: Request):
+        try:
+            same_site(request)
+            account = await run_in_threadpool(gateway.session, request)
+            _, files, _, _ = await uploaded(request, "che_het")
+            policy = gateway.approved("che_het")
+            content, changed, removed = await run_in_threadpool(
+                fix_full_mask, files["ban_nhap.tsv"], policy, gateway.config["seed"],
+                public_kg=files.get("kg_cong_khai.tsv"), mapping_file=files.get("anh_xa.tsv"))
+            gateway.log(account["email"], account["role"], "full_mask_fix", changed=changed, removed=removed)
+        except NameInValue as error:
+            return failure(GatewayError(str(error), 422, error="names"))
+        except ValueError as error:
+            return failure(GatewayError(str(error), 422, error="format"))
+        except GatewayError as error:
+            return failure(error)
+        headers = {**NO_STORE, "Content-Disposition": f'attachment; filename="{EXPORT_NAME}"', "X-Fix-Changed": str(changed)}
+        if removed is not None:
+            headers["X-Fix-Removed"] = str(removed)
+        return Response(content, media_type="text/tab-separated-values", headers=headers)
 
     @router.post("/audit")
     async def run_audit(request: Request):
         try:
             same_site(request)
             account = await run_in_threadpool(gateway.session, request)
-            kind, files, description = await uploaded(request)
+            kind, files, description, filenames = await uploaded(request)
             settings = gateway.settings()
             try:
                 if description is None:
@@ -718,29 +743,21 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
                     if policy is None:
                         raise GatewayError("Chưa có chính sách quan hệ đã duyệt cho loại dữ liệu này. Liên hệ Bảo vệ dữ liệu.", 503)
                     approved, version = policy.content, policy.version
-                    if kind == "che_het":
-                        settings = replace(settings, threshold=policy.threshold)
                 else:
                     inspection = await run_in_threadpool(inspect_schema, files)
                     choices = gateway.policy.matching(kind, inspection.names)
-                    if kind == "che_het" and not choices:
-                        raise GatewayError("Miền này chưa có Knowledge Graph công khai. Chỉ nhận bản chỉ che nhạy cảm.", 422)
                     if not choices or any(policy.signature != choices[0].signature for policy in choices[1:]):
                         description = inspection.description(description)
-                        pending = await run_in_threadpool(queue_request, account, kind, files, description, inspection, choices)
+                        pending = await run_in_threadpool(queue_request, account, kind, files, description, inspection, choices, filenames)
                         return JSONResponse({"status": pending["status"], "request": pending}, status_code=202, headers=NO_STORE)
                     policy = choices[0]
                     approved, version = policy.content, policy.version
-                    if kind == "che_het":
-                        settings = replace(settings, threshold=policy.threshold)
                     if policy.name != HR_DOMAIN:
                         rows = policy.rows
                         inspection.check_rows({key: rows[key] for key in inspection.names}, check_inverses=False)
                         settings = replace(settings, mien=policy.name, person_type=policy.person_type)
                 files["quan_he.csv"] = approved
                 inputs = await run_in_threadpool(read_upload, files, kind, approved, settings)
-                if kind == "che_het" and await run_in_threadpool(_contains_employee_name, files["ban_nhap.tsv"], settings.seed):
-                    raise ValueError("File cần kiểm định của bản che hết phải dùng mã ANO_ thay cho họ tên nhân viên.")
                 result = await run_in_threadpool(audit, inputs, settings)
             except PolicyMismatch as error:
                 gateway.log(account["email"], account["role"], "audit_rejected", kind=kind, error="policy")
@@ -757,7 +774,7 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
             people = await run_in_threadpool(exposed_people, inputs, settings, result, inputs.release)
         except GatewayError as error:
             return failure(error)
-        folder, run = await run_in_threadpool(uploaded_record, account, kind, files)
+        folder, run = await run_in_threadpool(uploaded_record, account, kind, files, filenames)
         audit_record(run, result, approved, version, settings)
         await run_in_threadpool(gateway.save_run, folder, run, account, "audit",
             result="Đạt" if result["passed"] else "Chưa đạt")
@@ -779,8 +796,6 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
                 raise GatewayError(f"Chính sách đã đổi từ phiên bản {run['policy_version']} sang {version} từ lúc kiểm định, "
                                    "hãy kiểm định lại.", 409)
             settings = replace(gateway.settings(), mien=policy.name, person_type=policy.person_type)
-            if run["kind"] == "che_het":
-                settings = replace(settings, threshold=policy.threshold)
             files = gateway.inputs(folder)
             try:
                 inputs = await run_in_threadpool(read_upload, files, run["kind"], policy.content, settings)
@@ -804,7 +819,7 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
 
     def require_exception_safe(folder, run, output=None):
         try:
-            reason = exception_block(gateway.inputs(folder), run["kind"], Settings(**run["settings"]), output=output)
+            reason = exception_block(gateway.inputs(folder), run["kind"], Settings.from_record(run["settings"]), output=output)
         except (ValueError, OSError, KeyError) as error:
             raise GatewayError("Không kiểm tra được bản dữ liệu theo chính sách đã lưu. Cần kiểm định lại.", 409) from error
         if reason:
@@ -830,8 +845,6 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
             header = (f"# XUẤT THEO NGOẠI LỆ: bản này CHƯA ĐẠT cổng phát hành. Lần kiểm định {run_id}, "
                       f"duyệt bởi {exception['decided_by']} lúc {exception['decided_at']}.\n")
             content = header.encode("utf-8") + content
-        if run["kind"] == "che_het" and _contains_employee_name(content, run["settings"]["seed"]):
-            return failure(GatewayError("Bản che hết còn họ tên nhân viên. Hãy kiểm tra file đầu vào rồi kiểm định lại.", 409))
         run["exports"].append({"at": _now().isoformat(timespec="seconds"), "account": account["email"],
                                "sha256": hashlib.sha256(content).hexdigest(), "exception": by_exception})
         gateway.save_run(folder, run, account, "export", file=name, exception=by_exception)
@@ -892,9 +905,14 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
             _, run = gateway.run_folder(run_id, account)
         except GatewayError as error:
             return failure(error)
+        files = run.get("files") or {}
+        uploaded_files = {field: {"name": files[name].get("filename") or name, "bytes": files[name]["bytes"]}
+                          for field, name in FIELDS.items()
+                          if name in files and "bytes" in files[name]}
         if not run.get("audit"):
-            return JSONResponse({"policy_request": request_view(run)}, headers=NO_STORE)
+            return JSONResponse({"policy_request": request_view(run), "uploaded_files": uploaded_files}, headers=NO_STORE)
         body = employee_run(gateway, run)
+        body["uploaded_files"] = uploaded_files
         body["audit_result"] = employee_result(run["audit"], run)
         body["fix_result"] = employee_result(run["fix"], run) if run.get("fix") else None
         return JSONResponse(body, headers=NO_STORE)
@@ -943,9 +961,9 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
             return failure(error)
         runs = gateway.all_runs(policy_requests=True)
         accounts = gateway.accounts
-        return ok({"pending": sum(run["policy_request"]["status"] in (PENDING, FAILED) for run in runs),
+        return ok({"pending": sum(run["policy_request"]["status"] in OPEN for run in runs),
                    "drafting": sum(run["policy_request"]["status"] == DRAFTING for run in runs),
-                   "requests": [{**request_view(run), "account": run["account"],
+                   "requests": [{**request_view(run), "account": run["account"], "choice": run["policy_request"].get("choice"),
                                  "account_name": account_view(accounts, run["account"])["name"]} for run in runs]})
 
     def admin_request_view(run):
@@ -958,13 +976,21 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
             raise GatewayError(NOT_FOUND, 404)
         return folder, run
 
+    def schema_of(folder):
+        files = {name: (folder / "input" / name).read_bytes() for name in FIELDS.values()}
+        return files, inspect_schema(files)
+
     @router.get("/admin/policy-requests/{run_id}")
     def admin_policy_request(run_id: str, request: Request):
         try:
             admin(request)
-            _, run = policy_request_run(run_id)
+            folder, run = policy_request_run(run_id)
+            if outdated(run["policy_request"], gateway.policy):  # shown as the next action will see it; saved by that action
+                refresh(run["policy_request"], schema_of(folder)[1], gateway.policy)
         except GatewayError as error:
             return failure(error)
+        except (OSError, ValueError):
+            return failure(GatewayError("Không đọc được hồ sơ yêu cầu kiểm định.", 503))
         return ok(admin_request_view(run))
 
     def review_policy_request(run_id, request, operation, payload=None):
@@ -975,18 +1001,24 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
                 folder, run = policy_request_run(run_id)
                 pending = run["policy_request"]
                 # A drafting request without a live thread was cut off; only a rerun can take it over.
-                if pending["status"] == DRAFTING and operation != "draft":
+                if pending["status"] == DRAFTING and operation not in ("draft", "choice"):
                     raise GatewayError("LLM đang soạn nháp cho yêu cầu này. Chờ soạn xong rồi thao tác.", 409)
-                if pending["status"] not in (PENDING, DRAFTING, FAILED):
+                if pending["status"] not in (*OPEN, DRAFTING):
                     raise GatewayError("Yêu cầu này đã có quyết định.", 409)
-                files = {name: (folder / "input" / name).read_bytes() for name in FIELDS.values()}
-                inspection = inspect_schema(files)
+                files, inspection = schema_of(folder)
+                refresh(pending, inspection, gateway.policy)
                 detail = {}
                 token = None
                 if operation == "draft":
                     token = gateway.begin_draft(run, actor)
+                elif operation == "choice":
+                    if pending["status"] == DRAFTING and gateway.drafting(run_id):
+                        raise GatewayError("LLM đang soạn nháp cho yêu cầu này. Chờ soạn xong rồi đổi lựa chọn.", 409)
+                    if choose(pending, inspection, gateway.policy, payload.kieu, payload.mien):
+                        token = gateway.begin_draft(run, actor)
+                    detail = {"choice": pending["choice"], "overlaps": pending["overlaps"]}
                 elif operation == "edit":
-                    changes = edit_request(pending, inspection, payload.relations)
+                    changes = edit_request(pending, inspection, payload.relations, gateway.policy)
                     detail = {"changes": [f"{edit['quan_he']} · {edit['cot']}: {edit['old']} → {edit['new']}" for edit in changes]}
                 elif operation == "reject":
                     reason = inspection.description(payload.reason)
@@ -996,7 +1028,7 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
                                    decided_by=actor["email"], decided_at=_now().isoformat(timespec="seconds"))
                 else:
                     policy, settings, inputs = approve_request(gateway.policy, pending, inspection, payload.mien, files,
-                                                              gateway.settings())
+                                                              gateway.settings(), payload.policy_version)
                     if not pending["choices"]:
                         gateway.policy.publish(policy, actor["email"], run_id)
                     with NamedTemporaryFile(dir=folder / "input", delete=False) as output:
@@ -1006,13 +1038,19 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
                     audit_record(run, result, policy.content, policy.version, settings)
                     pending.update(status=AUDITED, decided_by=actor["email"], decided_at=_now().isoformat(timespec="seconds"))
                     detail = {"mien": policy.name, "policy_version": policy.version,
-                              "result": "Đạt" if result["passed"] else "Chưa đạt"}
-                gateway.save_run(folder, run, actor, "policy_draft_start" if token else f"policy_{operation}", **detail)
+                              "result": "Đạt" if result["passed"] else "Chưa đạt",
+                              "choice": pending.get("choice"), "overlaps": pending.get("overlaps"), "added": pending.get("added")}
+                gateway.save_run(folder, run, actor, "policy_draft_start" if operation == "draft" else f"policy_{operation}", **detail)
                 if token:
                     gateway.launch_draft(run_id, token)
                 if operation == "approve" and pending["choices"]:
                     gateway.log(actor["email"], actor["role"], "policy_domain_select", run_id,
                                 mien=run["mien"], policy_version=run["policy_version"])
+                if operation == "approve" and policy.name == HR_DOMAIN and pending.get("added"):
+                    # The HR page lists its history from `policy_change`.
+                    gateway.log(actor["email"], actor["role"], "policy_change", run_id, version_from=policy.version - 1,
+                                version_to=policy.version,
+                                changes=[f"nhay_cam · thêm quan hệ {name} ({policy.rows[name]['loai']})" for name in pending["added"]])
         except GatewayError as error:
             return failure(error)
         except PolicyError as error:
@@ -1026,6 +1064,10 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
     @router.post("/admin/policy-requests/{run_id}/draft")
     def admin_policy_redraft(run_id: str, request: Request):
         return review_policy_request(run_id, request, "draft")
+
+    @router.post("/admin/policy-requests/{run_id}/choice")
+    def admin_policy_request_choice(run_id: str, payload: ChooseDomain, request: Request):
+        return review_policy_request(run_id, request, "choice", payload)
 
     @router.put("/admin/policy-requests/{run_id}/relations")
     def admin_policy_request_edit(run_id: str, payload: ReviewRows, request: Request):
@@ -1047,23 +1089,20 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
         except GatewayError as error:
             return failure(error)
         runs = gateway.all_runs()
-        by_kind = {}
-        for kind in KINDS:
-            chosen = [run for run in runs if run["kind"] == kind]
-            final = [run.get("fix") or run["audit"] for run in chosen]
-            by_kind[kind] = {
-                "runs": len(chosen), "passed": sum(result["passed"] for result in final),
-                "failed": sum(not result["passed"] for result in final),
-                "audit_passed": sum(run["audit"]["passed"] for run in chosen),
-                "fixed": sum(run.get("fix") is not None for run in chosen),
-                "exported": sum(bool(run.get("exports")) for run in chosen),
-                "status": {status: sum(status_of(run) == status for run in chosen)
-                           for status in STATUSES}}
+        final = [run.get("fix") or run["audit"] for run in runs]
+        counts = {
+            "runs": len(runs), "passed": sum(result["passed"] for result in final),
+            "failed": sum(not result["passed"] for result in final),
+            "audit_passed": sum(run["audit"]["passed"] for run in runs),
+            "fixed": sum(run.get("fix") is not None for run in runs),
+            "exported": sum(bool(run.get("exports")) for run in runs),
+            "status": {status: sum(status_of(run) == status for run in runs)
+                       for status in STATUSES}}
         accounts = gateway.accounts
-        return ok({"runs": len(runs), "accounts": len({run["account"] for run in runs}), "by_kind": by_kind,
+        return ok({"runs": len(runs), "accounts": len({run["account"] for run in runs}), "by_kind": {"nhay_cam": counts},
                    "exceptions_pending": sum((run.get("exception") or {}).get("status") == "pending" for run in runs),
                    "recent": [run_summary(gateway, run, accounts) for run in runs[:8]],
-                   "settings": {"threshold": settings.threshold, "seed": settings.seed, "exposure": settings.exposure,
+                   "settings": {"seed": settings.seed,
                                 "two_key": settings.two_key}})
 
     @router.get("/admin/accounts")
@@ -1168,19 +1207,6 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
                  for entry in entries]
         return ok({"total": total, "offset": offset, "limit": limit, "items": items})
 
-    @router.get("/admin/reference/full-mask-ladder")
-    def admin_ladder(request: Request):
-        try:
-            admin(request)
-            if not LADDER_REFERENCE.is_file():
-                raise GatewayError("Chưa có số tham khảo của thang Fix (reports/v3/full_mask_gate_percent.json).", 503)
-        except GatewayError as error:
-            return failure(error)
-        return ok({"source": "reports/v3/full_mask_gate_percent.json",
-                   "note": "Số tính sẵn của bộ demo Minh Hòa (Phase FM), chỉ để tham khảo; không phải kết quả của lần "
-                           "kiểm định nào trên Gateway.",
-                   "reference": json.loads(LADDER_REFERENCE.read_bytes())})
-
     @router.get("/admin/policy")
     def admin_policy(request: Request, mien: str = HR_DOMAIN):
         try:
@@ -1190,14 +1216,16 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
                 policy = gateway.policy.domain(mien, "nhay_cam")
                 if policy is None:
                     raise GatewayError(NOT_FOUND, 404)
-                return ok({"mien": mien, "domains": domains, "version": policy.version, "threshold": None,
-                           "allowed_kinds": ["nhay_cam"], "relations": {"nhay_cam": list(policy.rows.values()), "che_het": []}})
+                return ok({"mien": mien, "domains": domains, "version": policy.version,
+                           "allowed_kinds": ["nhay_cam"], "relations": {"nhay_cam": list(policy.rows.values()), "che_het": []},
+                           "added": gateway.policy.added(mien)})
         except GatewayError as error:
             return failure(error)
         names = {email: account["name"] for email, account in gateway.accounts.items()}
         entries, _ = gateway.log_page(0, 20, "policy_change")
         history = [{**entry, "name": names.get(str(entry.get("account", "")).lower())} for entry in entries]
-        return ok({**gateway.policy.read(), "history": history, "mien": mien, "domains": domains, "allowed_kinds": list(KINDS)})
+        return ok({**gateway.policy.read(), "history": history, "mien": mien, "domains": domains, "allowed_kinds": list(KINDS),
+                   "added": gateway.policy.added(mien)})
 
     @router.put("/admin/policy")
     def admin_policy_update(payload: PolicyUpdate, request: Request):
@@ -1205,7 +1233,7 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
             same_site(request)
             account = admin(request)
             before = gateway.policy.version()
-            policy, changes = gateway.policy.update(payload.version, payload.threshold, payload.relations, account["email"])
+            policy, changes = gateway.policy.update(payload.version, payload.relations, account["email"])
         except PolicyError as error:
             return failure(GatewayError(str(error), error.status_code))
         except GatewayError as error:
@@ -1246,20 +1274,5 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
         gateway.save_run(folder, run, account, "exception_approve" if approved else "exception_reject",
                          note=summary["exception"]["note"][:300])
         return ok(summary)
-
-    @router.get("/admin/public-kg")
-    async def admin_public_kg(request: Request, exposure: str | None = None, focus: str | None = None, limit: int = 150):
-        try:
-            admin(request)
-            settings = gateway.settings()
-            try:
-                view = await run_in_threadpool(public_kg_view, settings.seed, exposure or settings.exposure, focus, limit)
-            except KeyError as error:
-                raise GatewayError("Không có node này trong KG công khai.", 404) from error
-            except ValueError as error:
-                raise GatewayError(str(error), 422) from error
-        except GatewayError as error:
-            return failure(error)
-        return ok({**view, "main_exposure": settings.exposure})
 
     return router

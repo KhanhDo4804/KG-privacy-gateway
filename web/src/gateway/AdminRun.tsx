@@ -38,7 +38,7 @@ function RunPicker() {
 
 function StageCards({ run, stage }: { run: RunDetail; stage: StageDetail }) {
   const m = stage.metrics;
-  const cards = run.kind === "nhay_cam" ? [
+  const cards = [
     { label: `Nối đúng · ${methodName(m.strongest ?? "")}`, value: `${m.hits} / ${m.subjects}`, note: m.wilson_95 ? `${pct(m.rate ?? 0)} · Wilson ${intervalOf(m.wilson_95[0], m.wilson_95[1])}` : "" },
     { label: "Vi phạm luật 1 node trung gian", value: num(m.violations), note: "mã ANO_ chung node với đúng người" },
     { label: "Kiểm tra schema G", value: num(m.schema_flags), note: "fact thường nằm trên ANO_" },
@@ -47,12 +47,6 @@ function StageCards({ run, stage }: { run: RunDetail; stage: StageDetail }) {
     m.checks?.relative_error === "khong_ap_dung"
       ? { label: "Sai số trung vị truy vấn", value: "Không áp dụng", note: "bộ truy vấn chỉ có cho Nhân sự" }
       : { label: "Sai số trung vị truy vấn", value: m.median_relative_error === null || m.median_relative_error === undefined ? "—" : pct(m.median_relative_error), note: "tối đa 20%" },
-  ] : [
-    { label: `Nối đúng · ${methodName(m.strongest ?? "")}`, value: `${m.hits} / ${m.subjects}`, note: pct(m.rate ?? 0) },
-    { label: "Khoảng tin cậy 95%", value: m.wilson_95 ? intervalOf(m.wilson_95[0], m.wilson_95[1]) : "—", note: `cổng: cận trên ≤ ${pct(m.threshold ?? 0.09)}` },
-    { label: "Truy vấn nghiệp vụ", value: m.queries ? `${m.queries.exact} · ${m.queries.coarse} · ${m.queries.lost}` : "—", note: "đúng · gộp · mất" },
-    { label: "Giữ giá trị chi tiết", value: pct(m.retained_ordinary_fraction ?? 0, 0), note: `KG công khai mức ${m.exposure === "mid" ? "vừa" : m.exposure}` },
-    { label: "Tham khảo · cổng cũ", value: stage.reference_random_2hop ? `${m.hits} vs ${stage.reference_random_2hop.control_expected.toFixed(1).replace(".", ",")}` : "—", note: "so với ngẫu nhiên hai bước" },
   ];
   return (
     <div className="gw-grid gw-grid-5" style={{ gap: 14 }}>
@@ -190,7 +184,7 @@ function RunView({ id }: { id: string }) {
           {Object.entries(run.files).map(([name, file]) => (
             <span key={name} className="gw-chip neutral gw-mono">{name} · {num(Math.round(file.bytes / 1024))} KB</span>
           ))}
-          <span className="gw-chip neutral">seed {run.settings.seed} · {run.kind === "nhay_cam" ? `bản ${run.settings.two_key.replace("_", ".")}` : `KG công khai mức ${run.settings.exposure === "mid" ? "vừa" : run.settings.exposure}`}</span>
+          <span className="gw-chip neutral">seed {run.settings.seed} · {`bản ${run.settings.two_key.replace("_", ".")}`}</span>
           <span className={`gw-chip ${run.audit.passed ? "ok" : "bad"}`}>Trước Fix: {run.audit.result}</span>
           {run.fix && <span className={`gw-chip ${run.fix.passed ? "ok" : "bad"}`}>Sau Fix: {run.fix.result}{run.fix.steps ? ` (${run.fix.steps.length} bước)` : ""}</span>}
           <span className={`gw-chip ${STATUS[run.status].tone}`}>{STATUS[run.status].label}</span>

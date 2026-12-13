@@ -4,12 +4,12 @@ import {
   ApiError, adminExceptions, adminLog, adminSummary, policyRequests, type AdminSummary, type Kind, type LogEntry,
   type PolicyRequestSummary, type RunSummary,
 } from "./api";
-import { KIND_LABEL, REQUEST_CHIP, STATUS, STATUS_ORDER, describeAction, num, shortTime, stageText } from "./adminFormat";
+import { KIND_LABEL, REQUEST_CHIP, STATUS, STATUS_ORDER, describeAction, hasMultipleKinds, num, requestType, shortTime, stageText } from "./adminFormat";
 import AdminLayout from "./AdminLayout";
 import ExceptionReview from "./ExceptionReview";
-import { releaseGates } from "./gates";
+import { twoKeyGate } from "./gates";
 
-const KINDS: Kind[] = ["nhay_cam", "che_het"];
+const KINDS: Kind[] = ["nhay_cam"];
 
 export default function AdminDashboard() {
   const [summary, setSummary] = useState<AdminSummary | null>(null);
@@ -32,8 +32,6 @@ export default function AdminDashboard() {
     return () => { live = false; window.clearInterval(timer); };
   }, []);
 
-  const threshold = summary?.settings.threshold ?? 0.09;
-  const gates = releaseGates(threshold);
   const totals = summary ? KINDS.reduce((sum, kind) => {
     const counts = summary.by_kind[kind];
     return { passed: sum.passed + counts.passed, failed: sum.failed + counts.failed, exported: sum.exported + counts.exported };
@@ -45,6 +43,7 @@ export default function AdminDashboard() {
   };
   const waiting = exceptions.filter((run) => run.exception?.status === "pending");
   const recentDecided = exceptions.filter((run) => run.exception?.status !== "pending").slice(0, 3);
+  const showRecentKind = hasMultipleKinds(summary?.recent ?? []);
   const widest = summary ? Math.max(1, ...KINDS.map((kind) => summary.by_kind[kind].runs)) : 1;
 
   return (
@@ -86,7 +85,7 @@ export default function AdminDashboard() {
             {requests.map((item) => (
               <div key={item.run_id} className="gw-row gw-admin-exception" data-status="pending">
                 <span className={REQUEST_CHIP[item.status].cls}>{REQUEST_CHIP[item.status].text}</span>
-                <span><b style={{ fontWeight: 600 }}>{item.account_name}</b> · {KIND_LABEL[item.kind]} · gửi {shortTime(item.created_at)}</span>
+                <span><b style={{ fontWeight: 600 }}>{item.account_name}</b> · {requestType(item.choice)} · {KIND_LABEL[item.kind]} · gửi {shortTime(item.created_at)}</span>
                 <span className="gw-spacer" />
                 <a className="gw-admin-inline-link" href={`/admin/policy-request?id=${item.run_id}`}>Mở yêu cầu <ArrowRight size={14} aria-hidden="true" /></a>
               </div>
@@ -117,7 +116,7 @@ export default function AdminDashboard() {
                 <table className="gw-table">
                   <thead><tr>
                     <th scope="col" style={{ width: "11%" }}>Thời gian</th><th scope="col" style={{ width: "14%" }}>Người gửi</th>
-                    <th scope="col" style={{ width: "12%" }}>Phòng ban</th><th scope="col" style={{ width: "14%" }}>Loại dữ liệu</th>
+                    <th scope="col" style={{ width: "12%" }}>Phòng ban</th>{showRecentKind && <th scope="col" style={{ width: "14%" }}>Loại dữ liệu</th>}
                     <th scope="col" style={{ width: "14%" }}>Trước Fix</th><th scope="col" style={{ width: "14%" }}>Sau Fix</th>
                     <th scope="col" style={{ width: "14%" }}>Trạng thái</th><th scope="col" style={{ width: "7%" }}>Chi tiết</th>
                   </tr></thead>
@@ -125,7 +124,7 @@ export default function AdminDashboard() {
                     {summary.recent.map((run) => (
                       <tr key={run.run_id}>
                         <td className="gw-num">{shortTime(run.created_at)}</td><td>{run.account.name}</td><td>{run.account.dept}</td>
-                        <td>{KIND_LABEL[run.kind]}</td>
+                        {showRecentKind && <td>{KIND_LABEL[run.kind]}</td>}
                         <td className="gw-num" style={{ color: run.audit.passed ? "#15803D" : "#B91C1C", fontWeight: 600 }}>{stageText(run.audit)}</td>
                         <td className="gw-num" style={{ color: !run.fix ? "#64748B" : run.fix.passed ? "#15803D" : "#B91C1C", fontWeight: 600 }}>{stageText(run.fix)}</td>
                         <td><span className={`gw-chip ${STATUS[run.status].tone}`}>{STATUS[run.status].label}</span></td>
@@ -173,9 +172,7 @@ export default function AdminDashboard() {
                 <a className="gw-admin-inline-link" href="/admin/policy">Sửa chính sách <ArrowRight size={15} aria-hidden="true" /></a>
               </div>
               <dl className="gw-dashboard-settings">
-                <div><dt>{gates.two.label}</dt><dd>{gates.two.short}</dd></div>
-                <div><dt>{gates.full.label}</dt><dd>{gates.full.short}</dd></div>
-                <div><dt>KG công khai</dt><dd>seed {summary.settings.seed} · mức {summary.settings.exposure === "mid" ? "vừa" : summary.settings.exposure}</dd></div>
+                <div><dt>{twoKeyGate.label}</dt><dd>{twoKeyGate.short}</dd></div>
                 <div><dt>Bản hai khóa</dt><dd>{summary.settings.two_key.replace("_", ".")}</dd></div>
               </dl>
             </section>

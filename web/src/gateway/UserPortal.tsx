@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, BookOpen, Check, FileText, ListTree, LockKeyhole as Lock, LogOut, Network, ShieldCheck, Upload, type LucideIcon } from "lucide-react";
 import {
-  ApiError, FILE_FIELDS, audit, exceptionStatus, exportRun, fix, getPolicy, logout, me, myRun, myRuns, requestException,
-  type ExceptionView, type FileField, type Kind, type MyRun, type PolicyRequestView, type RunResult,
+  ApiError, FILE_FIELDS, audit, exceptionStatus, exportRun, fix, fixFullMask, getPolicy, logout, me, myRun, myRuns, requestException,
+  type ExceptionView, type FileField, type Kind, type MyRun, type PolicyRequestView, type RunResult, type UploadedFiles,
 } from "./api";
 import type { DataType } from "./data";
-import { KIND_LABEL, REQUEST_CHIP, domainName } from "./adminFormat";
+import { KIND_LABEL, REQUEST_CHIP, domainName, num } from "./adminFormat";
 import { Logo, initials, saveAccount, signOut, type Account } from "./Logo";
 import AuditSummary from "./AuditSummary";
 import PolicyView from "./PolicyView";
@@ -41,6 +41,7 @@ function readRelations(file: File): Promise<Set<string>> {
 }
 
 const REQUEST_NOTE: Record<PolicyRequestView["status"], string> = {
+  cho_chon_mien: "Bảo vệ dữ liệu cần xác định chính sách áp dụng cho bộ dữ liệu này. Bạn có thể rời trang; kết quả nằm trong Lịch sử kiểm định và chuông thông báo.",
   dang_soan_nhap: "LLM đang soạn nháp chính sách cho bộ dữ liệu này, sau đó Bảo vệ dữ liệu xem và duyệt. Bạn có thể rời trang; kết quả nằm trong Lịch sử kiểm định và chuông thông báo.",
   cho_duyet: "Bảo vệ dữ liệu cần duyệt chính sách trước khi Gateway kiểm định. Bạn có thể rời trang; kết quả nằm trong Lịch sử kiểm định và chuông thông báo.",
   loi_soan_nhap: "Việc soạn nháp chính sách bị ngắt. Bảo vệ dữ liệu sẽ chạy lại hoặc tự điền chính sách; bạn không cần gửi lại.",
@@ -148,10 +149,12 @@ export default function UserPortal() {
   const [account, setAccount] = useState<Account | null>(null);
   const [type, setType] = useState<DataType>("two");
   const [files, setFiles] = useState<Partial<Record<FileField, File>>>({});
+  const [publicKg, setPublicKg] = useState<File | null>(null);
   const [busy, setBusy] = useState<Busy>("");
   const [error, setError] = useState<ApiError | null>(null);
   const [audited, setAudited] = useState<RunResult | null>(null);
   const [fixed, setFixed] = useState<RunResult | null>(null);
+  const [fullFix, setFullFix] = useState<Awaited<ReturnType<typeof fixFullMask>> | null>(null);
   const [exception, setException] = useState<ExceptionView | null>(null);
   const [exported, setExported] = useState("");
   const [showPolicy, setShowPolicy] = useState(false);
@@ -163,6 +166,7 @@ export default function UserPortal() {
   const [historyState, setHistoryState] = useState<"loading" | "ready" | "failed">("loading");
   const historyRequest = useRef(0);
   const [reopened, setReopened] = useState<MyRun | null>(null);
+  const [uploadedFiles, setUploadedFiles] = useState<UploadedFiles>({});
   const policyDialog = useRef<HTMLDialogElement>(null);
   const resultSection = useRef<HTMLElement>(null);
 
@@ -223,6 +227,7 @@ export default function UserPortal() {
     let live = true;
     myRun(historyRunId).then((detail) => {
       if (!live) return;
+      setUploadedFiles(detail.uploaded_files ?? {});
       if ("policy_request" in detail) { setSubmitted(detail.policy_request); return; }
       setAudited(detail.audit_result);
       setFixed(detail.fix_result);
@@ -244,12 +249,12 @@ export default function UserPortal() {
   }, [account, historyRunId]);
 
   useEffect(() => {
-    if (!audited || historyRunId) return;
+    if ((!audited && !fullFix) || historyRunId) return;
     resultSection.current?.focus({ preventScroll: true });
     resultSection.current?.scrollIntoView?.({ block: "start" });
-  }, [audited, fixed, historyRunId]);
+  }, [audited, fixed, fullFix, historyRunId]);
 
-  const reset = () => { setSubmitted(null); setAudited(null); setFixed(null); setError(null); setException(null); setExported(""); setReopened(null); };
+  const reset = () => { setFullFix(null); setSubmitted(null); setAudited(null); setFixed(null); setError(null); setException(null); setExported(""); setReopened(null); };
   const pickType = (next: DataType) => {
     if (next !== type) { setType(next); reset(); }
   };
@@ -261,12 +266,13 @@ export default function UserPortal() {
     readRelations(file).then((names) => setRelations((current) => ({ ...current, [field]: names }))).catch(() => { /* máy chủ báo lỗi file */ });
   };
   const names = relations.ban_nhap && relations.kg_goc ? [...relations.ban_nhap, ...relations.kg_goc] : null;
-  const missingPolicy = !!known && !!names && !known[KIND[type]].some((list) => names.every((name) => list.includes(name)));
-  const unsupported = missingPolicy && type === "full";
+  const missingPolicy = type === "two" && !!known && !!names && !known[KIND[type]].some((list) => names.every((name) => list.includes(name)));
+  const fields = type === "full" ? FILE_FIELDS.filter(({ field }) => field === "ban_nhap") : FILE_FIELDS;
+  const pickPublicKg = (file: File | null) => { setPublicKg(file); reset(); };
   const liveRequest = submitted && (history.policy_requests?.find((item) => item.run_id === submitted.run_id) ?? submitted);
   const waiting = !!liveRequest && liveRequest.status !== "bi_tu_choi" && liveRequest.status !== "da_kiem_dinh";
-  const selectedCount = Object.keys(files).length;
-  const ready = selectedCount === FILE_FIELDS.length && !busy;
+  const selectedCount = fields.filter(({ field }) => files[field]).length;
+  const ready = selectedCount === fields.length && !busy;
   const refreshHistory = () => { void loadHistory(); };
 
   const run = async (stage: Busy, work: () => Promise<void>) => {
@@ -293,13 +299,20 @@ export default function UserPortal() {
     setFixed(await fix(audited.run_id));
     refreshHistory();
   });
-  const download = async (runId: string) => {
-    const { blob, name } = await exportRun(runId);
+  const startFullFix = () => run("fix", async () => {
+    reset();
+    if (files.ban_nhap) setFullFix(await fixFullMask(files.ban_nhap, publicKg));
+  });
+  const saveFile = (blob: Blob, name: string) => {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
     link.download = name;
     link.click();
     URL.revokeObjectURL(link.href);
+  };
+  const download = async (runId: string) => {
+    const { blob, name } = await exportRun(runId);
+    saveFile(blob, name);
     refreshHistory();
     return name;
   };
@@ -367,12 +380,34 @@ export default function UserPortal() {
               <h1 className="gw-h1">Chi tiết lần kiểm định</h1>
               {reopened && <p className="gw-muted">{KIND_LABEL[reopened.kind]} · {when(reopened.created_at)}</p>}
             </header>
+            {Object.keys(uploadedFiles).length > 0 && (
+              <section className="gw-card" aria-labelledby="gw-uploaded-files-title">
+                <h2 id="gw-uploaded-files-title" className="gw-h2">File đã tải lên</h2>
+                <div className="gw-grid gw-grid-3">
+                  {FILE_FIELDS.map(({ field }) => {
+                    const file = uploadedFiles[field];
+                    if (!file) return null;
+                    const { label, icon: Icon } = FILE_GUIDE[field];
+                    return (
+                      <div className="gw-slot" key={field}>
+                        <span className="gw-slot-icon"><Icon size={19} aria-hidden="true" /></span>
+                        <span className="gw-slot-body">
+                          <span className="gw-slot-label">{label}</span>
+                          <span className="gw-slot-name" title={file.name}>{file.name}</span>
+                          <span className="gw-small">{num(file.bytes)} byte</span>
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
             {!audited && !submitted && !error && <p className="gw-muted" role="status">Đang tải kết quả kiểm định…</p>}
           </>
         ) : (
           <>
             <header className="gw-employee-hero">
-              <h1 className="gw-h1">Kiểm định bản dữ liệu trước khi gửi</h1>
+              <h1 className="gw-h1">{type === "full" ? "Tạo bản chia sẻ từ dữ liệu che hết" : "Kiểm định bản dữ liệu trước khi gửi"}</h1>
               <span className="gw-hero-mark" aria-hidden="true"><ShieldCheck size={48} strokeWidth={1.4} /></span>
             </header>
 
@@ -398,14 +433,17 @@ export default function UserPortal() {
                   <h2 id="gw-upload-title" className="gw-h2"><Upload size={19} aria-hidden="true" /> Tải file</h2>
                   <div className="gw-upload-progress" role="status">
                     <span className="gw-progress-dots" aria-hidden="true">
-                      {FILE_FIELDS.map(({ field }) => <span key={field} className={files[field] ? "gw-progress-done" : undefined} />)}
+                      {fields.map(({ field }) => <span key={field} className={files[field] ? "gw-progress-done" : undefined} />)}
                     </span>
-                    {selectedCount}/{FILE_FIELDS.length} file đã chọn
+                    {selectedCount}/{fields.length} {type === "full" ? "file bắt buộc đã chọn" : "file đã chọn"}
                   </div>
                 </div>
                 <div className="gw-upload-list">
-                  {FILE_FIELDS.map(({ field, name }) => {
-                    const { label, hint, icon } = FILE_GUIDE[field];
+                  {fields.map(({ field, name }) => {
+                    const guide = FILE_GUIDE[field];
+                    const label = type === "full" && field === "ban_nhap" ? "Bản nháp đã che hết" : guide.label;
+                    const hint = type === "two" ? guide.hint : "Chọn bản che hết dùng mã ANO_ cho nhân viên. Gateway tổng quát hóa theo danh mục trong bản nháp.";
+                    const icon = guide.icon;
                     const hintId = `gw-upload-${field}-hint`;
                     return (
                       <div key={field} className="gw-upload-row">
@@ -414,8 +452,18 @@ export default function UserPortal() {
                       </div>
                     );
                   })}
+                  {type === "full" && (
+                    <div className="gw-upload-row">
+                      <FileSlot label="KG công khai (tùy chọn)" name={publicKg?.name ?? ""} hintId="gw-public-kg-hint"
+                        icon={Network} disabled={!!busy} onPick={pickPublicKg} />
+                      <p id="gw-public-kg-hint" className="gw-upload-hint"><code className="gw-mono">kg_cong_khai.tsv</code>{" "}
+                        Mỗi dòng gồm nút đầu, quan hệ và nút cuối, cách nhau bằng tab. Dùng mã PUB_ cho hồ sơ và cùng mã giá trị với bản nháp.
+                        Sau khi tổng quát hóa, Gateway bỏ các dòng thông tin thường có giá trị gắn với 1–2 hồ sơ trong file này.</p>
+                      {publicKg && <button type="button" className="gw-btn-sec gw-btn-sm" disabled={!!busy} onClick={() => pickPublicKg(null)}>Bỏ file KG công khai</button>}
+                    </div>
+                  )}
                 </div>
-                <div className="gw-field gw-upload-description">
+                {type === "two" && <div className="gw-field gw-upload-description">
                   <label htmlFor="gw-description">Mô tả dữ liệu</label>
                   <textarea id="gw-description" className="gw-input gw-textarea" rows={3} maxLength={2000} disabled={!!busy} value={description}
                     aria-describedby="gw-description-note" onChange={(event) => setDescription(event.target.value)}
@@ -423,16 +471,14 @@ export default function UserPortal() {
                   <span id="gw-description-note" className="gw-small">
                     Không ghi họ tên hay giá trị cụ thể của dữ liệu. Khi dữ liệu chưa có chính sách, lời mô tả được gửi tới dịch vụ LLM bên ngoài để soạn nháp.
                   </span>
-                </div>
-                {unsupported ? (
-                  <div className="gw-banner warn" role="status">Dữ liệu này chưa có chính sách và chưa có Knowledge Graph công khai, nên Gateway chưa nhận bản che hết. Hãy chọn Dữ liệu chỉ che nhạy cảm.</div>
-                ) : missingPolicy && !waiting && (
+                </div>}
+                {missingPolicy && !waiting && (
                   <div className="gw-banner info" role="status">Dữ liệu có quan hệ chưa nằm trong chính sách nào. Gateway sẽ soạn nháp chính sách và chờ Bảo vệ dữ liệu duyệt rồi mới kiểm định.</div>
                 )}
                 <div className="gw-upload-actions">
                   {busy === "audit" && !missingPolicy && <span className="gw-small" role="status">Gateway đang kiểm tra bản đã che theo chính sách hiện hành.</span>}
-                  <button type="button" className="gw-btn gw-btn-lg" disabled={!ready || unsupported || waiting} onClick={startAudit}>
-                    {missingPolicy ? busy === "audit" ? "Đang gửi…" : "Gửi yêu cầu kiểm định" : busy === "audit" ? "Đang kiểm định…" : "Kiểm định dữ liệu"} <ArrowRight size={17} aria-hidden="true" />
+                  <button type="button" className="gw-btn gw-btn-lg" disabled={!ready || waiting} onClick={type === "full" ? startFullFix : startAudit}>
+                    {type === "full" ? busy === "fix" ? "Đang tạo bản chia sẻ…" : "Tạo bản chia sẻ" : missingPolicy ? busy === "audit" ? "Đang gửi…" : "Gửi yêu cầu kiểm định" : busy === "audit" ? "Đang kiểm định…" : "Kiểm định dữ liệu"} <ArrowRight size={17} aria-hidden="true" />
                   </button>
                 </div>
               </section>
@@ -442,6 +488,17 @@ export default function UserPortal() {
 
         {error && !audited && <ErrorBanner error={error} />}
         {liveRequest && <RequestCard request={liveRequest} />}
+
+        {fullFix && (
+          <section ref={resultSection} tabIndex={-1} className="gw-card" aria-labelledby="gw-full-fix-title">
+            <h2 id="gw-full-fix-title" className="gw-h2">Bản chia sẻ đã sẵn sàng</h2>
+            <p>{fullFix.changed ? `Đã tổng quát hóa ${num(fullFix.changed)} dòng dữ liệu.` : "Không có dòng dữ liệu nào cần tổng quát hóa theo quy tắc hiện hành."}</p>
+            {fullFix.removed !== null && <p>{fullFix.removed
+              ? `Đã bỏ ${num(fullFix.removed)} dòng thông tin thường có giá trị hiếm trong KG công khai.`
+              : "Đã đối chiếu KG công khai. Không có dòng thông tin thường nào cần bỏ."}</p>}
+            <div><button type="button" className="gw-btn" onClick={() => saveFile(fullFix.blob, "ban_chia_se.tsv")}>Tải xuống</button></div>
+          </section>
+        )}
 
         {audited && (
           <section ref={resultSection} tabIndex={-1} aria-labelledby="gw-audit-title" className="gw-stack gw-results">
@@ -477,9 +534,9 @@ export default function UserPortal() {
                   </>
                 ) : (
                   <>
-                    <button type="button" className="gw-btn" onClick={startFix} disabled={busy !== "" || fixBlocked}>{busy === "fix" ? "Đang sửa…" : "Thử sửa (Fix)"}</button>
+                    <button type="button" className="gw-btn" onClick={startFix} disabled={busy !== "" || fixBlocked}>{busy === "fix" ? "Đang sửa…" : "Sửa"}</button>
                     <button type="button" className="gw-btn-sec" disabled><Lock size={16} aria-hidden="true" />Tải bản đã sửa</button>
-                    <span className="gw-small">{passed ? "Nếu cần tải bản do Gateway xử lý, hãy bấm Thử sửa." : "Gateway sẽ thử sửa bản đã che rồi kiểm định lại."}</span>
+                    <span className="gw-small">{passed ? "Nếu cần tải bản do Gateway xử lý, hãy bấm Sửa." : "Gateway sẽ thử sửa bản đã che rồi kiểm định lại."}</span>
                   </>
                 )}
               </div>
@@ -490,7 +547,7 @@ export default function UserPortal() {
           </section>
         )}
 
-        {!historyRunId && (
+        {!historyRunId && type === "two" && (
           <RunHistory runs={history.runs} requests={history.policy_requests} total={history.total} busy={!!busy}
             loading={historyState === "loading"} failed={historyState === "failed"}
             onDownload={downloadFromHistory} onReload={() => void loadHistory()} />

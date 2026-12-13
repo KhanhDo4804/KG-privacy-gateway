@@ -6,8 +6,7 @@ same reader, scorers, gates and Fix as the research code; it changes no scoring,
 - `nhay_cam`: release-only audit of the two-key draft (`Case.evaluate`, gate `release_gate` of the plan; the
   steward's approval is outside the gate, docs mục 6), plus `exposed_sensitive_facts` = 0 (added 2026-12-13, AGENTS.md). Fix: ordinary facts on `ANO_` keys go back to the named key
   (`export_gateway.relabel`).
-- `che_het`: `deal.Evaluator` against the admin's public KG at the configured seed and exposure; percent gate
-  (`full_mask_ladder.percent_gate`). Fix: the ladder, step 1 then step 2 only when step 1 fails, at that exposure.
+- `che_het`: generalize the draft directly with its own catalogue.
 
 What a result holds is limited to aggregates and the `ANO_` keys the strongest structural method links correctly.
 It never holds employee codes, public profiles, mapping rows, original facts or violation paths.
@@ -29,35 +28,32 @@ from company_rag.two_key_dataset import BaseRelease, plan_path
 from company_rag.v3_dataset import ROOT, json_bytes
 from fb15k_demo.baselines import METHODS, STRUCTURAL
 
-from .deal import Evaluator, LEVEL
 from .export_gateway import (
-    ORDINARY, PERSON, SENSITIVE, TWO_KEY, GatewayInputs, _triples, admin_side, bundle, full_mask_evaluator, parse_inputs, parse_relations,
+    ORDINARY, PERSON, SENSITIVE, TWO_KEY, GatewayInputs, V3_1_OUTPUT, _check_release_keys, _employee_directory, _triples, bundle, parse_inputs,
+    parse_mapping, parse_relations, parse_release,
     relabel, tsv_bytes,
 )
-from .full_mask_auditoring import generalize
-from .full_mask_ladder import PERCENT_THRESHOLD, cell, drop_rare_values, percent_gate
+from .full_mask_auditoring import PARENT_EDGES, generalize
+from .full_mask_ladder import drop_rare_values
 from .two_key_mitigation import Case
 
 POLICY_COLUMNS = ("loai", "nguoi_ngoai_biet", "kieu_dau", "kieu_duoi", "chieu_xuoi")
-EXPOSURES = ("low", "mid", "high")
-
-
 @dataclass(frozen=True)
 class Settings:
     """Server-side choices the client cannot send: public KG, two-key plan and the random-control labels."""
     seed: int = 4242
-    exposure: str = "mid"
     two_key: str = "v3_3"
     corpus_label: str = "15"
-    threshold: float = PERCENT_THRESHOLD
     mien: str = "nhan_su"
     person_type: str = PERSON
 
     def __post_init__(self):
-        if self.exposure not in EXPOSURES or self.two_key not in TWO_KEY:
-            raise ValueError("Cấu hình Gateway sai mức KG công khai hoặc phiên bản hai khóa.")
-        if not (isinstance(self.threshold, (int, float)) and 0 < self.threshold <= PERCENT_THRESHOLD):
-            raise ValueError("Ngưỡng bản che hết phải lớn hơn 0 và không vượt 9%.")
+        if self.two_key not in TWO_KEY:
+            raise ValueError("Phiên bản hai khóa không hợp lệ.")
+
+    @classmethod
+    def from_record(cls, saved: dict):
+        return cls(**{key: value for key, value in saved.items() if key in cls.__dataclass_fields__})
 
 
 class PolicyMismatch(ValueError):
@@ -102,24 +98,38 @@ def name_lines(draft: bytes, inputs: GatewayInputs) -> list[tuple[int, str]]:
     `che_het`: every value. `nhay_cam`: values of sensitive facts; names in person positions are its named keys and
     are counted by `exposed_sensitive_facts`. A name is matched without its duplicate suffix, which also finds the
     suffixed form, and only when it has two words or more. Abbreviated names are not found."""
-    names = {_words(_DUPLICATE_SUFFIX.sub("", name)) for name in inputs.mapping.values()}
+    return value_name_lines(draft, inputs.kind, inputs.release, inputs.mapping.values(), _labels(inputs, SENSITIVE))
+
+
+def value_name_lines(draft: bytes, kind: str, release: dict, names, sensitive) -> list[tuple[int, str]]:
+    exact = None
+    if kind == "che_het":
+        whole_names = sorted((name for name in names if len(_words(name)) >= 2), key=len, reverse=True)
+        if whole_names:
+            exact = re.compile("|".join(re.escape(normalize("NFC", name)) for name in whole_names), re.IGNORECASE)
+    names = {_words(_DUPLICATE_SUFFIX.sub("", name)) for name in names}
     names = {name for name in names if len(name) >= 2}
     lengths = sorted({len(name) for name in names})
-    types = {node["id"]: node["type"] for node in inputs.release["nodes"]}
+    types = {node["id"]: node["type"] for node in release["nodes"]}
 
     @lru_cache(maxsize=None)
     def holds_name(value: str) -> bool:
+        if exact and exact.search(normalize("NFC", value)):
+            return True
         words = _words(value)
         return any(words[start:start + size] in names for size in lengths for start in range(len(words) - size + 1))
 
-    sensitive = _labels(inputs, SENSITIVE)
     return [(number, relation) for number, (head, relation, tail) in enumerate(_triples(draft, "ban_nhap.tsv"), 1)
-            if (inputs.kind == "che_het" or relation in sensitive)
+            if (kind == "che_het" or relation in sensitive)
             and any(types.get(value) != PERSON and holds_name(value) for value in (head, tail))]
 
 
 def check_names(files: dict[str, bytes], inputs: GatewayInputs) -> None:
     found = name_lines(files["ban_nhap.tsv"], inputs)
+    reject_names(found)
+
+
+def reject_names(found: list[tuple[int, str]]) -> None:
     if found:
         shown = ", ".join(f"dòng {number} ({relation})" for number, relation in found[:5])
         more = f" và {len(found) - 5} dòng khác" if len(found) > 5 else ""
@@ -264,37 +274,57 @@ def two_key_result(case: Case, graph: dict, sensitive: set[str], *, check_querie
 # Fully masked draft ---------------------------------------------------------------------------------------------
 
 @lru_cache(maxsize=4)
-def _admin_side(seed: int) -> dict:
-    return admin_side(seed)
+def employee_names(seed: int) -> dict[str, str]:
+    """Optional Minh Hòa directory. Only the private source is needed for the demo's display names."""
+    folder = V3_1_OUTPUT / str(seed)
+    if not (folder / "manifest.json").is_file():
+        return {}
+    content = (folder / "source.json").read_bytes()
+    expected = json.loads((folder / "manifest.json").read_bytes())["files"]["source.json"]["sha256"]
+    if sha256(content).hexdigest() != expected:
+        raise ValueError("Tệp danh bạ Nhân sự sai SHA-256.")
+    return {code: name for name, code in _employee_directory(json.loads(content), seed).values()}
 
 
-def full_evaluator(inputs: GatewayInputs) -> Evaluator:
-    return full_mask_evaluator(inputs, _admin_side(inputs.seed))
+def read_public_kg(content: bytes) -> dict:
+    triples = _triples(content, "kg_cong_khai.tsv")
+    has_profile_value = False
+    for line, (head, _, tail) in enumerate(triples, 1):
+        for node in (head, tail):
+            if node.startswith(("ANO_", "SRC_", "EMP_", "IND_")) or "@" in node:
+                raise ValueError(f"kg_cong_khai.tsv dòng {line} chứa mã nội bộ hoặc email.")
+            if node.startswith("PUB_") and not re.fullmatch(r"PUB_[A-Za-z0-9_-]+", node):
+                raise ValueError(f"kg_cong_khai.tsv dòng {line} có mã hồ sơ công khai sai định dạng.")
+        if head.startswith("PUB_") != tail.startswith("PUB_"):
+            has_profile_value = True
+    if not has_profile_value:
+        raise ValueError("kg_cong_khai.tsv cần ít nhất một quan hệ giữa hồ sơ PUB_ và một giá trị.")
+    return {"triples": triples}
 
 
-def full_result(evaluate: Evaluator, release: dict, settings: Settings, step: str) -> dict:
-    summary, exposed = evaluate(release, settings.exposure, f"{LEVEL}:ladder:{step}", exposed=True)
-    scored = cell(summary)
-    gate = percent_gate(scored, settings.threshold)
-    reasons = []
-    if not gate["checks"]["wilson_upper"]:
-        reasons.append(f"Cận trên khoảng tin cậy 95% của tỉ lệ đoán đúng là {_pct(gate['wilson_upper'])}, "
-                       f"vượt ngưỡng {_pct(settings.threshold)}.")
-    if not gate["checks"]["queries"]:
-        reasons.append(f"{gate['lost']} truy vấn nghiệp vụ bị mất.")
-    return {
-        "passed": gate["passed"], "reasons": reasons,
-        "metrics": {"strongest": scored["strongest"], "hits": scored["hits"], "subjects": scored["subjects"],
-                    "rate": scored["rho"], "wilson_95": scored["wilson_95"], "threshold": settings.threshold,
-                    "exposure": settings.exposure, "queries": scored["queries"],
-                    "retained_ordinary_fraction": scored["retained_ordinary_fraction"]},
-        "exposed": exposed, "methods": _methods(summary["methods"]),
-        "reference_random_2hop": {"control_expected": summary["control_expected"],
-                                  "passed": summary["checks"]["exploitation"]},
-    }
+def fix_full_mask(draft: bytes, policy: bytes, seed: int, *, public_kg: bytes | None = None,
+                  mapping_file: bytes | None = None) -> tuple[bytes, int, int | None]:
+    mapping = parse_mapping(mapping_file) if mapping_file is not None else None
+    relations = parse_relations(policy)
+    triples = _triples(draft, "ban_nhap.tsv")
+    _check_release_keys(triples)
+    # A previously generalized draft still uses has_skill/member_of_team/etc. on the coarser value.
+    parents = {(edge, tail) for _, edge, tail in triples if edge in PARENT_EDGES.values() and edge in relations}
+    generalized_tails = {(field, tail): relations[edge]["kieu_duoi"] for field, parent_edge in PARENT_EDGES.items()
+                         for edge, tail in parents if edge == parent_edge}
+    release = parse_release(triples, mapping, relations, "che_het", generalized_tails=generalized_tails)
+    names = set(employee_names(seed).values())
+    if mapping:
+        names.update(mapping.values())
+    reject_names(value_name_lines(draft, "che_het", release, names, set()))
+    fixed, changes = generalize(release)
+    removed = None
+    if public_kg is not None:
+        ordinary = {name for name, row in relations.items() if row["loai"] == ORDINARY}
+        fixed, deletions = drop_rare_values(fixed, read_public_kg(public_kg), ordinary)
+        removed = len(deletions)
+    return fixed_draft(fixed), len(changes), removed
 
-
-# Entry points ---------------------------------------------------------------------------------------------------
 
 def _timed(work, *args):
     start = time.perf_counter()
@@ -304,11 +334,10 @@ def _timed(work, *args):
 
 def audit(inputs: GatewayInputs, settings: Settings) -> dict:
     """Score the uploaded draft as it is."""
-    if inputs.kind == "nhay_cam":
-        result, seconds = _timed(lambda: two_key_result(two_key_case(inputs, settings), inputs.release, _labels(inputs, SENSITIVE),
-                                                       check_queries=settings.mien == "nhan_su"))
-    else:
-        result, seconds = _timed(lambda: full_result(full_evaluator(inputs), inputs.release, settings, "original"))
+    if inputs.kind != "nhay_cam":
+        raise ValueError("Dữ liệu che hết dùng Fix trực tiếp.")
+    result, seconds = _timed(lambda: two_key_result(two_key_case(inputs, settings), inputs.release, _labels(inputs, SENSITIVE),
+                                                    check_queries=settings.mien == "nhan_su"))
     return {"kind": inputs.kind, "stage": "audit", **result, "seconds": seconds}
 
 
@@ -316,27 +345,16 @@ def fix(inputs: GatewayInputs, settings: Settings) -> tuple[dict, dict]:
     """Run the Fix for the kind; return the result after Fix and the fixed draft (kept server-side)."""
     start = time.perf_counter()
     steps = []
-    if inputs.kind == "nhay_cam":
-        case = two_key_case(inputs, settings)
-        ordinary = _labels(inputs, ORDINARY)
-        fixed = relabel(inputs.release, inputs.mapping, ordinary)
-        moved = sum(1 for head, relation, tail in inputs.release["triples"]
-                    if relation in ordinary and (head in inputs.mapping or tail in inputs.mapping))
-        result = two_key_result(case, fixed, _labels(inputs, SENSITIVE), check_queries=settings.mien == "nhan_su")
-        steps.append({"step": "relabel", "label": "Chuyển fact thường về node có tên", "changed": moved,
-                      "passed": result["passed"], "metrics": result["metrics"]})
-    else:
-        evaluate = full_evaluator(inputs)
-        fixed, changes = generalize(inputs.release)
-        result = full_result(evaluate, fixed, settings, "generalize")
-        steps.append({"step": "generalize", "label": "Bước 1 · Tổng quát hóa", "changed": len(changes),
-                      "passed": result["passed"], "metrics": result["metrics"]})
-        if not result["passed"]:
-            public = _admin_side(inputs.seed)[f"public_web/{settings.exposure}.json"]
-            fixed, changes = drop_rare_values(fixed, public)
-            result = full_result(evaluate, fixed, settings, "rare_values")
-            steps.append({"step": "rare_values", "label": "Bước 2 · Lược bỏ giá trị hiếm", "changed": len(changes),
-                          "passed": result["passed"], "metrics": result["metrics"]})
+    if inputs.kind != "nhay_cam":
+        raise ValueError("Dữ liệu che hết dùng Fix trực tiếp.")
+    case = two_key_case(inputs, settings)
+    ordinary = _labels(inputs, ORDINARY)
+    fixed = relabel(inputs.release, inputs.mapping, ordinary)
+    moved = sum(1 for head, relation, tail in inputs.release["triples"]
+                if relation in ordinary and (head in inputs.mapping or tail in inputs.mapping))
+    result = two_key_result(case, fixed, _labels(inputs, SENSITIVE), check_queries=settings.mien == "nhan_su")
+    steps.append({"step": "relabel", "label": "Chuyển fact thường về node có tên", "changed": moved,
+                  "passed": result["passed"], "metrics": result["metrics"]})
     seconds = round(time.perf_counter() - start, 3)
     return {"kind": inputs.kind, "stage": "fix", **result, "steps": steps, "seconds": seconds}, fixed
 
@@ -351,15 +369,15 @@ POLICY_ROOT = ROOT / "data" / "private" / "gateway_policy"
 
 
 def init_policy(seed: int = 4242, two_key: str = "v3_3", out: Path | None = None, *, force: bool = False) -> dict:
-    """Write the approved relation policy per kind (from the demo sets) and `policy.json` (threshold 0.09).
+    """Write the approved relation policy per kind (from the demo sets) and `policy.json` (version and file digests).
 
     Existing files are kept unless `force`: the steward may already have changed them."""
     folder = out or POLICY_ROOT
     content = {"nhay_cam/quan_he.csv": bundle(seed, "nhay_cam", version=two_key)["quan_he.csv"],
-               "che_het/quan_he.csv": bundle(seed, "che_het")["quan_he.csv"]}
+               "che_het/quan_he.csv": Path(__file__).with_name("full_mask_relations.csv").read_bytes().replace(b"\r\n", b"\n")}
     content["policy.json"] = json_bytes({
-        "full_mask_threshold": PERCENT_THRESHOLD, "decided": "2026-12-12", "version": 1,
-        "source": {"nhay_cam": f"bộ demo {two_key} seed {seed}", "che_het": f"bộ demo che_het seed {seed}"},
+        "decided": "2026-12-12", "version": 1,
+        "source": {"nhay_cam": f"bộ demo {two_key} seed {seed}", "che_het": "full_mask_relations.csv"},
         "quan_he_sha256": {name.split("/")[0]: sha256(value).hexdigest() for name, value in content.items()}})
     written = {}
     for name, value in content.items():
@@ -378,7 +396,7 @@ def reset_demo(root: Path = ROOT, seed: int = 4242, two_key: str = "v3_3", *, no
 
     Moves `gateway_runs/`, `gateway_log.jsonl` and the approved policy (`policy.json` and each `quan_he.csv`) into
     `data/private/gateway_archive/<UTC time>/`, then writes the approved policy again from the demo sets (as
-    `init-policy`): threshold 9%, version 1. PostgreSQL records are archived with the same archive key.
+    `init-policy`): version 1. PostgreSQL records are archived with the same archive key.
     Stop the web server first: it keeps no state of its own, but a request
     running during the move could write into the folders being moved."""
     from datetime import datetime, timezone
@@ -411,7 +429,7 @@ def reset_demo(root: Path = ROOT, seed: int = 4242, two_key: str = "v3_3", *, no
             detail = f"{sum(1 for line in source.read_bytes().splitlines() if line.strip())} dòng nhật ký"
         elif source.name == "policy.json":
             meta = json.loads(source.read_bytes())
-            detail = f"phiên bản {meta.get('version', 1)}, ngưỡng {meta.get('full_mask_threshold', PERCENT_THRESHOLD)}"
+            detail = f"phiên bản {meta.get('version', 1)}"
         else:
             detail = f"{len(source.read_bytes())} B"
         target = archive / relative

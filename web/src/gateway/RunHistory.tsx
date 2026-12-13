@@ -1,5 +1,5 @@
 import { Download, FolderOpen, History, RefreshCw } from "lucide-react";
-import { KIND_LABEL, REQUEST_CHIP } from "./adminFormat";
+import { hasMultipleKinds, KIND_LABEL, REQUEST_CHIP } from "./adminFormat";
 import type { ExceptionView, MyRun, PolicyRequestView } from "./api";
 
 export const EXCEPTION_CHIP: Record<ExceptionView["status"], { cls: string; text: string }> = {
@@ -15,11 +15,11 @@ const chip = (result: "Đạt" | "Chưa đạt") => <span className={result === 
 export const runHref = (runId: string) => `/user?run=${encodeURIComponent(runId)}`;
 
 /** Yêu cầu chưa có kết quả: thay cho các cột kết quả là trạng thái của yêu cầu. */
-function RequestRow({ item, busy }: { item: PolicyRequestView; busy: boolean }) {
+function RequestRow({ item, busy, showKind }: { item: PolicyRequestView; busy: boolean; showKind: boolean }) {
   return (
     <tr>
       <th scope="row">{when(item.created_at)}</th>
-      <td>{KIND_LABEL[item.kind]}</td>
+      {showKind && <td>{KIND_LABEL[item.kind]}</td>}
       <td colSpan={3}>
         <span className={REQUEST_CHIP[item.status].cls}>{REQUEST_CHIP[item.status].text}</span>
         {item.status === "bi_tu_choi" && item.reason && <div className="gw-small">{item.reason}</div>}
@@ -41,6 +41,7 @@ export default function RunHistory({ runs, requests = [], total, busy, loading, 
   onDownload: (run: MyRun) => void; onReload: () => void;
 }) {
   const waiting = requests.filter((item) => item.status !== "da_kiem_dinh");
+  const showKind = hasMultipleKinds([...runs, ...waiting]);
   const rows = [...runs.map((run) => ({ at: run.created_at, run, item: null })), ...waiting.map((item) => ({ at: item.created_at, run: null, item }))]
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   return (
@@ -64,15 +65,15 @@ export default function RunHistory({ runs, requests = [], total, busy, loading, 
           <table className="gw-table" aria-labelledby="gw-history-title">
             <thead>
               <tr>
-                <th scope="col">Thời điểm</th><th scope="col">Loại dữ liệu</th><th scope="col">Kiểm định</th>
+                <th scope="col">Thời điểm</th>{showKind && <th scope="col">Loại dữ liệu</th>}<th scope="col">Kiểm định</th>
                 <th scope="col">Sau sửa</th><th scope="col">Ngoại lệ</th><th scope="col"><span className="gw-sr-only">Thao tác</span></th>
               </tr>
             </thead>
             <tbody>
-              {rows.map(({ run, item }) => item ? <RequestRow key={item.run_id} item={item} busy={busy} /> : (
+              {rows.map(({ run, item }) => item ? <RequestRow key={item.run_id} item={item} busy={busy} showKind={showKind} /> : (
                 <tr key={run.run_id}>
                   <th scope="row">{when(run.created_at)}</th>
-                  <td>{KIND_LABEL[run.kind]}</td>
+                  {showKind && <td>{KIND_LABEL[run.kind]}</td>}
                   <td>{chip(run.audit.result)}</td>
                   <td>{run.fix ? chip(run.fix.result) : <span className="gw-muted">Chưa sửa</span>}</td>
                   <td>{run.exception ? <span className={EXCEPTION_CHIP[run.exception.status].cls}>{EXCEPTION_CHIP[run.exception.status].text}</span>

@@ -1,0 +1,26 @@
+{
+  "purpose": "Kiểm tra giới hạn, không tính vào thí nghiệm mục 10",
+  "provider": "yonsepo",
+  "model": "gpt-6",
+  "prompt_version": "lp-policy-v2",
+  "limits": [
+    "Cổng chèn khoảng 4.120 token chỉ dẫn ẩn mỗi lần gọi.",
+    "temperature và seed không làm kết quả tái lập được.",
+    "Không có cờ yêu cầu nhà cung cấp không lưu dữ liệu."
+  ],
+  "recorded_at": "2026-12-13T12:06:24+00:00",
+  "relations": 33,
+  "max_tokens": 8192,
+  "timeout_s": 300,
+  "elapsed_s": 102.1,
+  "passed": true,
+  "reason": null,
+  "served_model": "gpt-6",
+  "usage": {
+    "prompt_tokens": 8721,
+    "completion_tokens": 3317,
+    "total_tokens": 12038
+  },
+  "prompt_sha256": "ecb7298d96d9b502033e93ff69b87893806e990e619fef99a8184c1f313f007b",
+  "response_characters": 6676
+}

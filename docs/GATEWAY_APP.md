@@ -26,28 +26,20 @@ Bản mẫu giao diện đã duyệt: https://claude.ai/artifact/Hbk6ztQjmcnSMzW
 
 ## 3. Hai loại dữ liệu
 
-| | Dữ liệu chỉ che nhạy cảm (hai khóa) | Dữ liệu che hết |
-|---|---|---|
-| Quan hệ với bài báo | Đúng mô hình bài báo (`c_v` = node tên, `m_v` = `ANO_`) | Phần mở rộng của nhóm |
-| Node có tên nằm ở đâu | Trong chính bản phát hành | Bên ngoài: KG công khai do admin quản lý |
-| Rủi ro đến từ | Pipeline gán nhầm cạnh thường sang `ANO_`; quan hệ hai chiều quên che chiều ngược | Tổ hợp giá trị thường (kỹ năng, chức danh, năm vào làm…) trùng với hồ sơ công khai |
-| Fix | Chuyển fact thường nằm trên `ANO_` về node tên theo chính sách (giải pháp A) | Theo thang: bước 1 tổng quát hóa; chưa đạt thì bước 2 lược bỏ giá trị còn hiếm (≤ 2 hồ sơ công khai). Dừng ở bước đầu tiên đạt |
+- **Chỉ che nhạy cảm.** Gateway dùng mô hình hai khóa của bài báo để đo rủi ro, kiểm tra chính sách phát hành và kiểm định lại sau Fix.
+- **Che hết.** Nhân viên tải `ban_nhap.tsv` lên rồi chọn **Tạo bản chia sẻ**. Gateway tổng quát hóa kỹ năng, nhóm và địa danh theo danh mục của bản nháp, gộp năm thành khoảng ba năm. Khi đính kèm thêm `kg_cong_khai.tsv`, Gateway tiếp tục lọc giá trị hiếm. Nhân viên thấy số dòng đã xử lý ở từng bước và chọn **Tải xuống** để lưu `ban_chia_se.tsv`.
 
-KG công khai: **admin giữ một bản dùng chung**, người dùng không phải thu thập. Bản demo là P(e) mô phỏng
-(sinh từ hồ sơ nguồn theo mô hình kênh trong `company_rag/plan_v3_2.json`, mục `public_web`), mức vừa
-mặc định. Phương án thay thế đã bàn nhưng chưa chốt: thay KG công khai bằng "kiến thức giả định của kẻ
-tấn công" dựng từ `kg_goc.tsv` theo tập trường được đánh dấu "người ngoài biết được".
-
-## 4. Đầu vào của Gateway (4 file, đều ở vùng tin cậy)
+## 4. File đầu vào trong vùng tin cậy
 
 | File | Nội dung | Ai tạo | Gateway dùng để |
 |---|---|---|---|
-| `ban_nhap.tsv` | Bản đã che. Mỗi dòng `đầu<TAB>quan_hệ<TAB>đuôi`. Bản chỉ che nhạy cảm giữ node tên của corpus. Bản che hết dùng `ANO_` cho nhân viên. | Pipeline che | Kiểm toán |
-| `kg_goc.tsv` | KG trước khi che, có quan hệ danh mục. Cả hai loại dùng node tên của corpus. | Pipeline dựng KG | Đáp án và danh mục để tổng quát hóa |
-| `anh_xa.tsv` | Hai cột nối mã `ANO_` với khóa tên trong KG gốc. | Pipeline che | Chấm đúng/sai trong vùng tin cậy |
-| `quan_he.csv` | `quan_he,loai,nguoi_ngoai_biet,kieu_dau,kieu_duoi,chieu_xuoi` (loai: thuong / nhay_cam / danh_muc; nguoi_ngoai_biet: co / khong; kiểu node ở đầu và đuôi; chieu_xuoi: tên chiều xuôi nếu là quan hệ chiều ngược) | **Bảo vệ dữ liệu** (chính sách) | Kiểm tra schema G; chọn trường cho KG công khai; dựng lại đồ thị có kiểu node |
+| `ban_nhap.tsv` | Bản đã che. Mỗi dòng `đầu<TAB>quan_hệ<TAB>đuôi`. Bản chỉ che nhạy cảm giữ node tên của corpus. Bản che hết dùng `ANO_` cho nhân viên. | Pipeline che | Kiểm định hoặc Fix theo loại bản nháp |
+| `kg_goc.tsv` | KG trước khi che, dùng node tên của corpus. Nhân viên nộp file này khi kiểm định bản chỉ che nhạy cảm. | Pipeline dựng KG | Đối chiếu với bản chỉ che nhạy cảm |
+| `anh_xa.tsv` | Hai cột nối mã `ANO_` với khóa tên trong KG gốc. | Pipeline che | Chấm bản chỉ che nhạy cảm |
+| `kg_cong_khai.tsv` | File tùy chọn cho bản che hết. Mỗi dòng gồm đầu, quan hệ, đuôi, phân cách bằng tab. Hồ sơ dùng mã `PUB_`. | Nhân viên đính kèm nếu có | Đếm số hồ sơ công khai phân biệt gắn với từng giá trị sau tổng quát hóa |
+| `quan_he.csv` | `quan_he,loai,nguoi_ngoai_biet,kieu_dau,kieu_duoi,chieu_xuoi` (loai: thuong / nhay_cam / danh_muc; nguoi_ngoai_biet: co / khong; kiểu node ở đầu và đuôi; chieu_xuoi: tên chiều xuôi nếu là quan hệ chiều ngược) | **Bảo vệ dữ liệu** (chính sách) | Kiểm tra schema G và dựng đồ thị có kiểu node |
 
-Trên cổng nhân viên, người dùng chỉ tải 3 file đầu. File 4 là chính sách hiện hành do admin quản lý,
+Luồng kiểm định chỉ che nhạy cảm nhận bản nháp, KG gốc và bảng ánh xạ. Luồng Fix che hết chỉ bắt buộc bản nháp. File `quan_he.csv` là chính sách hiện hành do admin quản lý,
 người dùng chỉ xem; máy chủ tự ghép bản hiện hành vào lần kiểm định và từ chối nếu client gửi kèm. Cùng định dạng triple với corpus FB15k (`data/demo/corpora/`).
 
 Minh Hòa là dữ liệu giả lập. Bản chỉ che nhạy cảm v3.3 và v3.2 giữ họ tên giả lập cùng hậu tố phân biệt người trùng tên
@@ -57,9 +49,7 @@ Người tải file xem được những người Gateway đoán đúng trong ph
 máy chủ. Admin xem bằng chứng theo từng mã trong chi tiết kiểm định. Bản TSV chỉ che nhạy cảm sau Fix giữ khóa tên.
 Bản che hết chỉ dùng `ANO_` cho nhân viên và không chứa họ tên.
 
-Hai cột `kieu_dau`, `kieu_duoi` thêm ngày 12/12/2026. File triple không ghi kiểu node, mà bước ghép với KG công khai
-cần biết kiểu (kỹ năng hay nhóm kỹ năng, xã hay tỉnh). Mỗi quan hệ nối đúng một kiểu đầu với một kiểu đuôi.
-Cột `chieu_xuoi` cũng thêm ngày 12/12/2026, cho bản xuất quan hệ hai chiều (v3.3). Fact thường được đếm theo chiều
+Hai cột `kieu_dau`, `kieu_duoi` ghi kiểu node ở hai đầu của mỗi quan hệ. Cột `chieu_xuoi` cũng thêm ngày 12/12/2026, cho bản xuất quan hệ hai chiều (v3.3). Fact thường được đếm theo chiều
 xuôi, nên Gateway cần biết quan hệ chiều ngược nào ứng với chiều xuôi nào. Bộ demo chính của bản chỉ che nhạy cảm là v3.3.
 Bộ file demo xuất từ Minh Hòa và kết quả kiểm tra vòng lại: `reports/ui/phase_UI8.md`, mục "Bộ file demo".
 
@@ -90,15 +80,14 @@ database riêng, đặt thêm `GATEWAY_POSTGRES_ADMIN_DSN` trỏ đến cùng da
 và nhật ký từ các file cũ. Lệnh nhập giữ nguyên mã lần kiểm định và có thể chạy lại. Khi chưa đặt
 `GATEWAY_POSTGRES_DSN`, Gateway dùng cấu hình tài khoản và lịch sử dạng file như trước.
 
-Tệp TSV tải lên và tệp sau Fix nằm tại `data/private/gateway_runs/`. PostgreSQL giữ thông tin để mở đúng tệp
+Với bản chỉ che nhạy cảm, tệp TSV tải lên và tệp sau Fix nằm tại `data/private/gateway_runs/`. PostgreSQL giữ thông tin để mở đúng tệp
 và cập nhật kết quả cùng nhật ký trong một giao dịch. Sao lưu cơ sở dữ liệu cùng thư mục tệp riêng tư.
 
 **Cổng nhân viên** (`/user`), cho người ít rành kỹ thuật:
-1. Chọn loại dữ liệu: chỉ che nhạy cảm / che hết.
+1. Chọn **Dữ liệu che hết** để Fix và tải TSV ngay theo mục 3. Các bước dưới đây dành cho **Dữ liệu chỉ che nhạy cảm**.
 2. Tải 3 file; ô thứ 4 là chính sách hiện hành, có nút **Xem chính sách** (chỉ xem).
 3. **Kiểm định dữ liệu** → kết luận đạt hay chưa đạt, tỷ lệ đoán đúng và danh sách **Nhân viên bị nhận ra**.
    Mỗi dòng hiện tên từ bảng ánh xạ của bộ file vừa gửi và các loại thông tin thường trùng với hồ sơ được đoán đúng.
-   Người gửi xem danh sách này ở cả hai loại dữ liệu.
 4. **Fix** → kết quả kiểm định lại và danh sách người còn bị nhận ra trong bản đã sửa. Khi đạt mới bấm được
    **Xuất bản đã sửa** (`ban_nhap_da_sua.tsv`).
    Không đạt thì **Gửi yêu cầu ngoại lệ** (kèm lý do). Bảo vệ dữ liệu duyệt thì nhân viên **Xuất theo ngoại lệ**: file
@@ -120,13 +109,10 @@ cột "Nguyên nhân" trong bảng mã.
     Mỗi lần xem ghi một dòng nhật ký. Phản hồi dùng `Cache-Control: no-store`.
 - `/admin/log` Nhật ký: đăng nhập, kiểm định, Fix, xuất file, admin xem chi tiết người, đổi chính sách, gửi và duyệt
   ngoại lệ. Nhật ký được ghi thêm vào `gateway.audit_events` hoặc `data/private/gateway_log.jsonl` khi chạy bằng file.
-- `/admin/public-kg` KG công khai: mức thấp/vừa/cao, số node và cạnh theo kiểu, quan hệ và kênh, đồ thị con quanh một node
-  (Sigma), mô hình kênh, nhiễu. Hồ sơ chỉ hiện bằng `PUB_`; không có liên kết `PUB_` → mã NV hay `SRC_`.
 - `/admin/policy` Chính sách: ngưỡng, cách Fix (chỉ đọc, đúng quy tắc của code), bảng loại quan hệ (sửa được `loai` và
-  chỉ sửa được `loai`; `nguoi_ngoai_biet`, kiểu node và chiều xuôi chỉ xem). Mỗi lần lưu tăng phiên bản và ghi nhật ký cũ → mới. Lần kiểm định
+  chỉ sửa được `loai`; `nguoi_ngoai_biet`, kiểu node và chiều xuôi chỉ xem). Quan hệ mới vào bảng khi duyệt yêu cầu bổ sung và có nhãn "Mới ở phiên bản N". Mỗi lần lưu tăng phiên bản và ghi nhật ký cũ → mới. Lần kiểm định
   lưu phiên bản đã dùng; chính sách đổi thì phải kiểm định lại mới Fix được.
-  - `nguoi_ngoai_biet` chỉ xem: mô tả kênh công khai; KG demo dựng sẵn theo mô hình kênh, chưa đổi theo cột này. Không phép
-    chấm nào đọc cột này.
+  - `nguoi_ngoai_biet` là siêu dữ liệu chỉ đọc trong bảng chính sách.
 
 ### LLM soạn nháp chính sách (Phase LP)
 
@@ -147,6 +133,12 @@ cột "Nguyên nhân" trong bảng mã.
   phiên bản chính sách. Màn duyệt ở `/admin/policy-request`.
 - LLM soạn nháp ở nền, yêu cầu có trạng thái "Đang soạn nháp". Mỗi yêu cầu chỉ có một lượt chạy cùng lúc; máy chủ khởi động lại thì
   tự chạy lại lượt bị cắt ngang, tối đa 1 lần mỗi yêu cầu. Quá số đó thì yêu cầu ở trạng thái "Lỗi soạn nháp" để admin xử lý.
+- **Bộ file có thêm quan hệ mới so với miền đã có:** màn duyệt hiện mức trùng với từng miền (ví dụ 14/15 với Nhân sự) và admin chọn một hướng.
+  - **Bổ sung vào miền:** quan hệ trùng giữ nhãn đã duyệt và bị khóa, LLM chỉ soạn quan hệ mới. Duyệt thì miền tăng phiên bản, kể cả Nhân sự.
+    Nhân sự vẫn giữ điều kiện sai số truy vấn và bản che hết. Đổi nhãn cũ thì làm ở trang Chính sách.
+  - **Tạo miền mới:** LLM soạn toàn bộ. Nhãn cùng tên ở miền khác chỉ để tham khảo, đề xuất khác thì có cờ "Khác miền".
+  - Trùng đúng một miền thì Gateway soạn trước theo hướng bổ sung; trùng nhiều miền thì chờ admin chọn. Gateway không tự quyết theo ngưỡng.
+  - Nhân viên chỉ thấy trạng thái. Bộ demo: `data_demo/nhan_su_them_truong`, kịch bản ở `reports/ui/phase_LP.md`.
 - Miền Nhân sự (`nhan_su`) vẫn dùng `data/private/gateway_policy/{nhay_cam,che_het}/quan_he.csv`. Chính sách miền khác
   có phiên bản riêng ở `data/private/gateway_policy/domains/<mien>/<phien_ban>.json`. Hồ sơ kiểm định lưu miền,
   phiên bản và bản chính sách đã dùng. Yêu cầu lưu cùng hồ sơ, trong PostgreSQL khi có DSN hoặc `run.json` khi chạy bằng file.
@@ -160,7 +152,6 @@ Chỉ có hai trạng thái: **Đạt** / **Chưa đạt**. Không có ba mức 
 | Loại dữ liệu | Đạt khi thỏa đủ | Chốt |
 |---|---|---|
 | Chỉ che nhạy cảm | Đúng `policy.release_gate` trong `company_rag/plan_v3_2.json`: 0 vi phạm luật một node trung gian; 0 cờ kiểm tra schema G; giữ ≥ 85% fact thường; sai số trung vị truy vấn ≤ 20%. Thêm: **0 fact nhạy cảm nằm trên tên thật** | 12/12/2026, dùng lại cổng đặt trước khi chấm; điều kiện thêm chốt 13/12/2026 |
-| Che hết | (1) Cận trên Wilson 95% của tỉ lệ đoán đúng top-1 của phương pháp cấu trúc mạnh nhất ≤ ngưỡng, mặc định **9%**; (2) không truy vấn nào trong 9 truy vấn bị mất (đúng hoặc gộp đều được) | 12/12/2026, **sau khi đã thấy kết quả Phase FM** |
 
 ### Bản chỉ che nhạy cảm
 
@@ -183,38 +174,14 @@ Chỉ có hai trạng thái: **Đạt** / **Chưa đạt**. Không có ba mức 
 
 ### Kiểm tra họ tên khi nhận file (13/12/2026)
 
-- Gateway từ chối bản nháp có họ tên trong `anh_xa.tsv` nằm trong giá trị: mọi giá trị của bản che hết, và giá trị của fact nhạy cảm ở
-  bản chỉ che nhạy cảm. So không phân biệt hoa/thường, dấu, dấu câu và khoảng trắng, có hay không có hậu tố trùng tên.
+- Ở bản chỉ che nhạy cảm, Gateway dò họ tên từ `anh_xa.tsv` trong giá trị của fact nhạy cảm. Ở bản che hết, Gateway dò tên trong mọi giá trị bằng danh bạ Minh Hòa nếu có và bằng bảng ánh xạ nếu ứng dụng cũ gửi kèm. Cả hai luồng từ chối bản nháp khi tìm thấy tên đã biết. Phép so khớp bỏ qua khác biệt về hoa/thường, dấu, dấu câu, khoảng trắng và hậu tố trùng tên.
 - Lời từ chối ghi số dòng và quan hệ, không in lại họ tên. Đây là kiểm tra đầu vào, không đổi cách chấm.
-- **Hạn chế:** không nhận ra tên viết tắt, tên thiếu chữ hoặc sai chính tả, và tên người không có trong `anh_xa.tsv`. Ở miền mới, họ tên
+- **Hạn chế:** không nhận ra tên viết tắt, tên thiếu chữ hoặc sai chính tả, và tên người nằm ngoài danh sách dùng để dò. Ở miền mới, họ tên
   hai chữ trùng địa danh (ví dụ Khánh Hòa) có thể làm file bị từ chối nhầm.
 - Còn fact nhạy cảm trên tên thật hoặc còn họ tên trong giá trị thì **không gửi được ngoại lệ**; nhân viên phải xuất lại bản nháp. Các
   trường hợp Chưa đạt khác vẫn gửi ngoại lệ như trước.
 
-### Bản che hết: cổng theo %
-
-- **Thời điểm chốt.** Cổng này thay cho cổng cũ (không đoán đúng nhiều hơn kỳ vọng đoán ngẫu nhiên hai bước).
-  Người dùng chốt nó ngày 12/12/2026, **sau khi** thang Fix đã cho kết quả Chưa đạt theo cổng cũ.
-  - Theo cổng mới, bản sau bước 1 **Đạt** ở cả hai seed.
-  - Vì vậy kết quả Đạt **không phải** kết quả của một phép thử đặt trước. Điều này trái với quy tắc
-    "không chỉnh ngưỡng theo kết quả chấm" trong `AGENTS.md`; đây là quyết định có chủ ý của người dùng, được
-    ghi rõ ở đây, trong `reports/v3/phase_FM.md` và thành dòng ngoại lệ trong `AGENTS.md`. Từ nay ngưỡng 9% này
-    cũng không được chỉnh theo kết quả chấm.
-- **Lý do đổi:** mốc của cổng cũ là kỳ vọng tính trên chính bản đang chấm, nên đổi theo cách sửa (0,5 → khoảng 8
-  sau bước 1). Cổng mới dùng mốc cố định, và xét cận trên của khoảng tin cậy để tính sai số do mẫu 600 người.
-- **Nguồn mốc 9%:** EMA Policy 0070 và Health Canada PRCI khuyến nghị ngưỡng rủi ro 0,09 khi công bố công khai
-  dữ liệu lâm sàng, tương đương mỗi người lẫn trong nhóm khoảng 11 người (1 / 0,09).
-- **Hạn chế:** EMA đo theo kích thước nhóm trùng thông tin; Gateway đo tỉ lệ đoán đúng top-1 trên đồ thị. Hai
-  cách đo khác nhau, nên 9% chỉ là mốc tham chiếu, không phải chuẩn bắt buộc. Số của Gateway là cận dưới của rủi ro.
-- **Ai đặt ngưỡng:** Bảo vệ dữ liệu chỉnh ngưỡng ở `/admin/policy`, chỉ được đặt chặt hơn (≤ 9%). Máy chủ lưu ở
-  `policy.json`, mỗi lần đổi tăng phiên bản chính sách và ghi vào nhật ký. Nhân viên chỉ xem ngưỡng đang áp dụng.
-  - Ví dụ (mức vừa, seed 4242): ngưỡng 6% thì thang phải sang bước 2 (bước 1 cận trên 6,1%; bước 2 cận trên 5,5%, Đạt);
-    ngưỡng 5% thì cả hai bước Chưa đạt, chỉ còn đường ngoại lệ.
-- **Cổng cũ** vẫn hiện thành số tham khảo trong báo cáo và trên màn admin, không quyết định phát hành.
-- **Kết quả hiện tại** (mức vừa, ngưỡng 9%): gốc Chưa đạt (cận trên 36,5%); thang dừng ở bước 1 với 25/600,
-  cận trên 6,1%, truy vấn 6 đúng · 3 gộp · 0 mất: **Đạt**. Seed 7: 27/600, cận trên 6,5%, Đạt.
-
-### Chung cho hai loại
+### Xuất bản chỉ che nhạy cảm
 
 - **Chưa đạt** thì người dùng Fix hoặc gửi ngoại lệ cho Bảo vệ dữ liệu (admin) duyệt.
 - **Steward duyệt (`requires_steward_approval: true`):** giữ nguyên trong file plan, nhưng trên Gateway được
@@ -222,19 +189,21 @@ Chỉ có hai trạng thái: **Đạt** / **Chưa đạt**. Không có ba mức 
   Chưa đạt. Lý do: duyệt là bước của quy trình (ai được cho phát hành), không phải một điều kiện chấm.
   Nó không thêm hay bớt gì vào phép đo, nên không nằm trong cổng Đạt / Chưa đạt.
 
-Định nghĩa dùng chung trên giao diện: `releaseGates` và số thang Fix trong `web/src/gateway/gates.ts`.
-Phía Python: `percent_gate` trong `risk_engine/full_mask_ladder.py`.
+### API Fix bản che hết
+
+`POST /api/gateway/fix-full-mask` nhận multipart gồm `kind=che_het`, `ban_nhap` và file tùy chọn `kg_cong_khai`. Máy chủ xác nhận các vị trí nhân viên dùng mã `ANO_` theo schema. Việc dò họ tên trong giá trị dựa vào danh bạ Minh Hòa nếu có. API vẫn nhận `anh_xa` từ phiên bản cũ để kiểm tra thêm tên và mã. Khi thiếu danh bạ và bảng ánh xạ, Gateway chỉ kiểm tra được dạng mã ở vị trí nhân viên, không xác nhận được mọi tên lẫn trong giá trị tự do.
+
+Bước lọc đếm mỗi mã `PUB_` một lần cho mỗi giá trị, xét cạnh theo cả hai chiều trong KG được tải lên. Gateway bỏ dòng có đầu là mã nhân viên, quan hệ thường theo chính sách và đuôi là giá trị gắn với đúng 1 hoặc 2 hồ sơ. Giá trị gắn với 0 hoặc ít nhất 3 hồ sơ được giữ. Các giá trị cần dùng cùng mã giữa hai file. KG công khai chỉ nằm trong lần xử lý hiện tại. Nhật ký lưu số dòng tổng quát hóa và số dòng đã bỏ.
+
+Thành công trả `ban_nhap_da_sua.tsv` với `Cache-Control: no-store`. Header `X-Fix-Changed` đếm các dòng được tổng quát hóa trước khi gộp triple trùng. Khi có KG, header `X-Fix-Removed` đếm số dòng bị bỏ sau tổng quát hóa, kể cả khi bằng 0.
+
+File demo `data_demo/che_het/kg_cong_khai.tsv` chứa các triple công khai của Minh Hòa seed 4242, mức vừa (`public_web/mid.json`), sắp xếp và xuất bằng `tsv_bytes`. Mục `optional_files` trong manifest demo ghi SHA-256 của nguồn và TSV. Với bản nháp đi kèm, Fix tổng quát hóa 4.451 dòng rồi còn 9.399 dòng sau gộp trùng. Khi có KG, bước lọc bỏ tiếp 192 dòng, còn 9.207 dòng.
 
 ## 7. Câu hỏi hội đồng hay hỏi
 
 - *Sao không đặt over-masking = 0?* Không ai chọn mức đó; đó là lỗi pipeline chưa biết, phải ước lượng (G, H).
-- *Sao không làm web nhận Excel rồi xuất bản không lỗi?* Bản che hết không có lỗi nào vẫn lộ khoảng 1/3
-  (196/600). Không lỗi ≠ an toàn. Và dữ liệu đi qua nhiều pipeline; chốt kiểm tra ở cửa ra phủ được tất cả.
 - *Nộp bản chưa che gì thì sao?* Cổng báo Chưa đạt và nêu số fact nhạy cảm nằm trên tên thật. Lỗ hổng này do nhóm tự tìm ra bằng kiểm thử
   đối kháng ngày 13/12/2026 và đã vá.
 - *LLM sai thì sao?* Bảo vệ dữ liệu sửa các nhãn và kiểu node trước khi duyệt. Gateway kiểm tra tập quan hệ, căn cứ,
   tính nhất quán của kiểu node và chiều quan hệ. Các thuật toán kiểm định dùng chính sách đã duyệt để quyết định Đạt hay Chưa đạt.
-- *Không biết hacker biết gì?* Giả định kẻ tấn công mạnh (biết mọi trường người ngoài có thể biết);
-  hacker không biết nhiều hơn sự thật, mà sự thật công ty đã có.
-- *Dữ liệu ngành khác?* Đầu vào chỉ là KG + nhãn quan hệ + nguồn công khai; đã chạy trên hai KG khác hẳn
-  nhau (FB15k-237 và Minh Hòa).
+- *Dữ liệu ngành khác?* Với bản chỉ che nhạy cảm, Bảo vệ dữ liệu có thể duyệt chính sách cho miền mới theo luồng Phase LP.
