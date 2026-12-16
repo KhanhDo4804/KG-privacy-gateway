@@ -4,7 +4,7 @@
      "password_env": "GATEWAY_PASSWORD_NV1"},
     {"email": "nv2", "name": "Nhân viên 2", "dept": "Tài chính", "role": "user",
      "password_env": "GATEWAY_PASSWORD_NV2"},
-    {"email": "admin", "name": "Admin", "dept": "Bảo vệ dữ liệu", "role": "admin",
+    {"email": "admin", "name": "Admin", "dept": "Admin", "role": "admin",
      "password_env": "GATEWAY_PASSWORD_ADMIN"}
   ],
   "session_key_env": "GATEWAY_SESSION_KEY",

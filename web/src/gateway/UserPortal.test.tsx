@@ -41,7 +41,7 @@ function serve(given: Record<string, Handler>) {
     calls.push({ path, init });
     const handler = routes[path];
     const { status, body, headers = {} } = handler ? handler(init) : { status: 404, body: { detail: "Không có" } };
-    const payload = body instanceof Blob ? body : JSON.stringify(body);
+    const payload = body instanceof Blob || typeof body === "string" ? body : JSON.stringify(body);
     return new Response(payload, { status, headers: { "Content-Type": body instanceof Blob ? "text/tab-separated-values" : "application/json", ...headers } });
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -59,6 +59,11 @@ async function chooseFiles() {
 
 beforeEach(() => {
   installMemoryStorage();
+  // jsdom chưa có showModal/close của HTMLDialogElement.
+  Object.assign(HTMLDialogElement.prototype, {
+    showModal(this: HTMLDialogElement) { this.open = true; },
+    close(this: HTMLDialogElement) { this.open = false; this.dispatchEvent(new Event("close")); },
+  });
   window.history.replaceState({}, "", "/user");
   vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: vi.fn(() => "blob:x"), revokeObjectURL: vi.fn() }));
 });
@@ -141,10 +146,19 @@ describe("Cổng nhân viên nối API", () => {
     await chooseFiles();
     fireEvent.click(screen.getByRole("button", { name: "Kiểm định dữ liệu" }));
     expect(await screen.findByText("61 trên 600 người")).toBeTruthy();
+    expect(screen.getByRole("meter", { name: "Tỷ lệ đoán đúng" }).getAttribute("aria-valuetext")).toBe("10,17%");
+    expect(screen.getByText("539 người")).toBeTruthy();
+    const checks = within(screen.getByRole("table", { name: "Điều kiện kiểm định" }));
+    expect(checks.getByText("1.959")).toBeTruthy();
+    expect(checks.getByText("Chưa đo")).toBeTruthy();
+    expect(checks.getAllByRole("img", { name: "Chưa đạt" })).toHaveLength(2);
+    expect(checks.queryByText("Thông tin thường giữ lại")).toBeNull();
+    expect(screen.queryByText("Personalized PageRank")).toBeNull();
     const people = within(screen.getByRole("table", { name: "Nhân viên bị nhận ra" }));
     expect(people.getByText("Trần Minh Bình")).toBeTruthy();
     expect(people.getByText("Gán nhầm sang phần nhạy cảm ở các mục Phòng ban, Kỹ năng.")).toBeTruthy();
     expect(people.getByText(/qua các mối liên hệ trong dữ liệu/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Vì sao chưa đạt?"));
     const reasons = within(screen.getByRole("list", { name: "Lý do chưa đạt" }));
     expect(reasons.getByText(/448 mã ẩn danh có ít nhất một chi tiết chung/)).toBeTruthy();
     expect(reasons.getByText(/1\.959 chỗ gắn thông tin thường với mã ẩn danh/)).toBeTruthy();
@@ -154,7 +168,41 @@ describe("Cổng nhân viên nối API", () => {
     expect(screen.queryByRole("list", { name: "Mã ẩn danh bị nhận ra" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Sửa" }));
     expect(await screen.findByText("Gateway không nhận ra ai trong lần thử này.")).toBeTruthy();
+    expect(checks.getByRole("columnheader", { name: "Trước sửa" })).toBeTruthy();
+    expect(checks.getByRole("columnheader", { name: "Sau sửa" })).toBeTruthy();
+    expect(screen.queryByText("Thông tin làm lộ danh tính")).toBeNull();
     expect(screen.queryByRole("table", { name: "Nhân viên bị nhận ra" })).toBeNull();
+  });
+
+  it("đếm từng người theo loại thông tin trùng khớp và lọc danh sách tại chỗ", async () => {
+    const result = {
+      ...AUDIT, exposed_count: 3,
+      metrics: { ...auditMetrics, hits: 3, rate: 3 / 600, named_sensitive_facts: 0, median_relative_error: null,
+        checks: { strict: false, schema: false, retained: true, relative_error: "khong_ap_dung", named_sensitive: true } },
+      exposed_people: [
+        { name: "An", shared_fields: ["has_skill", "works_on_project"] },
+        { name: "Bình", shared_fields: ["has_skill"] },
+        { name: "Chi", shared_fields: [] },
+      ],
+    };
+    const calls = serve({ "/api/gateway/me": ok(ACCOUNT), "/api/gateway/audit": ok(result) });
+    render(<UserPortal />);
+    await chooseFiles();
+    fireEvent.click(screen.getByRole("button", { name: "Kiểm định dữ liệu" }));
+    const chart = within(await screen.findByRole("region", { name: "Thông tin làm lộ danh tính" }));
+    expect(screen.queryByText("Sai số trung vị của truy vấn")).toBeNull();
+    const skill = chart.getByRole("button", { name: "Kỹ năng 2 người" });
+    const project = chart.getByRole("button", { name: "Dự án 1 người" });
+    const list = within(screen.getByRole("region", { name: "Nhân viên bị nhận ra" }));
+    fireEvent.click(skill);
+    expect(skill.getAttribute("aria-pressed")).toBe("true");
+    expect(list.queryByText("Chi")).toBeNull();
+    fireEvent.click(project);
+    expect(list.getByText("An")).toBeTruthy();
+    expect(list.queryByText("Bình")).toBeNull();
+    fireEvent.click(list.getByRole("button", { name: "Bỏ lọc" }));
+    expect(list.getAllByRole("rowheader")).toHaveLength(3);
+    expect(calls.filter(call => call.path.endsWith("/audit"))).toHaveLength(1);
   });
 
   it("còn thông tin nhạy cảm trên tên thật: không gửi được ngoại lệ, yêu cầu xuất lại bản nháp", async () => {
@@ -206,7 +254,7 @@ describe("Cổng nhân viên nối API", () => {
     expect(send).toHaveProperty("disabled", true);
     fireEvent.change(screen.getByLabelText(/Vì sao cần gửi bản này/), { target: { value: "Đối tác cần gấp cho kiểm toán quý" } });
     fireEvent.click(send);
-    expect(await screen.findByText("Đang chờ Bảo vệ dữ liệu duyệt")).toBeTruthy();
+    expect(await screen.findByText("Đang chờ Admin duyệt")).toBeTruthy();
     const post = calls.find((call) => call.path === "/api/gateway/runs/run-two/exception" && call.init?.method === "POST")!;
     expect(JSON.parse(String(post.init!.body))).toEqual({ reason: "Đối tác cần gấp cho kiểm toán quý" });
     expect(screen.getByRole("button", { name: "Tải bản đã sửa" })).toHaveProperty("disabled", true);
@@ -220,6 +268,30 @@ describe("Cổng nhân viên nối API", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tải theo ngoại lệ" }));
     expect(await screen.findByText(/Đã xuất ban_nhap_da_sua_ngoai_le.tsv \(theo ngoại lệ\)/)).toBeTruthy();
     expect(download).toHaveBeenCalledTimes(1);
+  });
+
+  it("xem nội dung và thống kê file vừa chọn ngay trong trình duyệt, không gọi máy chủ", async () => {
+    const calls = serve({ "/api/gateway/me": ok(ACCOUNT) });
+    render(<UserPortal />);
+    await screen.findByText("Nhân viên 1");
+    expect(screen.queryByRole("button", { name: "Xem File cần kiểm định" })).toBeNull();
+    const lines = ["ANO_00001\tsalary_band\tSALARY_BAND_03", "Lê An\thas_skill\tSKILL_A", "Lê An\thas_skill\tSKILL_A", "thiếu cột",
+      ...Array.from({ length: 60 }, (_, index) => `Người ${index}\thas_skill\tSKILL_B`)];
+    fireEvent.change(screen.getByLabelText("File cần kiểm định"), { target: { files: [new File([lines.join("\r\n")], "nhap.tsv")] } });
+    const before = calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Xem File cần kiểm định" }));
+    const viewer = within(screen.getByRole("dialog", { name: "File cần kiểm định" }));
+    const rows = within(await viewer.findByRole("table", { name: "Nội dung file" }));
+    expect(viewer.getByText("Dòng dữ liệu").nextElementSibling!.textContent).toBe("64");
+    expect(viewer.getByText("Dòng gắn mã ANO_").nextElementSibling!.textContent).toBe("1");
+    expect(viewer.getByText("1 dòng sai số cột, 1 dòng lặp lại.")).toBeTruthy();
+    expect(rows.getAllByRole("rowheader")).toHaveLength(50);
+    fireEvent.click(viewer.getByRole("button", { name: "Trang sau" }));
+    expect(viewer.getByText("Người 59")).toBeTruthy();
+    fireEvent.click(viewer.getByRole("button", { name: "Dải lương 1" }));
+    expect(viewer.getByText("SALARY_BAND_03")).toBeTruthy();
+    expect(viewer.queryByText("SKILL_B")).toBeNull();
+    expect(calls).toHaveLength(before);
   });
 
   it("đăng nhập lại: thấy ngoại lệ đã duyệt, mở lần cũ và tải theo ngoại lệ", async () => {
@@ -242,6 +314,8 @@ describe("Cổng nhân viên nối API", () => {
           kg_goc: { name: "kg_goc.tsv", bytes: 720 },
         },
       }),
+      "/api/gateway/runs/run-two/files/anh_xa": () => ({ status: 200,
+        body: "ANO_00001\tNguyễn Diệu Hạnh\nANO_00002\tNgô Phương Chi\n" }),
       "/api/gateway/runs/run-two/export": () => ({ status: 200, body: new Blob(["# XUẤT THEO NGOẠI LỆ\n"]),
         headers: { "Content-Disposition": 'attachment; filename="ban_nhap_da_sua_ngoai_le.tsv"' } }),
     });
@@ -254,6 +328,8 @@ describe("Cổng nhân viên nối API", () => {
     expect(within(notices).getByText("Đã duyệt")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Thông báo" })).toBeTruthy();
     const history = screen.getByRole("region", { name: "Lịch sử kiểm định của bạn" });
+    expect(within(history).queryByRole("table")).toBeNull();
+    fireEvent.click(within(history).getByRole("button", { name: "Lịch sử kiểm định của bạn" }));
     expect(within(history).getByText("Đã duyệt")).toBeTruthy();
     expect(within(history).queryByRole("columnheader", { name: "Loại dữ liệu" })).toBeNull();
     expect(within(history).queryByText("Chỉ che nhạy cảm")).toBeNull();
@@ -265,9 +341,25 @@ describe("Cổng nhân viên nối API", () => {
     render(<UserPortal />);
     expect(await screen.findByText(/Đang xem lần kiểm định lúc/)).toBeTruthy();
     expect(screen.getByText(/không được lưu lại/)).toBeTruthy();
+    expect(screen.getByRole("meter").getAttribute("aria-valuetext")).toBe("0,00%");
+    fireEvent.click(screen.getByRole("button", { name: "Trước khi sửa" }));
+    expect(screen.getByRole("meter").getAttribute("aria-valuetext")).toBe("10,17%");
+    expect(screen.getByRole("heading", { name: "Kết quả kiểm định" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Sau khi sửa" }));
+    expect(screen.getByRole("heading", { name: "Kết quả sau khi sửa" })).toBeTruthy();
     expect(screen.queryByText("Nhân viên bị nhận ra")).toBeNull();
     expect(screen.getByRole("heading", { name: "Chi tiết lần kiểm định" })).toBeTruthy();
     const uploads = screen.getByRole("region", { name: "File đã tải lên" });
+    fireEvent.click(within(uploads).getByRole("button", { name: /Bảng ánh xạ/ }));
+    const viewer = screen.getByRole("dialog", { name: "Bảng ánh xạ" });
+    const content = within(await within(viewer).findByRole("table", { name: "Nội dung file" }));
+    expect(content.getByText("Nguyễn Diệu Hạnh")).toBeTruthy();
+    expect(within(viewer).queryByText("Đã che")).toBeNull();
+    fireEvent.change(within(viewer).getByRole("searchbox"), { target: { value: "ngo phuong" } });
+    expect(content.queryByText("Nguyễn Diệu Hạnh")).toBeNull();
+    expect(content.getByText("ANO_00002")).toBeTruthy();
+    fireEvent.click(within(viewer).getByRole("button", { name: "Đóng" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
     for (const [label, name, bytes] of [
       ["File cần kiểm định", "bản nháp tháng 12.tsv", 480],
       ["Bảng ánh xạ", "anh_xa.tsv", 85],
@@ -306,6 +398,8 @@ describe("Cổng nhân viên nối API", () => {
     });
     const portal = render(<UserPortal />);
     const history = await screen.findByRole("region", { name: "Lịch sử kiểm định của bạn" });
+    expect(within(history).queryByRole("table")).toBeNull();
+    fireEvent.click(within(history).getByRole("button", { name: "Lịch sử kiểm định của bạn" }));
     expect(await within(history).findByText("Chưa sửa")).toBeTruthy();
     expect(within(history).queryByRole("columnheader", { name: "Đã tải" })).toBeNull();
     expect(within(history).queryByText("1 lần")).toBeNull();
@@ -341,6 +435,8 @@ describe("Cổng nhân viên nối API", () => {
     });
     const portal = render(<UserPortal />);
     const history = await screen.findByRole("region", { name: "Lịch sử kiểm định của bạn" });
+    expect(within(history).queryByRole("table")).toBeNull();
+    fireEvent.click(within(history).getByRole("button", { name: "Lịch sử kiểm định của bạn" }));
     expect(await within(history).findByText("Chờ duyệt")).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Thông báo (1 mới)" }));
     fireEvent.click(screen.getByRole("button", { name: "Thông báo" }));
@@ -363,7 +459,7 @@ describe("Cổng nhân viên nối API", () => {
     expect(screen.queryByRole("region", { name: "Lịch sử kiểm định của bạn" })).toBeNull();
     fireEvent.change(screen.getByLabelText("Gửi lại với lý do mới"), { target: { value: "Cần gửi cho đợt kiểm toán nội bộ." } });
     fireEvent.click(screen.getByRole("button", { name: "Gửi yêu cầu ngoại lệ" }));
-    expect(await screen.findByText("Đang chờ Bảo vệ dữ liệu duyệt")).toBeTruthy();
+    expect(await screen.findByText("Đang chờ Admin duyệt")).toBeTruthy();
     expect(calls.some((call) => call.path === "/api/gateway/runs/run-two/exception" && call.init?.method === "POST")).toBe(true);
   });
 
@@ -394,6 +490,8 @@ describe("Cổng nhân viên nối API", () => {
     const form = calls.find((call) => call.path === "/api/gateway/audit")!.init!.body as FormData;
     expect(form.get("description")).toBe("Hồ sơ khám bệnh.");
     const history = screen.getByRole("region", { name: "Lịch sử kiểm định của bạn" });
+    expect(within(history).queryByRole("table")).toBeNull();
+    fireEvent.click(within(history).getByRole("button", { name: "Lịch sử kiểm định của bạn" }));
     const open = await within(history).findByRole("link", { name: /^Mở yêu cầu kiểm định lúc/ });
     expect(open.getAttribute("href")).toBe("/user?run=req-1");
     expect(within(history).getByText("Đang soạn nháp")).toBeTruthy();
@@ -442,7 +540,7 @@ describe("Cổng nhân viên nối API", () => {
         error: "format",
       } }),
     });
-    const { container } = render(<UserPortal />);
+    render(<UserPortal />);
     await chooseFiles();
     const upload = screen.getByRole("region", { name: "Tải file" });
     expect(within(upload).getByRole("status").textContent).toContain("3/3 file đã chọn");
@@ -452,12 +550,6 @@ describe("Cổng nhân viên nối API", () => {
       expect(within(upload).getByRole("button", { name: `Đổi file ${label}`, description: (hint) => hint.startsWith(name) })).toBeTruthy();
     }
     expect(screen.queryByLabelText(/quan_he/)).toBeNull();
-    // jsdom chưa có showModal/close của HTMLDialogElement.
-    const dialog = container.querySelector("dialog")!;
-    Object.assign(dialog, {
-      showModal: () => { dialog.open = true; },
-      close: () => { dialog.open = false; fireEvent(dialog, new Event("close")); },
-    });
     expect(screen.queryByRole("dialog")).toBeNull();
     const selection = screen.getByRole("region", { name: "Loại dữ liệu" });
     fireEvent.click(within(selection).getByRole("button", { name: "Xem chính sách" }));

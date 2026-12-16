@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { BookOpen, ClipboardCheck, FileClock, History, LayoutDashboard, LogOut, Menu, Network, SlidersHorizontal, Users, X } from "lucide-react";
+import { ClipboardCheck, FileClock, History, LayoutDashboard, LogOut, Menu, Network, SlidersHorizontal, Users, X } from "lucide-react";
 import { ApiError, logout, me } from "./api";
 import { initials, Logo, saveAccount, signOut, type Account } from "./Logo";
 
@@ -61,7 +61,6 @@ export default function AdminLayout({ current, children }: { current: string; ch
               ))}
             </nav>
             <div className="gw-side-footer">
-              <a className="gw-side-link" href="/paper"><BookOpen size={18} aria-hidden="true" />Cổng bài báo</a>
               <div className="gw-side-account">
                 {account && (
                   <div className="gw-side-user">

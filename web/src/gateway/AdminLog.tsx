@@ -24,7 +24,7 @@ export default function AdminLog() {
     <AdminLayout current="/admin/log">
       <div className="gw-stack gw-admin-heading">
         <h1 className="gw-h1">Nhật ký</h1>
-        <p className="gw-muted">Đăng nhập, kiểm định, Fix, xuất file và mỗi lần Bảo vệ dữ liệu xem chi tiết một người. Nhật ký chỉ ghi thêm, không sửa.</p>
+        <p className="gw-muted">Đăng nhập, kiểm định, Fix, xuất file và mỗi lần Admin xem chi tiết một người. Nhật ký chỉ ghi thêm, không sửa.</p>
       </div>
       {error && <div role="alert" className="gw-banner bad">{error}</div>}
       <section className="gw-card">

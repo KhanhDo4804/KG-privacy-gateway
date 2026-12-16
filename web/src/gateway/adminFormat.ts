@@ -42,10 +42,10 @@ export const STATUS_ORDER: RunStatus[] = [
 const ACTIONS: Record<string, string> = {
   login: "đăng nhập", login_failed: "đăng nhập sai", logout: "đăng xuất", audit: "kiểm định",
   audit_rejected: "bị từ chối khi tải file", fix: "chạy Fix", full_mask_fix: "Fix bản che hết", export: "xuất ban_nhap_da_sua.tsv",
-  view_person: "xem chi tiết người", policy_change: "đổi chính sách", exception_request: "gửi yêu cầu ngoại lệ",
+  view_person: "xem chi tiết người", view_file: "xem file đã tải lên", policy_change: "đổi chính sách", exception_request: "gửi yêu cầu ngoại lệ",
   exception_approve: "duyệt ngoại lệ", exception_reject: "từ chối ngoại lệ",
   policy_request: "gửi yêu cầu kiểm định", policy_draft: "nhận bản nháp chính sách", policy_draft_start: "chạy lại LLM soạn nháp",
-  policy_draft_resume: "soạn lại nháp sau khi máy chủ khởi động lại", policy_draft_failed: "bị ngắt soạn nháp, chờ Bảo vệ dữ liệu", policy_edit: "sửa bản nháp chính sách",
+  policy_draft_resume: "soạn lại nháp sau khi máy chủ khởi động lại", policy_draft_failed: "bị ngắt soạn nháp, chờ Admin", policy_edit: "sửa bản nháp chính sách",
   policy_choice: "chọn hướng xử lý yêu cầu",
   policy_approve: "duyệt chính sách và kiểm định", policy_reject: "từ chối yêu cầu kiểm định", policy_domain_select: "chọn miền chính sách",
   account_create: "tạo tài khoản nhân viên", account_update: "cập nhật tài khoản nhân viên",
@@ -73,7 +73,8 @@ export function stageText(stage: Pick<StageBrief, "result" | "metrics"> | null):
 
 export function describeAction(entry: LogEntry): string {
   const who = entry.name ?? entry.account;
-  const action = entry.action === "export" && entry.file ? `xuất ${entry.file}` : ACTIONS[entry.action] ?? entry.action;
+  const action = entry.action === "export" && entry.file ? `xuất ${entry.file}`
+    : entry.action === "view_file" && entry.file ? `xem file ${entry.file}` : ACTIONS[entry.action] ?? entry.action;
   const parts = [`${who} ${action}`];
   if (entry.version_to) parts.push(`v${entry.version_from} → v${entry.version_to}`);
   if (entry.changes?.length) parts.push(entry.changes.join("; "));

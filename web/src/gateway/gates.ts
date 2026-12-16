@@ -19,7 +19,7 @@ export const twoKeyGate = {
     `Sai số trung vị của truy vấn nghiệp vụ ≤ ${TWO_KEY_MAX_MEDIAN_ERROR_PERCENT}%`,
   ],
   short: `0 vi phạm · 0 cờ schema · 0 nhạy cảm trên tên thật · giữ ≥ ${TWO_KEY_MIN_RETAINED_PERCENT}% fact thường · sai số trung vị ≤ ${TWO_KEY_MAX_MEDIAN_ERROR_PERCENT}%`,
-  note: "% người có thể bị nhận ra chỉ để tham khảo, không quyết định Đạt. Chưa đạt thì Fix hoặc gửi ngoại lệ cho Bảo vệ dữ liệu duyệt.",
+  note: "% người có thể bị nhận ra chỉ để tham khảo, không quyết định Đạt. Chưa đạt thì Fix hoặc gửi ngoại lệ cho Admin duyệt.",
 };
 
 /** Tên hiển thị của 9 phương pháp của bài báo (6 cấu trúc, 3 đối chứng). */

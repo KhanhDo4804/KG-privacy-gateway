@@ -4,7 +4,7 @@ import AdminPolicyRequest from "./AdminPolicyRequest";
 import type { PolicyRequestDetail } from "./api";
 import { installMemoryStorage } from "./testStorage";
 
-const ADMIN = { email: "admin", name: "Admin", dept: "Bảo vệ dữ liệu", role: "admin" };
+const ADMIN = { email: "admin", name: "Admin", dept: "Admin", role: "admin" };
 const URL_BASE = "/api/gateway/admin/policy-requests/req-1";
 const counts = (facts: number, ano_heads: number) =>
   ({ facts, distinct_tails: 5, unique_tail_ratio: 0.1, ano_heads, ano_tails: 0, person_heads: facts, person_tails: 0 });
@@ -54,7 +54,7 @@ describe("Màn duyệt yêu cầu chính sách", () => {
     });
     render(<AdminPolicyRequest />);
     const table = within(await screen.findByRole("table", { name: "Bảng chính sách nháp" }));
-    expect(screen.getByRole("heading", { name: "Đề xuất của LLM, cần Bảo vệ dữ liệu duyệt" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Đề xuất của LLM, cần Admin duyệt" })).toBeTruthy();
     expect(table.getByText("Có thể quên che").closest("tr")?.dataset.flagged).toBe("true");
     expect(table.getByRole("rowheader", { name: /kham_tai_khoa/ }).closest("tr")?.dataset.flagged).toBe("false");
     const approve = screen.getByRole("button", { name: "Duyệt và kiểm định" });

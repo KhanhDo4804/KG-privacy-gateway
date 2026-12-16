@@ -58,7 +58,7 @@ Bộ file demo xuất từ dữ liệu công ty giả lập và kết quả ki�
 Đăng nhập (`/login`): PostgreSQL giữ tài khoản và mật khẩu đã băm. Khóa ký phiên đọc từ `.env` (không commit).
 Máy chủ cấp cookie HttpOnly ký HMAC mang vai trò user/admin; tài khoản admin
 vào cổng admin, tài khoản user vào cổng nhân viên. API: `reports/ui/phase_UI8.md`, mục "API màn nhân viên".
-Cổng bài báo vào từ menu admin hoặc `/paper`.
+Cổng bài báo mở bằng đường dẫn `/paper`, không có trong menu admin.
 
 **Lưu trữ Gateway** dùng schema `gateway` trong cơ sở dữ liệu PostgreSQL `datn_demo` của dự án.
 Từ thư mục gốc dự án, chạy script SQL bằng tài khoản quản trị PostgreSQL.
@@ -96,6 +96,10 @@ và cập nhật kết quả cùng nhật ký trong một giao dịch. Sao lưu 
    Mỗi dòng có kết quả kiểm định và sau sửa, trạng thái ngoại lệ, số lần đã tải; nút **Mở** (xem lại, sửa, gửi ngoại lệ) và
    **Tải** khi được tải. Đăng nhập lại mà ngoại lệ đã có quyết định thì đầu trang hiện thông báo (duyệt: **Mở để tải**).
    Mở lại một lần cũ không có danh sách tên người bị nhận ra, vì danh sách đó không được lưu; muốn xem thì kiểm định lại.
+6. **Xem file:** bấm **Xem** ở file vừa chọn, hoặc bấm vào file trong chi tiết lần kiểm định cũ. Hộp thoại hiện nguyên văn nội dung, không che:
+   tìm kiếm, phân trang, lọc theo quan hệ, số dòng theo quan hệ (tách dòng gắn mã `ANO_`), dòng lặp và dòng sai số cột.
+   File vừa chọn được đọc trong trình duyệt. File cũ lấy qua `GET /api/gateway/runs/{id}/files/{field}`: chỉ tài khoản đã tải lên xem được
+   (admin dùng đường dẫn riêng, xem mục Cổng quản trị), mỗi lần xem ghi nhật ký, `Cache-Control: no-store`.
 
 Đã bỏ theo yêu cầu: khung Trợ lý giải thích (LLM), dòng thông báo đỏ/xanh dưới ba ô kết quả,
 cột "Nguyên nhân" trong bảng mã.
@@ -107,6 +111,9 @@ cột "Nguyên nhân" trong bảng mã.
   - Bảng hiện người được từng phương pháp dự đoán và kết quả đúng hay sai khi mở chi tiết mã. Nút **Hiện đáp án trên đồ thị** đánh dấu ứng viên đúng trên đồ thị.
   - Ứng viên trong công ty hiện họ tên theo corpus và mã NV. Chi tiết bằng chứng chỉ dành cho quản trị viên.
     Mỗi lần xem ghi một dòng nhật ký. Phản hồi dùng `Cache-Control: no-store`.
+  - **File đã tải lên:** ở đây và ở `/admin/policy-request`, admin bấm vào bản nháp, bảng ánh xạ hoặc KG gốc để xem nguyên văn và thống kê, cùng hộp thoại
+    với cổng nhân viên. API: `GET /api/gateway/admin/runs/{id}/files/{field}`, chỉ admin, mỗi lần xem ghi `view_file`.
+    Bản che hết không lưu file nên không có mục này.
 - `/admin/log` Nhật ký: đăng nhập, kiểm định, Fix, xuất file, admin xem chi tiết người, đổi chính sách, gửi và duyệt
   ngoại lệ. Nhật ký được ghi thêm vào `gateway.audit_events` hoặc `data/private/gateway_log.jsonl` khi chạy bằng file.
 - `/admin/policy` Chính sách: ngưỡng, cách Fix (chỉ đọc, đúng quy tắc của code), bảng loại quan hệ (sửa được `loai` và

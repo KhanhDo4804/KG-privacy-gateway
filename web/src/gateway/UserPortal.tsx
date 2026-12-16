@@ -1,52 +1,40 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BookOpen, Check, FileText, ListTree, LockKeyhole as Lock, LogOut, Network, ShieldCheck, Upload, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, Check, Eye, LockKeyhole as Lock, LogOut, Network, ShieldCheck, Upload, type LucideIcon } from "lucide-react";
 import {
   ApiError, FILE_FIELDS, audit, exceptionStatus, exportRun, fix, fixFullMask, getPolicy, logout, me, myRun, myRuns, requestException,
-  type ExceptionView, type FileField, type Kind, type MyRun, type PolicyRequestView, type RunResult, type UploadedFiles,
+  uploadedFileText, type ExceptionView, type FileField, type Kind, type MyRun, type PolicyRequestView, type RunResult,
+  type UploadedFiles,
 } from "./api";
 import type { DataType } from "./data";
 import { KIND_LABEL, REQUEST_CHIP, domainName, num } from "./adminFormat";
 import { Logo, initials, saveAccount, signOut, type Account } from "./Logo";
 import AuditSummary from "./AuditSummary";
+import FileViewer, { type ViewedFile } from "./FileViewer";
 import PolicyView from "./PolicyView";
 import RunHistory, { runHref, when } from "./RunHistory";
 import RunNotifications from "./RunNotifications";
+import UploadedFileList, { FILE_GUIDE } from "./UploadedFileList";
 
 const KIND: Record<DataType, Kind> = { two: "nhay_cam", full: "che_het" };
-const FILE_GUIDE: Record<FileField, { label: string; hint: string; icon: LucideIcon }> = {
-  ban_nhap: {
-    label: "File cần kiểm định",
-    icon: FileText,
-    hint: "Chọn bản dữ liệu mà quy trình che xuất ra, đúng loại đã chọn ở trên. Mỗi dòng gồm 3 cột, lần lượt là nút đầu, quan hệ và nút cuối.",
-  },
-  anh_xa: {
-    label: "Bảng ánh xạ",
-    icon: ListTree,
-    hint: "Chọn bảng ánh xạ đi kèm file cần kiểm định. Mỗi dòng gồm 2 cột, lần lượt là mã ANO_ và khóa tên như trong Knowledge Graph gốc.",
-  },
-  kg_goc: {
-    label: "Knowledge Graph gốc",
-    icon: Network,
-    hint: "Chọn đồ thị nguồn trước khi che, cùng bộ dữ liệu với file cần kiểm định. Mỗi dòng gồm 3 cột, lần lượt là nút đầu, quan hệ và nút cuối.",
-  },
-};
-/** Tên quan hệ trong một file triple, đọc ngay trong trình duyệt để biết bộ file đã có chính sách chưa. */
-function readRelations(file: File): Promise<Set<string>> {
+function readText(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(reader.error);
-    reader.onload = () => resolve(new Set(String(reader.result).split(/\r?\n/).map((line) => line.split("\t")[1]?.trim()).filter(Boolean)));
+    reader.onload = () => resolve(String(reader.result));
     reader.readAsText(file);
   });
 }
+/** Tên quan hệ trong một file triple, đọc ngay trong trình duyệt để biết bộ file đã có chính sách chưa. */
+const readRelations = async (file: File) =>
+  new Set((await readText(file)).split(/\r?\n/).map((line) => line.split("\t")[1]?.trim()).filter(Boolean));
 
 const REQUEST_NOTE: Record<PolicyRequestView["status"], string> = {
-  cho_chon_mien: "Bảo vệ dữ liệu cần xác định chính sách áp dụng cho bộ dữ liệu này. Bạn có thể rời trang; kết quả nằm trong Lịch sử kiểm định và chuông thông báo.",
-  dang_soan_nhap: "LLM đang soạn nháp chính sách cho bộ dữ liệu này, sau đó Bảo vệ dữ liệu xem và duyệt. Bạn có thể rời trang; kết quả nằm trong Lịch sử kiểm định và chuông thông báo.",
-  cho_duyet: "Bảo vệ dữ liệu cần duyệt chính sách trước khi Gateway kiểm định. Bạn có thể rời trang; kết quả nằm trong Lịch sử kiểm định và chuông thông báo.",
-  loi_soan_nhap: "Việc soạn nháp chính sách bị ngắt. Bảo vệ dữ liệu sẽ chạy lại hoặc tự điền chính sách; bạn không cần gửi lại.",
-  bi_tu_choi: "Bảo vệ dữ liệu đã từ chối yêu cầu này, nên Gateway chưa kiểm định bộ dữ liệu.",
-  da_kiem_dinh: "Bảo vệ dữ liệu đã duyệt chính sách và Gateway đã kiểm định xong.",
+  cho_chon_mien: "Admin cần xác định chính sách áp dụng cho bộ dữ liệu này. Bạn có thể rời trang; kết quả nằm trong Lịch sử kiểm định và chuông thông báo.",
+  dang_soan_nhap: "LLM đang soạn nháp chính sách cho bộ dữ liệu này, sau đó Admin xem và duyệt. Bạn có thể rời trang; kết quả nằm trong Lịch sử kiểm định và chuông thông báo.",
+  cho_duyet: "Admin cần duyệt chính sách trước khi Gateway kiểm định. Bạn có thể rời trang; kết quả nằm trong Lịch sử kiểm định và chuông thông báo.",
+  loi_soan_nhap: "Việc soạn nháp chính sách bị ngắt. Admin sẽ chạy lại hoặc tự điền chính sách; bạn không cần gửi lại.",
+  bi_tu_choi: "Admin đã từ chối yêu cầu này, nên Gateway chưa kiểm định bộ dữ liệu.",
+  da_kiem_dinh: "Admin đã duyệt chính sách và Gateway đã kiểm định xong.",
 };
 
 function RequestCard({ request }: { request: PolicyRequestView }) {
@@ -65,10 +53,12 @@ function RequestCard({ request }: { request: PolicyRequestView }) {
 
 type Busy = "" | "audit" | "fix" | "export" | "exception";
 
-function FileSlot({ label, name, hintId, icon: Icon, disabled, onPick }: {
-  label: string; name: string; hintId: string; icon: LucideIcon; disabled: boolean; onPick: (file: File) => void;
+function FileSlot({ label, file, hintId, icon: Icon, disabled, onPick, onView }: {
+  label: string; file?: File | null; hintId: string; icon: LucideIcon; disabled: boolean;
+  onPick: (file: File) => void; onView: (file: File) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  const name = file?.name ?? "";
   const action = name ? "Đổi file" : "Chọn file";
   return (
     <div className={name ? "gw-slot" : "gw-slot empty"}>
@@ -78,7 +68,9 @@ function FileSlot({ label, name, hintId, icon: Icon, disabled, onPick }: {
         {name && <span className="gw-slot-name" title={name}>{name}</span>}
       </span>
       <input ref={input} type="file" accept=".tsv,.txt" hidden disabled={disabled} aria-label={label} aria-describedby={hintId}
-        onChange={(event) => { const file = event.target.files?.[0]; if (file) onPick(file); event.target.value = ""; }} />
+        onChange={(event) => { const picked = event.target.files?.[0]; if (picked) onPick(picked); event.target.value = ""; }} />
+      {file && <button type="button" className="gw-btn-sec gw-btn-sm" aria-haspopup="dialog" aria-label={`Xem ${label}`}
+        onClick={() => onView(file)}><Eye size={15} aria-hidden="true" /> Xem</button>}
       <button type="button" className="gw-btn-sec gw-btn-sm" disabled={disabled} aria-label={`${action} ${label}`} aria-describedby={hintId}
         onClick={() => input.current?.click()}>{action}</button>
     </div>
@@ -94,7 +86,7 @@ function ErrorBanner({ error }: { error: ApiError }) {
 }
 
 const EXCEPTION_TEXT: Record<ExceptionView["status"], { chip: string; text: string }> = {
-  pending: { chip: "gw-chip warn", text: "Đang chờ Bảo vệ dữ liệu duyệt" },
+  pending: { chip: "gw-chip warn", text: "Đang chờ Admin duyệt" },
   approved: { chip: "gw-chip ok", text: "Đã được duyệt" },
   rejected: { chip: "gw-chip bad", text: "Bị từ chối" },
 };
@@ -116,7 +108,7 @@ function ExceptionPanel({ exception, blocked, busy, onSend, onCheck }: {
         <div className="gw-stack" style={{ gap: 4, fontSize: 14 }}>
           <span><span className="gw-muted">Lý do đã gửi ({at(exception.requested_at)}):</span> {exception.reason}</span>
           {exception.status !== "pending" && (
-            <span><span className="gw-muted">Bảo vệ dữ liệu ({at(exception.decided_at)}):</span> {exception.note || "Không ghi chú."}</span>
+            <span><span className="gw-muted">Admin ({at(exception.decided_at)}):</span> {exception.note || "Không ghi chú."}</span>
           )}
           {exception.status === "approved" && (
             <span className="gw-small">File ban_nhap_da_sua_ngoai_le.tsv ghi rõ ở dòng đầu rằng bản này chưa đạt kiểm định.</span>
@@ -167,6 +159,7 @@ export default function UserPortal() {
   const historyRequest = useRef(0);
   const [reopened, setReopened] = useState<MyRun | null>(null);
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFiles>({});
+  const [viewed, setViewed] = useState<ViewedFile | null>(null);
   const policyDialog = useRef<HTMLDialogElement>(null);
   const resultSection = useRef<HTMLElement>(null);
 
@@ -269,6 +262,9 @@ export default function UserPortal() {
   const missingPolicy = type === "two" && !!known && !!names && !known[KIND[type]].some((list) => names.every((name) => list.includes(name)));
   const fields = type === "full" ? FILE_FIELDS.filter(({ field }) => field === "ban_nhap") : FILE_FIELDS;
   const pickPublicKg = (file: File | null) => { setPublicKg(file); reset(); };
+  /** File vừa chọn được đọc ngay trong trình duyệt, chưa gửi lên máy chủ. */
+  const viewLocal = (label: string, mapping = false) => (file: File) =>
+    setViewed({ label, name: file.name, mapping, load: () => readText(file) });
   const liveRequest = submitted && (history.policy_requests?.find((item) => item.run_id === submitted.run_id) ?? submitted);
   const waiting = !!liveRequest && liveRequest.status !== "bi_tu_choi" && liveRequest.status !== "da_kiem_dinh";
   const selectedCount = fields.filter(({ field }) => files[field]).length;
@@ -380,28 +376,7 @@ export default function UserPortal() {
               <h1 className="gw-h1">Chi tiết lần kiểm định</h1>
               {reopened && <p className="gw-muted">{KIND_LABEL[reopened.kind]} · {when(reopened.created_at)}</p>}
             </header>
-            {Object.keys(uploadedFiles).length > 0 && (
-              <section className="gw-card" aria-labelledby="gw-uploaded-files-title">
-                <h2 id="gw-uploaded-files-title" className="gw-h2">File đã tải lên</h2>
-                <div className="gw-grid gw-grid-3">
-                  {FILE_FIELDS.map(({ field }) => {
-                    const file = uploadedFiles[field];
-                    if (!file) return null;
-                    const { label, icon: Icon } = FILE_GUIDE[field];
-                    return (
-                      <div className="gw-slot" key={field}>
-                        <span className="gw-slot-icon"><Icon size={19} aria-hidden="true" /></span>
-                        <span className="gw-slot-body">
-                          <span className="gw-slot-label">{label}</span>
-                          <span className="gw-slot-name" title={file.name}>{file.name}</span>
-                          <span className="gw-small">{num(file.bytes)} byte</span>
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            )}
+            <UploadedFileList files={uploadedFiles} load={(field) => uploadedFileText(historyRunId, field)} />
             {!audited && !submitted && !error && <p className="gw-muted" role="status">Đang tải kết quả kiểm định…</p>}
           </>
         ) : (
@@ -447,15 +422,16 @@ export default function UserPortal() {
                     const hintId = `gw-upload-${field}-hint`;
                     return (
                       <div key={field} className="gw-upload-row">
-                        <FileSlot label={label} name={files[field]?.name ?? ""} hintId={hintId} icon={icon} disabled={!!busy} onPick={pickFile(field)} />
+                        <FileSlot label={label} file={files[field]} hintId={hintId} icon={icon} disabled={!!busy} onPick={pickFile(field)}
+                          onView={viewLocal(label, field === "anh_xa")} />
                         <p id={hintId} className="gw-upload-hint"><code className="gw-mono">{name}</code> {hint}</p>
                       </div>
                     );
                   })}
                   {type === "full" && (
                     <div className="gw-upload-row">
-                      <FileSlot label="KG công khai (tùy chọn)" name={publicKg?.name ?? ""} hintId="gw-public-kg-hint"
-                        icon={Network} disabled={!!busy} onPick={pickPublicKg} />
+                      <FileSlot label="KG công khai (tùy chọn)" file={publicKg} hintId="gw-public-kg-hint"
+                        icon={Network} disabled={!!busy} onPick={pickPublicKg} onView={viewLocal("KG công khai")} />
                       <p id="gw-public-kg-hint" className="gw-upload-hint"><code className="gw-mono">kg_cong_khai.tsv</code>{" "}
                         Mỗi dòng gồm nút đầu, quan hệ và nút cuối, cách nhau bằng tab. Dùng mã PUB_ cho hồ sơ và cùng mã giá trị với bản nháp.
                         Sau khi tổng quát hóa, Gateway bỏ các dòng thông tin thường có giá trị gắn với 1–2 hồ sơ trong file này.</p>
@@ -469,7 +445,7 @@ export default function UserPortal() {
                     onChange={(event) => setDescription(event.target.value)} />
                 </div>}
                 {missingPolicy && !waiting && (
-                  <div className="gw-banner info" role="status">Dữ liệu có quan hệ chưa nằm trong chính sách nào. Gateway sẽ soạn nháp chính sách và chờ Bảo vệ dữ liệu duyệt rồi mới kiểm định.</div>
+                  <div className="gw-banner info" role="status">Dữ liệu có quan hệ chưa nằm trong chính sách nào. Gateway sẽ soạn nháp chính sách và chờ Admin duyệt rồi mới kiểm định.</div>
                 )}
                 <div className="gw-upload-actions">
                   {busy === "audit" && !missingPolicy && <span className="gw-small" role="status">Gateway đang kiểm tra bản đã che theo chính sách hiện hành.</span>}
@@ -505,7 +481,7 @@ export default function UserPortal() {
                 {fixBlocked && ` Chính sách đã đổi sang v${reopened.policy_current_version} nên không sửa được lần này nữa, hãy kiểm định lại.`}
               </div>
             )}
-            <AuditSummary audit={audited} fixed={fixed}>
+            <AuditSummary key={audited.run_id} audit={audited} fixed={fixed} history={!!historyRunId}>
               {error && <ErrorBanner error={error} />}
               <div className="gw-card gw-row gw-result-actions">
                 {fixed && passed ? (
@@ -532,6 +508,7 @@ export default function UserPortal() {
                   <>
                     <button type="button" className="gw-btn" onClick={startFix} disabled={busy !== "" || fixBlocked}>{busy === "fix" ? "Đang sửa…" : "Sửa"}</button>
                     <button type="button" className="gw-btn-sec" disabled><Lock size={16} aria-hidden="true" />Tải bản đã sửa</button>
+                    {historyRunId && recheck}
                     <span className="gw-small">{passed ? "Nếu cần tải bản do Gateway xử lý, hãy bấm Sửa." : "Gateway sẽ thử sửa bản đã che rồi kiểm định lại."}</span>
                   </>
                 )}
@@ -549,6 +526,7 @@ export default function UserPortal() {
             onDownload={downloadFromHistory} onReload={() => void loadHistory()} />
         )}
       </main>
+      {viewed && <FileViewer file={viewed} onClose={() => setViewed(null)} />}
       <dialog id="gw-policy" ref={policyDialog} className="gw-policy-dialog" aria-labelledby="gw-policy-title"
         onClose={() => setShowPolicy(false)}>
         {showPolicy && <PolicyView id="gw-policy-title" kind={KIND[type]} onClose={() => policyDialog.current?.close()} />}

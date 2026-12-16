@@ -5,7 +5,7 @@ import AdminPolicy from "./AdminPolicy";
 import PolicyView from "./PolicyView";
 import { installMemoryStorage } from "./testStorage";
 
-const ADMIN = { email: "admin", name: "Admin", dept: "Bảo vệ dữ liệu", role: "admin" };
+const ADMIN = { email: "admin", name: "Admin", dept: "Admin", role: "admin" };
 const row = (quan_he: string, loai: string, nguoi_ngoai_biet: string, kieu_dau = "employee", kieu_duoi = "value", chieu_xuoi = "") =>
   ({ quan_he, loai, nguoi_ngoai_biet, kieu_dau, kieu_duoi, chieu_xuoi });
 const RELATIONS = {

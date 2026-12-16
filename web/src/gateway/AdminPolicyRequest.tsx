@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Lock, RefreshCw } from "lucide-react";
 import {
-  ApiError, adminPolicy, approveRequest, chooseDomain, policyRequest, policyRequests, redraftPolicy, rejectRequest, saveRequestRows,
+  ApiError, adminFileText, adminPolicy, approveRequest, chooseDomain, policyRequest, policyRequests, redraftPolicy, rejectRequest, saveRequestRows,
   type DraftRow, type PolicyRequestDetail, type PolicyRequestSummary, type RelationStats, type RequestChoice, type RowEdit,
 } from "./api";
 import AdminLayout from "./AdminLayout";
+import UploadedFileList from "./UploadedFileList";
 import { KIND_LABEL, LOAI_TEXT, REQUEST_CHIP, domainName, hasMultipleKinds, num, requestType, shortTime } from "./adminFormat";
 
 const COLUMNS = ["loai", "kieu_dau", "kieu_duoi"] as const;
@@ -58,7 +59,7 @@ function RequestList() {
   );
 }
 
-/** Điều LLM đề xuất cho một quan hệ; không đổi khi Bảo vệ dữ liệu sửa bảng. */
+/** Điều LLM đề xuất cho một quan hệ; không đổi khi Admin sửa bảng. */
 function Proposal({ row }: { row: DraftRow | undefined }) {
   if (!row?.loai_de_xuat) return <span className="gw-muted">Không có đề xuất</span>;
   return (
@@ -264,6 +265,9 @@ function RequestDetail({ runId }: { runId: string }) {
         {detail.description ? <p style={{ whiteSpace: "pre-wrap" }}>{detail.description}</p> : <p className="gw-muted">Nhân viên không ghi mô tả.</p>}
       </section>
 
+      <UploadedFileList files={detail.uploaded_files ?? {}} load={(field) => adminFileText(detail.run_id, field)}
+        note="Bấm vào file để xem nội dung và thống kê. Mỗi lần xem được ghi vào nhật ký." />
+
       {!!detail.overlaps?.length && (
         <Comparison detail={detail} disabled={!!busy || !(open || unchosen || (drafting && detail.reruns_remaining > 0))} onChoose={choose} />
       )}
@@ -289,7 +293,7 @@ function RequestDetail({ runId }: { runId: string }) {
       ) : (
         <section className="gw-card" aria-labelledby="gw-draft-title">
           <div className="gw-panel-head">
-            <h2 id="gw-draft-title" className="gw-h2">{proposed ? "Đề xuất của LLM, cần Bảo vệ dữ liệu duyệt" : "Bảng chính sách"}</h2>
+            <h2 id="gw-draft-title" className="gw-h2">{proposed ? "Đề xuất của LLM, cần Admin duyệt" : "Bảng chính sách"}</h2>
             {open && (
               <button type="button" className="gw-btn-sec gw-btn-sm" disabled={!!busy || detail.reruns_remaining === 0} onClick={redraft}>
                 <RefreshCw size={15} aria-hidden="true" /> Chạy lại LLM (còn {detail.reruns_remaining} lượt)

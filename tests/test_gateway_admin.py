@@ -80,6 +80,7 @@ class AdminRuns(unittest.TestCase):
         cls.root = Path(tempfile.mkdtemp())
         gateway_audit.init_policy(SEED, out=cls.root / "data" / "private" / "gateway_policy")
         sets = {"nhay_cam": export_gateway.bundle(SEED, "nhay_cam", version="v3_3")}
+        cls.files = sets
         cls.mappings = {kind: dict(line.split("\t") for line in files["anh_xa.tsv"].decode().splitlines())
                         for kind, files in sets.items()}
         cls.user = signed_in(app_for(cls.root))
@@ -164,6 +165,24 @@ class AdminRuns(unittest.TestCase):
         self.assertEqual(len(added), 2)
         self.assertEqual({(line["account"], line["run_id"], line["target"], line["stage"]) for line in added},
                          {(ADMIN[0], self.ids["nhay_cam"], target, "audit")})
+
+    def test_admin_reads_uploaded_files_and_every_view_is_one_log_line(self):
+        run_id = self.ids["nhay_cam"]
+        path = f"/api/gateway/admin/runs/{run_id}/files/"
+        self.assertEqual(set(self.admin.get(f"/api/gateway/admin/runs/{run_id}").json()["uploaded_files"]), {"ban_nhap", "anh_xa", "kg_goc"})
+        for client in (self.user, signed_in(TestClient(self.user.app), NV2)):
+            self.assertEqual(client.get(path + "anh_xa").status_code, 404)
+        self.assertEqual(TestClient(self.user.app).get(path + "anh_xa").status_code, 401)
+        start = len(log_lines(self.root))
+        for field in ("ban_nhap", "anh_xa", "kg_goc"):
+            response = self.admin.get(path + field)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.headers["cache-control"], "no-store")
+            self.assertEqual(response.content, self.files["nhay_cam"][f"{field}.tsv"])
+        self.assertEqual([(line["action"], line["account"], line["run_id"], line["file"]) for line in log_lines(self.root)[start:]],
+                         [("view_file", ADMIN[0], run_id, f"{field}.tsv") for field in ("ban_nhap", "anh_xa", "kg_goc")])
+        self.assertEqual(self.admin.get(path + "quan_he").status_code, 404)
+        self.assertEqual(self.admin.get("/api/gateway/admin/runs/" + "0" * 32 + "/files/anh_xa").status_code, 404)
 
     def test_log_holds_the_run_actions_and_no_codes(self):
         lines = log_lines(self.root)

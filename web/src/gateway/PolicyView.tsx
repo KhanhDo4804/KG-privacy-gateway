@@ -7,7 +7,7 @@ const KIND_TEXT: Record<Kind, string> = { nhay_cam: "Dữ liệu chỉ che nhạ
 const shortDate = (iso: string) =>
   new Date(iso).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: iso.length > 10 ? "short" : undefined });
 
-/** Chính sách hiện hành, bản chỉ xem dành cho nhân viên. Bảo vệ dữ liệu sửa ở /admin/policy. */
+/** Chính sách hiện hành, bản chỉ xem dành cho nhân viên. Admin sửa ở /admin/policy. */
 export default function PolicyView({ id, kind, onClose }: { id: string; kind: Kind; onClose: () => void }) {
   const [policy, setPolicy] = useState<Policy | null>(null);
   const [failed, setFailed] = useState(false);
@@ -62,7 +62,7 @@ export default function PolicyView({ id, kind, onClose }: { id: string; kind: Ki
               <h3 className="gw-h2">Nếu bản dữ liệu chưa đạt</h3>
               <p className="gw-muted">Bấm <strong>Sửa</strong> để Gateway thử sửa bản đã che và kiểm tra lại.</p>
                 <p className="gw-muted">Gateway chuyển thông tin thường bị gắn nhầm với mã ẩn danh về hồ sơ có tên.</p>
-              <p className="gw-muted">Nếu đã sửa mà vẫn chưa đạt, bạn có thể gửi yêu cầu ngoại lệ để bộ phận Bảo vệ dữ liệu xem xét.</p>
+              <p className="gw-muted">Nếu đã sửa mà vẫn chưa đạt, bạn có thể gửi yêu cầu ngoại lệ để Admin xem xét.</p>
             </section>
           </div>}
 

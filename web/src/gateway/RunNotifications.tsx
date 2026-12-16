@@ -25,7 +25,7 @@ export default function RunNotifications({ account, runs, requests = [] }: { acc
       return [{ run_id, kind, created_at, date, title: "Yêu cầu ngoại lệ", chip: EXCEPTION_CHIP[exception.status], note: exception.note,
         id: `${run_id}:${exception.status}:${date}` }];
     }),
-    // Yêu cầu kiểm định chỉ báo khi Bảo vệ dữ liệu đã quyết.
+    // Yêu cầu kiểm định chỉ báo khi Admin đã quyết.
     ...requests.flatMap(({ run_id, kind, created_at, status, decided_at, reason }) => (decided_at
       ? [{ run_id, kind, created_at, date: decided_at, title: "Yêu cầu kiểm định", chip: REQUEST_CHIP[status], note: reason,
         id: `${run_id}:${status}:${decided_at}` }] : [])),

@@ -174,7 +174,7 @@ class Login(unittest.TestCase):
     def test_admin_role_comes_from_server_config(self):
         signed_in(self.client, ("admin", "mat-khau-hoa"))
         self.assertEqual(self.client.get("/api/gateway/me").json(),
-                         {"email": "admin", "name": "Admin", "dept": "Bảo vệ dữ liệu", "role": "admin"})
+                         {"email": "admin", "name": "Admin", "dept": "Admin", "role": "admin"})
 
     def test_tampered_cookie_and_logout_end_the_session(self):
         signed_in(self.client)
@@ -387,12 +387,24 @@ class Audit(unittest.TestCase):
                 self.assertEqual(body["audit_result"], {key: value for key, value in audit.items() if key != "exposed_people"})
                 self.assertEqual(body["fix_result"], {key: value for key, value in fixed.items() if key != "exposed_people"})
                 self.assertNotIn("exposed_people", detail.text)
+                for field in ("ban_nhap", "anh_xa", "kg_goc"):
+                    content = self.client.get(f"/api/gateway/runs/{audit['run_id']}/files/{field}")
+                    self.assertEqual(content.status_code, 200)
+                    self.assertEqual(content.headers["cache-control"], "no-store")
+                    self.assertEqual(content.headers["x-content-type-options"], "nosniff")
+                    self.assertEqual(content.content, self.sets[kind][f"{field}.tsv"])
+                    logged = json.loads(log_text(self.root).splitlines()[-1])
+                    self.assertEqual((logged["action"], logged["account"], logged["run_id"], logged["file"]),
+                                     ("view_file", NV1[0], audit["run_id"], f"{field}.tsv"))
+                self.assertEqual(self.client.get(f"/api/gateway/runs/{audit['run_id']}/files/quan_he").status_code, 404)
                 for response in (history, detail):
                     self.assertIsNone(LEAKS.search(response.text))
                     assert_no_demo_names(self, response)
         other = signed_in(app_for(self.root), NV2)
         self.assertFalse(set(rows) & {row["run_id"] for row in other.get("/api/gateway/runs").json()["runs"]})
         self.assertEqual(other.get(f"/api/gateway/runs/{self.audits['nhay_cam'].json()['run_id']}").status_code, 404)
+        for outsider in (other, signed_in(app_for(self.root), ("admin", ENV["GATEWAY_PASSWORD_ADMIN"]))):
+            self.assertEqual(outsider.get(f"/api/gateway/runs/{self.audits['nhay_cam'].json()['run_id']}/files/anh_xa").status_code, 404)
         self.assertEqual(self.client.get("/api/gateway/runs/" + "0" * 32).status_code, 404)
 
     def test_validation_errors_do_not_echo_employee_names(self):

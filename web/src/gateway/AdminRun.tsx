@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ApiError, adminPerson, adminRun, adminRuns,
+  ApiError, adminFileText, adminPerson, adminRun, adminRuns,
   type PersonDetail, type RunDetail, type RunSummary, type StageDetail,
 } from "./api";
-import { KIND_LABEL, STATUS, methodName, num, shortTime } from "./adminFormat";
+import { STATUS, methodName, num, shortTime } from "./adminFormat";
 import AdminLayout from "./AdminLayout";
 import AdminRunTable from "./AdminRunTable";
 import EvidenceGraph from "./EvidenceGraph";
 import ExceptionReview from "./ExceptionReview";
 import { intervalOf, pct } from "./gates";
+import UploadedFileList from "./UploadedFileList";
 
 type Stage = "audit" | "fix";
 const METHODS = ["common_neighbors", "jaccard", "adamic_adar", "resource_allocation", "weighted_anchor", "ppr_pagerank",
@@ -180,17 +181,15 @@ function RunView({ id }: { id: string }) {
         <span className="gw-small"><a href="/admin">Tổng quan</a> / <a href="/admin/run">Lần kiểm định</a> / {shortTime(run.created_at, true)}</span>
         <h1 className="gw-h1">Chi tiết kiểm định · {run.account.name}{run.account.dept ? `, ${run.account.dept}` : ""}</h1>
         <div className="gw-row" style={{ gap: 8 }}>
-          <span className="gw-chip teal">{KIND_LABEL[run.kind]}</span>
-          {Object.entries(run.files).map(([name, file]) => (
-            <span key={name} className="gw-chip neutral gw-mono">{name} · {num(Math.round(file.bytes / 1024))} KB</span>
-          ))}
-          <span className="gw-chip neutral">seed {run.settings.seed} · {`bản ${run.settings.two_key.replace("_", ".")}`}</span>
           <span className={`gw-chip ${run.audit.passed ? "ok" : "bad"}`}>Trước Fix: {run.audit.result}</span>
           {run.fix && <span className={`gw-chip ${run.fix.passed ? "ok" : "bad"}`}>Sau Fix: {run.fix.result}{run.fix.steps ? ` (${run.fix.steps.length} bước)` : ""}</span>}
           <span className={`gw-chip ${STATUS[run.status].tone}`}>{STATUS[run.status].label}</span>
           <span className="gw-chip neutral">chính sách {run.mien && run.mien !== "nhan_su" ? `miền ${run.mien} ` : ""}v{run.policy_version}</span>
         </div>
       </div>
+
+      <UploadedFileList files={run.uploaded_files ?? {}} load={(field) => adminFileText(id, field)}
+        note="Bấm vào file để xem nội dung và thống kê. Mỗi lần xem được ghi vào nhật ký." />
 
       {run.exception && (
         <section className="gw-card" aria-label="Yêu cầu ngoại lệ" style={{ gap: 10 }}>

@@ -16,7 +16,7 @@ vi.mock("./EvidenceGraph", async (importOriginal) => ({
   ),
 }));
 
-const ADMIN = { email: "admin", name: "Admin", dept: "Bảo vệ dữ liệu", role: "admin" };
+const ADMIN = { email: "admin", name: "Admin", dept: "Admin", role: "admin" };
 const RUN_ID = "a".repeat(32);
 const brief = (passed: boolean, hits: number, extra = {}) => ({
   passed, result: passed ? "Đạt" : "Chưa đạt", exposed_count: hits, seconds: 1, steps: null,
@@ -154,6 +154,28 @@ describe("Cổng admin nối API", () => {
     expect(table.getByRole("columnheader", { name: "Loại dữ liệu" })).toBeTruthy();
     expect(table.getByRole("cell", { name: "Chỉ che nhạy cảm" })).toBeTruthy();
     expect(table.getByRole("cell", { name: "Che hết" })).toBeTruthy();
+  });
+
+  it("mở file nhân viên đã tải lên, xem nội dung và thống kê", async () => {
+    window.history.pushState({}, "", `/admin/run?id=${RUN_ID}`);
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    const calls: string[] = [];
+    const file = `/api/gateway/admin/runs/${RUN_ID}/files/ban_nhap`;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input);
+      calls.push(path);
+      if (path === file) return new Response("Nguyễn Minh An\tbelongs_to_department\tDEPT_01\nANO_00022\tsalary_band\tSALARY_BAND_03\n");
+      const body = path === "/api/gateway/me" ? ADMIN : { ...DETAIL, uploaded_files: { ban_nhap: { name: "ban_nhap.tsv", bytes: 460888 } } };
+      return new Response(JSON.stringify(body));
+    }));
+    render(<AdminRun />);
+    const open = await screen.findByRole("button", { name: /File cần kiểm định/ });
+    expect(calls).not.toContain(file);
+    fireEvent.click(open);
+    expect(await screen.findByText("Nguyễn Minh An")).toBeTruthy();
+    expect(screen.getByText("Dòng gắn mã ANO_")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Số dòng theo quan hệ" })).toBeTruthy();
+    expect(calls.filter((path) => path === file)).toHaveLength(1);
   });
 
   it("bấm một mã mới tải dự đoán của từng phương pháp và có thể đánh dấu đáp án trên đồ thị", async () => {

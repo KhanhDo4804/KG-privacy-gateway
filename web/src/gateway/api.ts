@@ -9,7 +9,7 @@ export const FILE_FIELDS = [
   { field: "anh_xa", name: "anh_xa.tsv" },
   { field: "kg_goc", name: "kg_goc.tsv" },
 ] as const;
-// quan_he.csv không tải lên: máy chủ dùng chính sách quan hệ hiện hành do Bảo vệ dữ liệu quản lý (nhân viên chỉ xem).
+// quan_he.csv không tải lên: máy chủ dùng chính sách quan hệ hiện hành do Admin quản lý (nhân viên chỉ xem).
 export type FileField = (typeof FILE_FIELDS)[number]["field"];
 
 export interface PolicyDifference { quan_he: string; cot: string; da_duyet: string; tai_len: string }
@@ -147,6 +147,12 @@ export interface MyRun {
 /** Mở lại một lần kiểm định. Không có `exposed_people`: danh sách đó chỉ có trong phản hồi kiểm định và Fix, không lưu lại. */
 export interface MyRunDetail extends MyRun { audit_result: RunResult; fix_result: RunResult | null }
 export type UploadedFiles = Partial<Record<FileField, { name: string; bytes: number }>>;
+/** Nội dung nguyên văn một file của lần kiểm định. Đường dẫn này chỉ trả cho tài khoản đã tải file đó lên. */
+export const uploadedFileText = async (runId: string, field: FileField) =>
+  (await fetchResponse(`/api/gateway/runs/${encodeURIComponent(runId)}/files/${field}`)).text();
+/** Như trên, cho admin: file của mọi tài khoản. Mỗi lần mở ghi một dòng nhật ký. */
+export const adminFileText = async (runId: string, field: FileField) =>
+  (await fetchResponse(`/api/gateway/admin/runs/${encodeURIComponent(runId)}/files/${field}`)).text();
 export const myRuns = () => request<{ runs: MyRun[]; total: number; policy_requests?: PolicyRequestView[] }>("/api/gateway/runs");
 export const myRun = (runId: string) =>
   request<(MyRunDetail | { policy_request: PolicyRequestView }) & { uploaded_files?: UploadedFiles }>(`/api/gateway/runs/${encodeURIComponent(runId)}`);
@@ -204,7 +210,7 @@ export interface StageDetail extends Omit<StageBrief, "steps"> {
 }
 export interface RunDetail extends Omit<RunSummary, "audit" | "fix"> {
   settings: { seed: number; two_key: string; corpus_label: string };
-  files: Record<string, { bytes: number }>;
+  files: Record<string, { bytes: number }>; uploaded_files?: UploadedFiles;
   audit: StageDetail; fix: StageDetail | null;
 }
 export interface KindCounts {
@@ -267,7 +273,7 @@ export const adminExceptions = () => request<{ pending: number; exceptions: RunS
 export const decideException = (runId: string, decision: "approve" | "reject", note: string) =>
   request<RunSummary>(`/api/gateway/admin/exceptions/${encodeURIComponent(runId)}`, json({ decision, note }));
 
-// ---------- Yêu cầu chính sách (chỉ admin): LLM soạn nháp, Bảo vệ dữ liệu sửa và duyệt ----------
+// ---------- Yêu cầu chính sách (chỉ admin): LLM soạn nháp, Admin sửa và duyệt ----------
 
 export interface RelationCounts {
   facts: number; distinct_tails: number; unique_tail_ratio: number; ano_heads: number; ano_tails: number;
@@ -294,7 +300,7 @@ export interface PolicyRequestDetail extends PolicyRequestSummary {
   overlaps?: DomainOverlap[] | null; added?: string[] | null;
   description: string; stats: RelationStats[]; choices: { mien: string; policy_version: number }[]; rows: DraftRow[];
   flags: { message: string; quan_he?: string; blocking?: boolean }[]; attempts: number; reruns_remaining: number;
-  draft_started_at: string | null; decided_by: string | null; draft: { rows: DraftRow[]; meta: DraftMeta } | null;
+  uploaded_files?: UploadedFiles; draft_started_at: string | null; decided_by: string | null; draft: { rows: DraftRow[]; meta: DraftMeta } | null;
 }
 export type RowEdit = { quan_he: string } & Partial<Pick<PolicyRelation, "loai" | "kieu_dau" | "kieu_duoi" | "chieu_xuoi">>;
 

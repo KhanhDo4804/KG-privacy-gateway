@@ -254,7 +254,7 @@ class Gateway:
     def approved(self, kind: str) -> bytes:
         content = self.policy.approved(kind)
         if content is None:
-            raise GatewayError("Chưa có chính sách quan hệ đã duyệt cho loại dữ liệu này. Liên hệ Bảo vệ dữ liệu.", 503)
+            raise GatewayError("Chưa có chính sách quan hệ đã duyệt cho loại dữ liệu này. Liên hệ Admin.", 503)
         return content
 
     # Runs -------------------------------------------------------------------------------------------------------
@@ -555,6 +555,13 @@ def employee_run(gateway: "Gateway", run: dict) -> dict:
             "export_by_exception": bool(fixed) and not fixed["passed"] and approved}
 
 
+def uploaded_view(run: dict) -> dict:
+    """Name and size of the uploaded files that can be opened, by form field."""
+    files = run.get("files") or {}
+    return {field: {"name": files[name].get("filename") or name, "bytes": files[name]["bytes"]}
+            for field, name in FIELDS.items() if "bytes" in files.get(name, {})}
+
+
 def run_detail(gateway: "Gateway", run: dict) -> dict:
     """Everything the admin run page shows: gate numbers before and after Fix and the nine-method aggregates."""
     def stage(result):
@@ -567,6 +574,7 @@ def run_detail(gateway: "Gateway", run: dict) -> dict:
                 "at": result.get("at")}
     return {**run_summary(gateway, run), "settings": Settings.from_record(run["settings"]).__dict__,
             "files": {name: {"bytes": value["bytes"]} for name, value in run["files"].items()},
+            "uploaded_files": uploaded_view(run),
             "audit": stage(run["audit"]), "fix": stage(run.get("fix"))}
 
 
@@ -648,7 +656,7 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
             if kind != expected_kind:
                 raise GatewayError("Dữ liệu che hết dùng Fix trực tiếp. Chỉ bản che nhạy cảm mới kiểm định.", 422)
             if form.get(POLICY_FIELD) is not None:
-                raise GatewayError("Không tải quan_he.csv: Gateway dùng chính sách quan hệ hiện hành do Bảo vệ dữ liệu quản lý.", 422)
+                raise GatewayError("Không tải quan_he.csv: Gateway dùng chính sách quan hệ hiện hành do Admin quản lý.", 422)
             description = form.get("description")
             if description is not None and (not isinstance(description, str) or len(description) > DESCRIPTION_LIMIT):
                 raise GatewayError("Mô tả tối đa 2.000 ký tự.", 422)
@@ -741,7 +749,7 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
                 if description is None:
                     policy = gateway.policy.domain(HR_DOMAIN, kind)
                     if policy is None:
-                        raise GatewayError("Chưa có chính sách quan hệ đã duyệt cho loại dữ liệu này. Liên hệ Bảo vệ dữ liệu.", 503)
+                        raise GatewayError("Chưa có chính sách quan hệ đã duyệt cho loại dữ liệu này. Liên hệ Admin.", 503)
                     approved, version = policy.content, policy.version
                 else:
                     inspection = await run_in_threadpool(inspect_schema, files)
@@ -905,10 +913,7 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
             _, run = gateway.run_folder(run_id, account)
         except GatewayError as error:
             return failure(error)
-        files = run.get("files") or {}
-        uploaded_files = {field: {"name": files[name].get("filename") or name, "bytes": files[name]["bytes"]}
-                          for field, name in FIELDS.items()
-                          if name in files and "bytes" in files[name]}
+        uploaded_files = uploaded_view(run)
         if not run.get("audit"):
             return JSONResponse({"policy_request": request_view(run), "uploaded_files": uploaded_files}, headers=NO_STORE)
         body = employee_run(gateway, run)
@@ -916,6 +921,28 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
         body["audit_result"] = employee_result(run["audit"], run)
         body["fix_result"] = employee_result(run["fix"], run) if run.get("fix") else None
         return JSONResponse(body, headers=NO_STORE)
+
+    def uploaded_file(account: dict, folder: Path, run: dict, field: str) -> Response:
+        """One uploaded file, unmasked. The caller checks the right to see the run; every view is one log line."""
+        name = FIELDS.get(field)
+        if name is None or name not in (run.get("files") or {}):
+            raise GatewayError("Không tìm thấy file.", 404)
+        try:
+            content = (folder / "input" / name).read_bytes()
+        except FileNotFoundError:
+            raise GatewayError("File tải lên không còn trong lần kiểm định này.", 404) from None
+        gateway.log(account["email"], account["role"], "view_file", run["run_id"], file=name)
+        return Response(content, media_type="text/tab-separated-values; charset=utf-8",
+                        headers={**NO_STORE, "X-Content-Type-Options": "nosniff"})
+
+    @router.get("/runs/{run_id}/files/{field}")
+    def my_file(run_id: str, field: str, request: Request):
+        """For the account that uploaded the file. Admins use the admin route."""
+        try:
+            account = gateway.session(request)
+            return uploaded_file(account, *gateway.run_folder(run_id, account), field)
+        except GatewayError as error:
+            return failure(error)
 
     # Current policy (read-only for every signed-in account) --------------------------------------------------------
 
@@ -968,7 +995,7 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
 
     def admin_request_view(run):
         return {**request_view(run, admin=True, running=gateway.drafting(run["run_id"])),
-                "account_name": account_view(gateway.accounts, run["account"])["name"]}
+                "account_name": account_view(gateway.accounts, run["account"])["name"], "uploaded_files": uploaded_view(run)}
 
     def policy_request_run(run_id):
         folder, run = gateway.admin_run(run_id)
@@ -1173,6 +1200,15 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
         except GatewayError as error:
             return failure(error)
         return ok(run_detail(gateway, run))
+
+    @router.get("/admin/runs/{run_id}/files/{field}")
+    def admin_file(run_id: str, field: str, request: Request):
+        """Any account's uploaded file, for audited runs and for runs waiting on a policy request."""
+        try:
+            account = admin(request)
+            return uploaded_file(account, *gateway.admin_run(run_id), field)
+        except GatewayError as error:
+            return failure(error)
 
     @router.get("/admin/runs/{run_id}/people/{target}")
     async def admin_person(run_id: str, target: str, request: Request, stage: str = "audit"):
