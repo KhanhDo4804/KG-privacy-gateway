@@ -202,7 +202,7 @@ class AdminRuns(unittest.TestCase):
             self.assertIsNone(NO_CODES.search(response.text), path)
             assert_no_demo_names(self, response)
         for body in (*self.audits.values(), *self.fixes.values()):
-            self.assertNotIn("methods", body)
+            self.assertNotIn("mrr", body["methods"]["ppr_pagerank"])
 
 
 if __name__ == "__main__":

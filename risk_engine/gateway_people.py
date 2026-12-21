@@ -3,8 +3,8 @@
 The admin sees one key at a time, including shared values, the top candidates, the correct candidate and the
 nine method scores. Employees of the simulated company are shown by their corpus named key and employee code.
 `PUB_` and `SRC_` identifiers stay server-side.
-The uploader's audit and Fix responses contain the submitted names and types of ordinary information shared by
-the correctly identified people.
+The uploader's audit and Fix responses contain, for each attack method, the submitted names and types of ordinary
+information shared by the people that method identified correctly.
 
 The scores are recomputed with exactly the functions the audit used (`predict_subject` on the same graph, seed
 and control label), so the strongest method's top-1 here matches the run's list of exposed keys. A score or
@@ -154,24 +154,26 @@ def people_index(inputs: GatewayInputs, settings: Settings, stage: str) -> Peopl
     return two_key_index(inputs, release, settings)
 
 
-def exposed_people(inputs: GatewayInputs, settings: Settings, result: dict, release: dict) -> list[dict]:
-    """Project names and matching ordinary fields from the release scored at this stage."""
-    if not result["exposed"]:
-        return []
+def people_by_method(inputs: GatewayInputs, settings: Settings, result: dict, release: dict) -> dict[str, list[dict]]:
+    """Per attack method: names and matching ordinary fields of the people it links correctly in the scored release."""
+    found = {name: [] for name in METHODS}
+    if not any(row["hits"] for row in result["methods"].values()):
+        return found
     index = two_key_index(inputs, release, settings)
-    strongest = result["metrics"]["strongest"]
     ordinary = _labels(inputs, ORDINARY)
     neighbors = index.structures["neighbors"]
     incident = index.structures["incident_edges"]
-    people = []
-    for target in result["exposed"]:
+    for target in sorted(index.gold):
         methods, _ = predict_subject(index.structures, target, index.subject_type, index.seed, index.control_label)
-        candidate = methods[strongest]["prediction"]
-        shared = neighbors[target] & neighbors[candidate] if candidate in index.gold[target] else set()
-        fields = {inputs.relations[relation]["chieu_xuoi"] or relation
-                  for relation, value, _ in incident[target] if value in shared and relation in ordinary}
-        people.append({"name": inputs.mapping[target], "shared_fields": sorted(fields)})
-    return people
+        for name in METHODS:
+            candidate = methods[name]["prediction"]
+            if candidate not in index.gold[target]:
+                continue
+            shared = neighbors[target] & neighbors[candidate]
+            fields = {inputs.relations[relation]["chieu_xuoi"] or relation
+                      for relation, value, _ in incident[target] if value in shared and relation in ordinary}
+            found[name].append({"name": inputs.mapping[target], "shared_fields": sorted(fields)})
+    return found
 
 
-__all__ = ["PeopleIndex", "exposed_people", "people_index", "STRUCTURAL"]
+__all__ = ["PeopleIndex", "people_by_method", "people_index", "STRUCTURAL"]

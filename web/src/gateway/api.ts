@@ -52,6 +52,10 @@ export interface RunResult {
   exposed: string[];
   exposed_count: number;
   exposed_people?: ExposedPerson[];
+  /** Tỉ lệ đoán đúng của từng cách tấn công; lần kiểm định cũ có thể không có. */
+  methods?: Record<string, { hits: number; rate: number; wilson_95: [number, number] | null }> | null;
+  /** Người từng cách tấn công đoán đúng. Chỉ có ngay sau kiểm định và Fix, không lưu lại. */
+  method_people?: Record<string, ExposedPerson[]>;
   seconds: number;
   steps?: FixStepResult[];
 }
@@ -144,7 +148,7 @@ export interface MyRun {
   exports: number; last_export: string | null; mien?: string; policy_version: number; policy_current_version: number;
   can_fix: boolean; can_export: boolean; export_by_exception: boolean;
 }
-/** Mở lại một lần kiểm định. Không có `exposed_people`: danh sách đó chỉ có trong phản hồi kiểm định và Fix, không lưu lại. */
+/** Mở lại một lần kiểm định. Không có `exposed_people` và `method_people`: danh sách tên chỉ có trong phản hồi kiểm định và Fix, không lưu lại. */
 export interface MyRunDetail extends MyRun { audit_result: RunResult; fix_result: RunResult | null }
 export type UploadedFiles = Partial<Record<FileField, { name: string; bytes: number }>>;
 /** Nội dung nguyên văn một file của lần kiểm định. Đường dẫn này chỉ trả cho tài khoản đã tải file đó lên. */

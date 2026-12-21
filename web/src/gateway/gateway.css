@@ -314,6 +314,12 @@ body:has(.gw-policy-dialog[open]) { overflow: hidden; }
 .gw-field-filter:focus-visible { outline: 2px solid var(--gw-accent); outline-offset: -2px; }
 .gw-field-track { grid-column: 1 / -1; height: 7px; border-radius: 5px; background: #E5F0ED; }
 .gw-field-track span { display: block; height: 100%; border-radius: inherit; background: var(--gw-accent); }
+.gw-method-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; }
+.gw-method-groups > div { display: grid; align-content: start; gap: 3px; }
+.gw-method-groups h4 { margin: 0 0 6px; font-weight: 600; }
+.gw-method-static, .gw-method-static:hover { cursor: default; background: none; }
+.gw-method-top { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--gw-accent-soft); color: var(--gw-accent-dark); font-size: 12px; font-style: normal; font-weight: 600; white-space: nowrap; }
+@media (max-width: 760px) { .gw-method-groups { grid-template-columns: 1fr; } }
 .gw-clear-field { margin-left: auto; height: 30px; }
 .gw-audit-table-wrap { max-height: 320px; }
 #gw-recognized-list { scroll-margin-top: 84px; }

@@ -56,7 +56,7 @@ from risk_engine.gateway_audit import (
     read_upload,
 )
 from risk_engine.policy_schema import DESCRIPTION_LIMIT, inspect_schema
-from risk_engine.gateway_people import exposed_people, people_index
+from risk_engine.gateway_people import people_by_method, people_index
 
 from .gateway_policy import HR_DOMAIN, PolicyError, PolicyStore
 from .gateway_requests import (AUDITED, DRAFTING, OPEN, REJECTED, ApprovePolicy, ChooseDomain, RejectPolicy, ReviewRows,
@@ -471,8 +471,17 @@ def public(result: dict, run_id: str) -> dict:
 
 
 def employee_result(result: dict, run: dict) -> dict:
+    methods = result.get("methods")  # absent from runs stored before 12/12/2026
     return {**public(result, run["run_id"]), "mien": run.get("mien", HR_DOMAIN),
-            "policy_version": run.get("policy_version", 1)}
+            "policy_version": run.get("policy_version", 1),
+            "methods": methods and {name: {"hits": row["hits"], "rate": row["rho"], "wilson_95": row["wilson_95"]}
+                                    for name, row in methods.items()}}
+
+
+def named_result(result: dict, run: dict, people: dict[str, list[dict]]) -> dict:
+    """The uploader's immediate response. The names are never stored with the run."""
+    return {**employee_result(result, run), "exposed_people": people[result["metrics"]["strongest"]],
+            "method_people": people}
 
 
 def _brief(result: dict | None) -> dict | None:
@@ -779,14 +788,14 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
                     "không có trong quan_he.csv",
                     "không có trong chính sách quan hệ hiện hành của loại dữ liệu này (kiểm tra đã chọn đúng loại dữ liệu chưa)")
                 raise GatewayError(message, 422, error="format") from error
-            people = await run_in_threadpool(exposed_people, inputs, settings, result, inputs.release)
+            people = await run_in_threadpool(people_by_method, inputs, settings, result, inputs.release)
         except GatewayError as error:
             return failure(error)
         folder, run = await run_in_threadpool(uploaded_record, account, kind, files, filenames)
         audit_record(run, result, approved, version, settings)
         await run_in_threadpool(gateway.save_run, folder, run, account, "audit",
             result="Đạt" if result["passed"] else "Chưa đạt")
-        return JSONResponse({**employee_result(result, run), "exposed_people": people}, headers=NO_STORE)
+        return JSONResponse(named_result(result, run, people), headers=NO_STORE)
 
     @router.post("/runs/{run_id}/fix")
     async def run_fix(run_id: str, request: Request):
@@ -812,7 +821,7 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
             except ValueError as error:
                 raise GatewayError(f"Chính sách đã đổi từ lúc kiểm định, hãy kiểm định lại. {error}", 409) from error
             result, fixed = await run_in_threadpool(fix, inputs, settings)
-            people = await run_in_threadpool(exposed_people, inputs, settings, result, fixed)
+            people = await run_in_threadpool(people_by_method, inputs, settings, result, fixed)
         except GatewayError as error:
             return failure(error)
         run["fix"] = {**result, "at": _now().isoformat(timespec="seconds"), "settings": settings.__dict__,
@@ -823,7 +832,7 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
                                 steps=[step["step"] for step in result["steps"]])
         with gateway._people_lock:
             gateway._people.pop((run_id, "fix"), None)
-        return JSONResponse({**employee_result(result, run), "exposed_people": people}, headers=NO_STORE)
+        return JSONResponse(named_result(result, run, people), headers=NO_STORE)
 
     def require_exception_safe(folder, run, output=None):
         try:

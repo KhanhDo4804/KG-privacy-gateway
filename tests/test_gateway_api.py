@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from audit_demo.gateway import COOKIE, CONFIG, create_gateway_router
 from company_rag.two_key_dataset import destination_for
 from company_rag.v3_dataset import DEFAULT_OUTPUT as V3_1_OUTPUT
+from fb15k_demo.baselines import METHODS
 from risk_engine import export_gateway, gateway_audit
 
 SEED = 4242
@@ -328,6 +329,24 @@ class Audit(unittest.TestCase):
                 self.assertIsNone(LEAKS.search(response.text))
                 self.assertEqual(response.headers["cache-control"], "no-store")
 
+    def test_each_attack_method_has_its_rate_and_people(self):
+        for response in (self.audits["nhay_cam"], self.fixes["nhay_cam"]):
+            body = response.json()
+            with self.subTest(stage=body["stage"]):
+                mapping = dict(line.split("\t") for line in self.sets["nhay_cam"]["anh_xa.tsv"].decode("utf-8").splitlines())
+                self.assertEqual(set(body["methods"]), set(METHODS))
+                self.assertEqual(set(body["method_people"]), set(METHODS))
+                for name, row in body["methods"].items():
+                    people = body["method_people"][name]
+                    self.assertEqual(set(row), {"hits", "rate", "wilson_95"})
+                    self.assertEqual(len(people), row["hits"], name)
+                    self.assertAlmostEqual(row["rate"], row["hits"] / body["metrics"]["subjects"])
+                    self.assertLessEqual({person["name"] for person in people}, set(mapping.values()))
+                self.assertEqual(body["method_people"][body["metrics"]["strongest"]], body["exposed_people"])
+        run = json.loads((self.root / "data/private/gateway_runs" / body["run_id"] / "run.json").read_bytes())
+        for stage in ("audit", "fix"):
+            self.assertNotIn("method_people", run[stage])
+
     def test_audit_names_come_from_an_uploaded_mapping_outside_the_demo(self):
         files = dict(self.sets["nhay_cam"])
         mapping = dict(line.split("\t") for line in files["anh_xa.tsv"].decode("utf-8").splitlines())
@@ -384,9 +403,11 @@ class Audit(unittest.TestCase):
                     for field in ("ban_nhap", "anh_xa", "kg_goc")
                 })
                 # The reopened run gives back the same verdicts, without the names of the people guessed right.
-                self.assertEqual(body["audit_result"], {key: value for key, value in audit.items() if key != "exposed_people"})
-                self.assertEqual(body["fix_result"], {key: value for key, value in fixed.items() if key != "exposed_people"})
+                self.assertEqual(body["audit_result"], {key: value for key, value in audit.items() if key not in ("exposed_people", "method_people")})
+                self.assertEqual(body["fix_result"], {key: value for key, value in fixed.items() if key not in ("exposed_people", "method_people")})
                 self.assertNotIn("exposed_people", detail.text)
+                self.assertNotIn("method_people", detail.text)
+                self.assertEqual(body["audit_result"]["methods"]["ppr_pagerank"]["hits"], 61)
                 for field in ("ban_nhap", "anh_xa", "kg_goc"):
                     content = self.client.get(f"/api/gateway/runs/{audit['run_id']}/files/{field}")
                     self.assertEqual(content.status_code, 200)

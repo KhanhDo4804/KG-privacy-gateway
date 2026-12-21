@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
-import { ChartNoAxesColumn, CircleAlert, CircleCheck, ListChecks, ScanFace, Users } from "lucide-react";
+import { ChartNoAxesColumn, CircleAlert, CircleCheck, ListChecks, ScanFace, Swords, Users } from "lucide-react";
 import type { ExposedPerson, RunResult, TwoKeyMetrics } from "./api";
+import { methodName } from "./adminFormat";
 import { relationLabel } from "./data";
 import { TWO_KEY_MAX_MEDIAN_ERROR_PERCENT, TWO_KEY_MIN_RETAINED_PERCENT, pct } from "./gates";
 
@@ -46,10 +47,62 @@ function auditChecks(metrics: TwoKeyMetrics) {
   ];
 }
 
-function RecognizedPeople({ people }: { people: ExposedPerson[] }) {
+const RANDOM_METHODS = ["random_global", "random_2hop"];
+const METHOD_GROUPS = [
+  { title: "Tấn công dựa vào các mối liên hệ", methods: ["common_neighbors", "jaccard", "adamic_adar", "resource_allocation", "weighted_anchor", "ppr_pagerank"] },
+  { title: "Cách đối chứng để so sánh", methods: ["relation_path", ...RANDOM_METHODS] },
+];
+const METHOD_HINTS: Record<string, string> = {
+  common_neighbors: "Chọn hồ sơ có nhiều chi tiết chung nhất với mã ẩn danh.",
+  jaccard: "So số chi tiết chung với tổng số chi tiết của cả hai bên.",
+  adamic_adar: "Chi tiết chung càng ít người có thì càng được tính điểm cao.",
+  resource_allocation: "Giống Adamic–Adar nhưng giảm điểm mạnh hơn với chi tiết nhiều người có.",
+  weighted_anchor: "Tính điểm theo cả độ hiếm của chi tiết chung và độ hiếm của loại thông tin.",
+  ppr_pagerank: "Lan điểm từ mã ẩn danh qua các mối liên hệ, kể cả liên hệ đi qua nhiều bước.",
+  relation_path: "Chỉ tính chi tiết chung có cùng loại thông tin ở cả hai bên.",
+  random_global: "Bốc ngẫu nhiên một người trong toàn bộ danh sách.",
+  random_2hop: "Bốc ngẫu nhiên trong những người có ít nhất một chi tiết chung.",
+};
+
+function AttackMethods({ result, selected, onSelect }: { result: RunResult; selected: string; onSelect: (method: string) => void }) {
+  const methods = result.methods!;
+  const canOpen = !!result.method_people;
+  const most = Math.max(1, ...Object.values(methods).map(row => row.hits));
+  return (
+    <section className="gw-card gw-audit-card" aria-labelledby="gw-attack-title">
+      <h3 id="gw-attack-title" className="gw-h2"><Swords aria-hidden="true" />Kết quả từng cách tấn công</h3>
+      <p className="gw-small">Tỷ lệ là số người mỗi cách đoán đúng trên {number(result.metrics.subjects)} người.{" "}
+        {canOpen ? "Chọn một cách để xem danh sách người bị nhận ra." : "Danh sách người không được lưu lại."}</p>
+      <div className="gw-method-groups">
+        {METHOD_GROUPS.map(group => (
+          <div key={group.title} role="group" aria-label={group.title}>
+            <h4 className="gw-small">{group.title}</h4>
+            {group.methods.filter(name => methods[name]).map(name => {
+              const { hits, rate } = methods[name];
+              const row = (
+                <>
+                  <span>{methodName(name)}{hits > 0 && name === result.metrics.strongest && <em className="gw-method-top">Mạnh nhất</em>}</span>
+                  <strong>{number(hits)} người · {pct(rate, 2)}</strong>
+                  <span className="gw-field-track" aria-hidden="true"><span style={{ width: `${100 * hits / most}%` }} /></span>
+                </>
+              );
+              return canOpen
+                ? <button type="button" key={name} className="gw-field-filter" aria-pressed={selected === name}
+                    aria-controls="gw-recognized-list" onClick={() => onSelect(name)}>{row}</button>
+                : <div key={name} className="gw-field-filter gw-method-static">{row}</div>;
+            })}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function RecognizedPeople({ people, method }: { people: ExposedPerson[]; method?: string }) {
+  const random = method !== undefined && RANDOM_METHODS.includes(method);
   const [selected, setSelected] = useState<string | null>(null);
   const counts = new Map<string, number>();
-  for (const person of people) {
+  for (const person of random ? [] : people) {
     for (const field of new Set(person.shared_fields)) {
       counts.set(field, (counts.get(field) ?? 0) + 1);
     }
@@ -85,6 +138,7 @@ function RecognizedPeople({ people }: { people: ExposedPerson[] }) {
             </button>
           )}
         </div>
+        {method && <p><strong>{methodName(method)}.</strong> {METHOD_HINTS[method]}</p>}
         {people.length > 0 ? (
           <>
             <p className="gw-small">{selected === null
@@ -99,7 +153,7 @@ function RecognizedPeople({ people }: { people: ExposedPerson[] }) {
                   {visible.map((person) => (
                     <tr key={person.name}>
                       <th scope="row">{person.name}</th>
-                      <td>{person.shared_fields.length > 0
+                      <td>{random ? "Đoán trúng do may rủi." : person.shared_fields.length > 0
                         ? `Gán nhầm sang phần nhạy cảm ở các mục ${person.shared_fields.map(relationLabel).join(", ")}.`
                         : "Gateway nối được hồ sơ qua các mối liên hệ trong dữ liệu."}</td>
                     </tr>
@@ -109,7 +163,7 @@ function RecognizedPeople({ people }: { people: ExposedPerson[] }) {
             </div>
           </>
         ) : (
-          <p className="gw-muted">Gateway không nhận ra ai trong lần thử này.</p>
+          <p className="gw-muted">{method ? "Cách tấn công này không nhận ra ai." : "Gateway không nhận ra ai trong lần thử này."}</p>
         )}
       </section>
     </div>
@@ -123,6 +177,9 @@ export default function AuditSummary({ audit, fixed, history = false, children }
   const after = showBefore ? null : fixed;
   const result = after ?? audit;
   const { metrics } = result;
+  const [chosen, setChosen] = useState<string | null>(null);
+  const method = chosen ?? metrics.strongest;
+  const people = result.method_people?.[method];
   const checks = auditChecks(metrics);
   const before = after ? auditChecks(audit.metrics).filter(check => !check.reasonOnly) : null;
   const reasons = checks.filter(check => check.ok === false).map(check => check.reason);
@@ -163,7 +220,7 @@ export default function AuditSummary({ audit, fixed, history = false, children }
           </div>
           {after && <p className="gw-previous-hits">Trước khi sửa, Gateway đoán đúng <strong>{number(audit.metrics.hits)} trên {number(audit.metrics.subjects)} người</strong> ({pct(audit.metrics.rate, 2)}).</p>}
           <div className="gw-guess-note">
-            <p className="gw-small">Tỷ lệ đoán đúng chỉ dùng để tham khảo.</p>
+            <p className="gw-small">{result.methods && metrics.hits > 0 && `Theo cách tấn công mạnh nhất: ${methodName(metrics.strongest)}. `}Tỷ lệ đoán đúng chỉ dùng để tham khảo.</p>
           </div>
           {!!result.exposed_people?.length && (
             <a href="#gw-recognized-list">Xem danh sách người bị nhận ra</a>
@@ -211,9 +268,10 @@ export default function AuditSummary({ audit, fixed, history = false, children }
 
       {children}
 
-      {result.exposed_people && (
-        <RecognizedPeople key={result.stage} people={result.exposed_people} />
-      )}
+      {result.methods && <AttackMethods result={result} selected={method} onSelect={setChosen} />}
+      {people
+        ? <RecognizedPeople key={`${result.stage}:${method}`} people={people} method={method} />
+        : result.exposed_people && <RecognizedPeople key={result.stage} people={result.exposed_people} />}
 
       {steps.length > 0 && (
         <details className="gw-audit-steps">

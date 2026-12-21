@@ -88,6 +88,8 @@ và cập nhật kết quả cùng nhật ký trong một giao dịch. Sao lưu 
 2. Tải 3 file; ô thứ 4 là chính sách hiện hành, có nút **Xem chính sách** (chỉ xem).
 3. **Kiểm định dữ liệu** → kết luận đạt hay chưa đạt, tỷ lệ đoán đúng và danh sách **Nhân viên bị nhận ra**.
    Mỗi dòng hiện tên từ bảng ánh xạ của bộ file vừa gửi và các loại thông tin thường trùng với hồ sơ được đoán đúng.
+   Khung **Kết quả từng cách tấn công** hiện số người và tỷ lệ đoán đúng của cả 9 phương pháp, gồm 3 đối chứng. Bấm một cách để xem danh sách người
+   cách đó nhận ra. Mặc định là cách mạnh nhất. Khung này để tham khảo, không đổi kết luận Đạt / Chưa đạt.
 4. **Fix** → kết quả kiểm định lại và danh sách người còn bị nhận ra trong bản đã sửa. Khi đạt mới bấm được
    **Xuất bản đã sửa** (`ban_nhap_da_sua.tsv`).
    Không đạt thì **Gửi yêu cầu ngoại lệ** (kèm lý do). Bảo vệ dữ liệu duyệt thì nhân viên **Xuất theo ngoại lệ**: file
@@ -95,7 +97,7 @@ và cập nhật kết quả cùng nhật ký trong một giao dịch. Sao lưu 
 5. **Lịch sử kiểm định** (cuối trang): mọi lần kiểm định của chính nhân viên đó, lưu ở máy chủ nên đăng xuất không mất.
    Mỗi dòng có kết quả kiểm định và sau sửa, trạng thái ngoại lệ, số lần đã tải; nút **Mở** (xem lại, sửa, gửi ngoại lệ) và
    **Tải** khi được tải. Đăng nhập lại mà ngoại lệ đã có quyết định thì đầu trang hiện thông báo (duyệt: **Mở để tải**).
-   Mở lại một lần cũ không có danh sách tên người bị nhận ra, vì danh sách đó không được lưu; muốn xem thì kiểm định lại.
+   Mở lại một lần cũ vẫn có tỷ lệ của từng cách tấn công nhưng không có danh sách tên người bị nhận ra, vì danh sách đó không được lưu; muốn xem thì kiểm định lại.
 6. **Xem file:** bấm **Xem** ở file vừa chọn, hoặc bấm vào file trong chi tiết lần kiểm định cũ. Hộp thoại hiện nguyên văn nội dung, không che:
    tìm kiếm, phân trang, lọc theo quan hệ, số dòng theo quan hệ (tách dòng gắn mã `ANO_`), dòng lặp và dòng sai số cột.
    File vừa chọn được đọc trong trình duyệt. File cũ lấy qua `GET /api/gateway/runs/{id}/files/{field}`: chỉ tài khoản đã tải lên xem được

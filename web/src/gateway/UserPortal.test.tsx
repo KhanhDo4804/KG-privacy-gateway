@@ -294,6 +294,38 @@ describe("Cổng nhân viên nối API", () => {
     expect(calls).toHaveLength(before);
   });
 
+  it("chọn từng cách tấn công để xem tỷ lệ và danh sách riêng", async () => {
+    const row = (hits: number) => ({ hits, rate: hits / 600, wilson_95: null });
+    const result: RunResult = {
+      ...AUDIT, metrics: { ...auditMetrics, hits: 2, rate: 2 / 600 }, exposed_count: 2,
+      methods: { ppr_pagerank: row(2), jaccard: row(1), adamic_adar: row(0), random_global: row(1) },
+      exposed_people: [{ name: "An", shared_fields: ["has_skill"] }, { name: "Bình", shared_fields: [] }],
+      method_people: {
+        ppr_pagerank: [{ name: "An", shared_fields: ["has_skill"] }, { name: "Bình", shared_fields: [] }],
+        jaccard: [{ name: "Chi", shared_fields: ["works_on_project"] }], adamic_adar: [],
+        random_global: [{ name: "Dũng", shared_fields: ["has_skill"] }],
+      },
+    };
+    serve({ "/api/gateway/me": ok(ACCOUNT), "/api/gateway/audit": ok(result) });
+    render(<UserPortal />);
+    await chooseFiles();
+    fireEvent.click(screen.getByRole("button", { name: "Kiểm định dữ liệu" }));
+    const attacks = within(await screen.findByRole("region", { name: "Kết quả từng cách tấn công" }));
+    const list = () => within(screen.getByRole("region", { name: "Nhân viên bị nhận ra" }));
+    expect(attacks.getByRole("button", { name: /PageRank.*Mạnh nhất.*2 người/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(list().getAllByRole("rowheader")).toHaveLength(2);
+    const jaccard = attacks.getByRole("button", { name: /Jaccard.*1 người · 0,17%/ });
+    fireEvent.click(jaccard);
+    expect(jaccard.getAttribute("aria-pressed")).toBe("true");
+    expect(list().getByText("Chi")).toBeTruthy();
+    expect(list().queryByText("An")).toBeNull();
+    fireEvent.click(attacks.getByRole("button", { name: /Ngẫu nhiên toàn cục/ }));
+    expect(list().getByText("Đoán trúng do may rủi.")).toBeTruthy();
+    expect(screen.queryByText("Thông tin làm lộ danh tính")).toBeNull();
+    fireEvent.click(attacks.getByRole("button", { name: /Adamic/ }));
+    expect(list().getByText("Cách tấn công này không nhận ra ai.")).toBeTruthy();
+  });
+
   it("đăng nhập lại: thấy ngoại lệ đã duyệt, mở lần cũ và tải theo ngoại lệ", async () => {
     const approved = { status: "approved", reason: "Đối tác cần gấp cho kiểm toán quý", requested_at: "2026-12-12T10:00:00+00:00",
       account: ACCOUNT.email, decided_at: "2026-12-12T10:05:00+00:00", decided_by: "admin", note: "Chỉ gửi cho đối tác A" };

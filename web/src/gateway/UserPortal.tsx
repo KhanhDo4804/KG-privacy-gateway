@@ -477,7 +477,7 @@ export default function UserPortal() {
             {reopened && (
               <div className="gw-banner info" role="status">
                 Đang xem lần kiểm định lúc {when(reopened.created_at)}, theo chính sách {reopened.mien && reopened.mien !== "nhan_su" ? `miền ${domainName(reopened.mien)} ` : ""}v{reopened.policy_version}.
-                {!shown?.exposed_people && " Danh sách nhân viên bị nhận ra chỉ hiện ngay sau khi kiểm định hoặc sửa và không được lưu lại. Muốn xem lại danh sách, hãy kiểm định lại bộ file."}
+                {!shown?.exposed_people && " Tỷ lệ của từng cách tấn công vẫn xem được. Danh sách nhân viên bị nhận ra chỉ hiện ngay sau khi kiểm định hoặc sửa và không được lưu lại. Muốn xem lại danh sách, hãy kiểm định lại bộ file."}
                 {fixBlocked && ` Chính sách đã đổi sang v${reopened.policy_current_version} nên không sửa được lần này nữa, hãy kiểm định lại.`}
               </div>
             )}
