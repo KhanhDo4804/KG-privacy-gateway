@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from pathlib import Path
 from contextlib import asynccontextmanager
-from typing import Literal
 
 from fastapi import FastAPI, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -28,16 +27,6 @@ class RevealRequest(BaseModel):
     candidate: str | None = Field(default=None, max_length=160)
 
 
-class SourceTriplePageRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    graph_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-    relation: str = Field(min_length=1, max_length=80)
-    subject_type: str = Field(min_length=1, max_length=60)
-    target_type: str = Field(min_length=1, max_length=60)
-    offset: int = Field(default=0, ge=0)
-    limit: int = Field(default=10, ge=1, le=100)
-
-
 def create_app(service: AuditService | None = None, web_dir: Path | str | None = None) -> FastAPI:
     if service is None:
         from audit_storage.settings import Settings
@@ -57,7 +46,6 @@ def create_app(service: AuditService | None = None, web_dir: Path | str | None =
     app = FastAPI(title="Audit & Explorer", version="1.1.0", docs_url="/api/docs", redoc_url=None,
                   lifespan=lifespan)
     app.state.service = service
-    app.state.offline_auditoring = False
     app.add_middleware(GZipMiddleware, minimum_size=2048, compresslevel=5)
     identities = IdentityReveal(service.root)
     build = Path(web_dir) if web_dir is not None else ROOT / "web/dist"
@@ -117,72 +105,6 @@ def create_app(service: AuditService | None = None, web_dir: Path | str | None =
         if request.headers.get("sec-fetch-site") == "cross-site":
             raise DataError("Yêu cầu đối chiếu phải đến từ chính website.", 403)
 
-    def is_direct_offline_request(request: Request) -> bool:
-        return app.state.offline_auditoring and not any(
-            header in request.headers for header in ("forwarded", "x-forwarded-for", "x-forwarded-host", "x-real-ip")
-        )
-
-    def ensure_offline_auditoring(request: Request):
-        ensure_local_presentation(request)
-        if not is_direct_offline_request(request):
-            raise DataError("Kiểm toán offline chỉ mở trực tiếp trên máy cục bộ.", 403)
-
-    @app.post("/api/source-triples/build")
-    def build_source_graph(request: Request):
-        ensure_local_presentation(request)
-        from .source_triples import build_source_triple_summary
-
-        try:
-            result = build_source_triple_summary()
-        except (OSError, ValueError, KeyError) as error:
-            raise DataError("Không dựng được triple từ bộ dữ liệu nguồn.", 503) from error
-        return JSONResponse(result, headers={"Cache-Control": "no-store"})
-
-    def ensure_internal_audit(request: Request):
-        ensure_local_presentation(request)
-        from .v3 import role
-
-        if not request.headers.get("x-mach-role"):
-            raise DataError("Cần vai trò kiểm toán nội bộ để thực hiện thao tác này.", 403)
-        role(request, "auditor", "steward")
-
-    @app.post("/api/internal/source-triples/page")
-    def inspect_source_graph(payload: SourceTriplePageRequest, request: Request):
-        ensure_internal_audit(request)
-        from .source_triples import source_triple_page
-
-        try:
-            result = source_triple_page(**payload.model_dump(), include_employee_names=is_direct_offline_request(request))
-        except DataError:
-            raise
-        except (OSError, ValueError, KeyError) as error:
-            raise DataError("Không đọc được chi tiết bản dựng nguồn.", 503) from error
-        return JSONResponse(result, headers={"Cache-Control": "no-store"})
-
-    @app.post("/api/internal/{mode}-masking/build")
-    def build_masked_graph(mode: Literal["two-key", "full"], request: Request):
-        ensure_internal_audit(request)
-        from .masking import build_masking_summary
-
-        try:
-            result = build_masking_summary(mode)
-        except (OSError, ValueError, KeyError) as error:
-            raise DataError("Không mask được bộ dữ liệu.", 503) from error
-        return JSONResponse(result, headers={"Cache-Control": "no-store"})
-
-    @app.post("/api/internal/{mode}-masking/page")
-    def inspect_masked_graph(mode: Literal["two-key", "full"], payload: SourceTriplePageRequest, request: Request):
-        ensure_internal_audit(request)
-        from .masking import masking_page
-
-        try:
-            result = masking_page(mode, **payload.model_dump())
-        except DataError:
-            raise
-        except (OSError, ValueError, KeyError) as error:
-            raise DataError("Không đọc được chi tiết bản masking.", 503) from error
-        return JSONResponse(result, headers={"Cache-Control": "no-store"})
-
     def filters(dataset, corpus, method, subject_type, q, decision, min_degree, sensitive, sort, correctness, request):
         if correctness not in {"all", "correct", "incorrect"}:
             raise DataError("Bộ lọc kết quả dự đoán không hợp lệ.")
@@ -240,15 +162,7 @@ def create_app(service: AuditService | None = None, web_dir: Path | str | None =
         log("identity_reveal", result["context"], {"subjects": 1, "nodes": len(revealed["labels"])})
         return JSONResponse(revealed, headers={"Cache-Control": "no-store", "Pragma": "no-cache"})
 
-    from .v3 import create_v3_router
     from .paper_flow import create_paper_flow_router
-    from .two_key import create_two_key_router
-    from .deal import create_deal_router
-    from .full_mask_auditoring import create_full_mask_router
-    app.include_router(create_v3_router(service, ensure_local_presentation))
-    app.include_router(create_full_mask_router(service, ensure_offline_auditoring))
-    app.include_router(create_two_key_router(service, ensure_local_presentation, ensure_offline_auditoring))
-    app.include_router(create_deal_router(service, ensure_local_presentation))
     app.include_router(create_paper_flow_router(service.root))
     from .gateway import create_gateway_router
     app.include_router(create_gateway_router(service.root))
@@ -272,25 +186,9 @@ def create_app(service: AuditService | None = None, web_dir: Path | str | None =
     @app.get("/paper")
     @app.get("/audit")
     @app.get("/explorer")
-    @app.get("/company")
-    @app.get("/deal")
-    def index(request: Request):
+    def index():
         page = build / "index.html"
         if page.is_file():
-            view = request.query_params.get("view")
-            if (app.state.offline_auditoring and request.url.path == "/company"
-                    and view in {"auditoring", "auditoring-full"}):
-                ensure_offline_auditoring(request)
-                from .full_mask_auditoring import offline_full_mask_html
-                from .offline_auditoring import offline_auditoring_html
-
-                html = (offline_auditoring_html(page, service.root) if view == "auditoring"
-                        else offline_full_mask_html(page, service.root))
-                return HTMLResponse(html, headers={
-                    "Cache-Control": "private, no-store",
-                    "Cross-Origin-Resource-Policy": "same-origin",
-                    "X-Frame-Options": "DENY",
-                })
             return FileResponse(page)
         return HTMLResponse("<!doctype html><html lang='vi'><meta charset='utf-8'>"
                             "<title>Audit &amp; Explorer</title><body style='font-family:system-ui;padding:48px'>"

@@ -6,20 +6,6 @@ Chỉ đặt `LLM_LIVE=1` trong lần chạy được phép gọi API. Thiếu c
 có kết quả chạy thật thì chức năng hiển thị **Chưa cấu hình LLM** hoặc `pending`.
 [Tài liệu structured outputs của OpenRouter](https://openrouter.ai/docs/guides/features/structured-outputs).
 
-## Gợi ý và giải thích trên giao diện
-
-Khởi động PostgreSQL, Neo4j và web theo [luồng kiểm toán](audit_workflow_v3.md).
-Chạy evaluator trong terminal riêng.
-
-```powershell
-.\.venv\Scripts\python.exe -m risk_engine workflow --watch
-```
-
-Trong **Quản lý dữ liệu**, Data Steward bấm **Gợi ý bằng LLM** và chọn nhãn trước
-khi duyệt policy. Trong **Điều tra và giảm thiểu**, chọn ứng viên rồi bấm **Giải
-thích bằng LLM**. Evaluator kiểm tra số dòng trích dẫn và đường nối trước khi
-hiển thị nhận định về rủi ro cần rà soát.
-
 ## Thí nghiệm và kiểm chứng
 
 Dry run báo số lượt tối đa, số byte prompt và số lời gọi đã gửi. Bỏ `--dry-run`

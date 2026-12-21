@@ -22,14 +22,6 @@ def main() -> int:
     sources = commands.add_parser("sources", help="Phân rã nguồn và thử can thiệp trong vùng tin cậy")
     sources.add_argument("--seed", type=int, choices=(4242, 7), action="append")
     sources.add_argument("--jobs", type=int, choices=range(1, 9), default=1)
-    worker = commands.add_parser("workflow", help="Xử lý yêu cầu của dự án trong tiến trình evaluator riêng")
-    worker_mode = worker.add_mutually_exclusive_group()
-    worker_mode.add_argument("--watch", action="store_true")
-    worker_mode.add_argument("--pdf", action="store_true", help="In lại PDF của phiên bản đã kiểm toán")
-    worker_mode.add_argument("--sync-grid", action="store_true", help="Nạp số đo tổng hợp của lưới vào PostgreSQL")
-    reveal = commands.add_parser("reveal-file", help="Chuẩn bị một tệp danh tính để đọc cục bộ trong trình duyệt")
-    reveal.add_argument("--seed", type=int, choices=(4242, 7), default=4242)
-    reveal.add_argument("--target", required=True)
     agent = commands.add_parser("llm-agent", help="Thí nghiệm tác nhân trên đồ thị công ty giả lập đã công bố")
     agent.add_argument("--seed", type=int, choices=(4242, 7), default=4242)
     agent.add_argument("--level", choices=RELEASE_LEVELS, default="L3")
@@ -42,18 +34,14 @@ def main() -> int:
     deal.add_argument("--seed", type=int, choices=(4242, 7), default=4242)
     two_key = commands.add_parser("twokey", help="Đánh giá offline bản phát hành hai khóa của công ty giả lập")
     two_key.add_argument("operation", choices=("grid", "analysis", "llm-dry-run", "llm-verify", "llm-run", "llm-report", "diagnostic",
-                                               "mitigate", "mitigation-report", "approve-mitigation", "followup",
-                                               "prepare-web", "worker", "reveal-file", "audit-reveal-file", "audit-fix",
-                                               "audit-current", "audit-over-masking"))
+                                               "mitigate", "mitigation-report", "approve-mitigation", "followup"))
     two_key.add_argument("--seed", type=int, default=4242)
     two_key.add_argument("--variant", default="standard")
     two_key.add_argument("--with-public-upper", action="store_true")
     two_key.add_argument("--input-file", type=Path)
     two_key.add_argument("--proposal-id")
     two_key.add_argument("--simulate-steward", action="store_true")
-    two_key.add_argument("--watch", action="store_true")
     two_key.add_argument("--corpus", default="15")
-    two_key.add_argument("--target")
     two_key.add_argument("--limit", type=int, default=40, help="llm-run: số mã che lấy mẫu ngẫu nhiên có seed")
     args = parser.parse_args()
     if args.command == "twokey":
@@ -96,29 +84,6 @@ def main() -> int:
         elif args.operation == "followup":
             from .two_key_m4_diagnostic import run_followup
             result = run_followup()
-        elif args.operation == "prepare-web":
-            from .two_key_web import prepare_web
-            result = prepare_web()
-        elif args.operation == "worker":
-            from .two_key_web import run_worker
-            result = run_worker(args.watch)
-        elif args.operation == "reveal-file":
-            from .two_key_web import prepare_reveal
-            if args.target is None:
-                parser.error("reveal-file cần --target.")
-            result = {"file": str(prepare_reveal(args.seed, args.variant, args.corpus, args.target))}
-        elif args.operation == "audit-reveal-file":
-            from .two_key_auditoring import prepare_auditoring_reveal
-            result = prepare_auditoring_reveal(args.seed, args.variant, args.corpus)
-        elif args.operation == "audit-fix":
-            from .two_key_auditoring import prepare_auditoring_fix
-            result = prepare_auditoring_fix(args.seed, args.variant)
-        elif args.operation == "audit-current":
-            from .two_key_auditoring import prepare_auditoring_current_audit
-            result = prepare_auditoring_current_audit(args.seed, args.variant)
-        elif args.operation == "audit-over-masking":
-            from .two_key_auditoring import prepare_auditoring_over_masking
-            result = prepare_auditoring_over_masking(args.seed, args.variant, args.corpus)
         else:
             from .two_key_llm import verify_local
             if args.input_file is None:
@@ -133,12 +98,6 @@ def main() -> int:
         from .llm_v3 import run_v3, verify_v3
         result = (verify_v3(args.seed, args.level, args.exposure, json.loads(args.verify.read_bytes())) if args.verify
                   else run_v3(args.seed, args.level, args.exposure, args.limit, args.dry_run))
-    elif args.command == "workflow":
-        from .workflow import run_workflow
-        result = run_workflow(args.watch, pdf=args.pdf, sync=args.sync_grid)
-    elif args.command == "reveal-file":
-        from .workflow import prepare_reveal
-        result = {"file": str(prepare_reveal(args.seed, args.target))}
     elif args.command == "grid":
         report = run_grid(args.seed, folder=args.data,
                           progress=lambda level, exposure: print(f"level={level}, e={exposure}", file=sys.stderr, flush=True))

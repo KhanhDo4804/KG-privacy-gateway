@@ -11,17 +11,6 @@ def masked_ordinary_edges(graph, ordinary_relations):
             if relation in ordinary_relations and (head in masked or tail in masked)}
 
 
-def quarantine_misfiled_edges(graph, relation_labels):
-    """Make a release copy by excluding only edges that violate the two-key schema."""
-    ordinary = {relation for relation, label in relation_labels.items() if label == "regular"}
-    sensitive = {relation for relation, label in relation_labels.items() if label == "sensitive"}
-    violations = masked_ordinary_edges(graph, ordinary)
-    named = {node["id"] for node in graph["nodes"] if node["type"] == "employee" and node["key_role"] == "identified"}
-    violations.update((head, relation, tail) for head, relation, tail in graph["triples"]
-                      if relation in sensitive and (head in named or tail in named))
-    return {**graph, "triples": [edge for edge in graph["triples"] if tuple(edge) not in violations]}, sorted(violations)
-
-
 def rule_witnesses(graph, identities, events):
     neighbors = defaultdict(lambda: defaultdict(list))
     moved = {tuple(event["after"]) for event in events}

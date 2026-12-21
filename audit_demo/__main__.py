@@ -12,8 +12,8 @@ def main():
     import uvicorn
     from .app import app
 
-    app.state.offline_auditoring = args.host in {"127.0.0.1", "localhost", "::1"}
-    uvicorn.run(app, host=args.host, port=args.port, proxy_headers=not app.state.offline_auditoring)
+    local = args.host in {"127.0.0.1", "localhost", "::1"}
+    uvicorn.run(app, host=args.host, port=args.port, proxy_headers=not local)
 
 
 if __name__ == "__main__":

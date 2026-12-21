@@ -1,6 +1,6 @@
 # Kiểm toán và phát hành dữ liệu công ty giả lập v3.2
 
-> **Từ UI8:** giao diện hiện tại là ba cổng `/login`, `/user`, `/admin/...`, `/paper` (xem [web/README.md](../web/README.md) và [docs/GATEWAY_APP.md](GATEWAY_APP.md)). Các mục nhắc tới màn `/company`, `/deal` mô tả giao diện cũ đã xóa; lệnh backend trong đó vẫn dùng được.
+> **Từ UI8:** giao diện hiện tại là ba cổng `/login`, `/user`, `/admin/...`, `/paper` (xem [web/README.md](../web/README.md) và [docs/GATEWAY_APP.md](GATEWAY_APP.md)). Tài liệu lịch sử: giao diện `/company`, `/deal` đã xóa ở UI8, backend và các lệnh `twokey prepare-web`, `twokey worker`, `twokey reveal-file` đã xóa ngày 21/12/2026. Lệnh `risk_engine deal` vẫn dùng được.
 
 Sau khi sinh dữ liệu và có kết quả đánh giá M2–M3, chạy các lệnh sau từ thư mục gốc DATN. [Hướng dẫn dữ liệu](company_v3.md) · [Lệnh chạy lưới và giảm thiểu](../reports/v3/phase_M.md).
 

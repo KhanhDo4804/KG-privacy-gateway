@@ -26,7 +26,7 @@ Chạy từ thư mục gốc DATN. Lặp lại với các seed còn lại. Với
 .\.venv\Scripts\python.exe -m company_rag.two_key_storage verify --seed 4242
 ```
 
-Manifest ghi SHA-256 của kế hoạch và từng tệp. Validator W1–W6 kiểm tra tái lập từng byte, bản hai khóa và các corpus MOVE. Neo4j gắn snapshot với biến thể, seed, corpus và hash. Ánh xạ định danh, `move_events`, bảng gộp P(e) và bằng chứng từng hồ sơ nằm trong vùng offline. `prepare-web` chỉ xuất bản chiếu đồ thị và số liệu tổng hợp cho giao diện. [Luồng kiểm toán](audit_workflow_v3.md) · [Kết quả Phase M](../reports/v3/phase_M.md).
+Manifest ghi SHA-256 của kế hoạch và từng tệp. Validator W1–W6 kiểm tra tái lập từng byte, bản hai khóa và các corpus MOVE. Neo4j gắn snapshot với biến thể, seed, corpus và hash. Ánh xạ định danh, `move_events`, bảng gộp P(e) và bằng chứng từng hồ sơ nằm trong vùng offline. [Luồng kiểm toán cũ](audit_workflow_v3.md) · [Kết quả Phase M](../reports/v3/phase_M.md).
 
 ## Biến thể v3.3 · xuất quan hệ tổ chức hai chiều
 
@@ -79,7 +79,7 @@ Neo4j lưu riêng snapshot release và public theo seed, hash manifest và mức
 
 L0 không có đường tới danh tính công khai với k ≤ 4. Ở k mặc định bằng 2, đường vi phạm mở đầu bằng fact thường của mức L hoặc quan hệ được ghi trong corpus lỗi. Với k lớn hơn, luật strict vẫn tính đường vô hướng qua các node trung gian. Nếu đường bắt đầu bằng fact nhạy cảm, lệnh `rules` báo số hồ sơ riêng trong kết quả offline.
 
-Lưới gồm 72 ô mỗi seed. Tỷ lệ ρ của từng phương pháp và số vi phạm strict/informative có thể thay đổi khác nhau khi tăng L và e. [Báo cáo Phase R](../reports/v3/phase_R.md) · [Luồng kiểm toán](audit_workflow_v3.md).
+Lưới gồm 72 ô mỗi seed. Tỷ lệ ρ của từng phương pháp và số vi phạm strict/informative có thể thay đổi khác nhau khi tăng L và e. [Báo cáo Phase R](../reports/v3/phase_R.md).
 
 Tập ẩn danh dùng sáu chuẩn danh gồm quê quán, tỉnh nơi sinh, chi nhánh hoặc thành phố làm việc, nhóm tuổi, trường và năm vào làm. Hồ sơ công khai phải có ít nhất ba chuẩn danh, và mọi giá trị công khai trong bộ này phải khớp dữ liệu phát hành. Địa danh quy về ID chuẩn, có xét phân cấp xã → tỉnh và chi nhánh → thành phố. `qi_match` trả lời khi tập ẩn danh có đúng một hồ sơ.
 

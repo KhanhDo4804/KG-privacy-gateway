@@ -1,7 +1,6 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
 
 from risk_engine.full_mask_auditoring import (
     SCHEMA, SEED, WORKING_RELEASE, audit_release, digest, folder, generalize, read_working, write_json,
@@ -64,37 +63,6 @@ class FullMaskAuditTests(unittest.TestCase):
         self.assertEqual(cell["methods"]["common_neighbors"]["sensitive_facts_disclosed"], 1)
         self.assertEqual(rows[0]["profile"], "PUB_1")
         self.assertEqual({anchor["relation"] for anchor in rows[0]["shared_anchors"]}, {"has_skill", "works_on_project"})
-
-
-class FullMaskRouteTests(unittest.TestCase):
-    def setUp(self):
-        from fastapi.testclient import TestClient
-
-        from audit_demo.app import create_app
-        from audit_demo.service import AuditService
-
-        workspace = TemporaryDirectory()
-        self.addCleanup(workspace.cleanup)
-        self.app = create_app(AuditService(Path(workspace.name)))
-        self.client = TestClient(self.app)
-        self.addCleanup(self.client.close)
-        self.auditor = {"X-Mach-Role": "auditor"}
-
-    def test_routes_need_the_offline_presentation(self):
-        self.assertEqual(self.client.get("/api/full-mask/auditoring/state", headers=self.auditor).status_code, 403)
-        self.assertEqual(self.client.post("/api/full-mask/auditoring", headers=self.auditor).status_code, 403)
-
-    def test_fix_builds_the_generalized_release_in_the_evaluator(self):
-        self.app.state.offline_auditoring = True
-        state = {"fixed": True, "changes": {"generalize": {"changed": 2}}}
-        with patch("audit_demo.full_mask_auditoring.run_worker") as worker, \
-                patch("audit_demo.full_mask_auditoring.current_fix", return_value=state):
-            response = self.client.post("/api/full-mask/auditoring/fix", headers=self.auditor)
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.headers["cache-control"], "no-store")
-        self.assertEqual(response.json(), state)
-        self.assertEqual(worker.call_args.args[1:], ("fix",))
-        self.assertEqual(self.client.get("/api/full-mask/auditoring/state", headers={"X-Mach-Role": "partner"}).status_code, 403)
 
 
 if __name__ == "__main__":
