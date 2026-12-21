@@ -3,7 +3,7 @@
 Ngày 03/12/2026. Đã triển khai sửa nhãn, tổng quát hóa, tách khóa thực thể và
 lược bỏ anchor hiếm. Cả bốn biện pháp có kiểm thử áp dụng trên đồ thị nhỏ.
 Ca chạy từ đầu đến cuối dùng **sửa nhãn gán nhầm**, seed 4242, x = 15%, e = `mid`,
-k = 2. Xem [báo cáo HTML của ca](superseded_x_model/company_mitigation.html).
+k = 2. Báo cáo HTML của ca đã bỏ ngày 21/12/2026, còn trong lịch sử git (commit `afc36b2`).
 
 | Chỉ số cho 600 subject | Trước | Sau |
 | --- | ---: | ---: |

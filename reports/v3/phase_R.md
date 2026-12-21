@@ -69,6 +69,7 @@ Bảng so sánh trước và sau trên cùng R(L3) và P(mid). Sau khi sửa, `q
 - Kiểm thử LLM dùng mock. Không có kết quả LLM thật nào mới.
 
 **R6 — Kết quả cũ.** Lưới, báo cáo và cache theo trục x đã chuyển vào `reports/v3/superseded_x_model/` và `data/superseded_x_model/`, kèm README một dòng. Không xóa tệp nào.
+Hai thư mục này đã bỏ khi dọn repo ngày 21/12/2026; phần trong `reports/` còn trong lịch sử git (commit `afc36b2`).
 
 ## R8 — Nguồn rủi ro và đề xuất cách vá
 

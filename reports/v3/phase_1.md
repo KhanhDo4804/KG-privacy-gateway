@@ -31,7 +31,8 @@ tỉnh và 272 xã, phường hư cấu. [Nghị quyết 202/2025/QH15](https://
   Neo4j dùng key riêng cho từng seed, mức x, mức e và hash manifest. Nạp lại
   seed 4242 tái sử dụng phiên bản đã nạp.
 - Gỡ hai profile cũ khỏi CLI và ứng dụng. Đối chiếu 19 tệp CSV gốc với bản
-  sao Phase 0 rồi chuyển chúng vào `data/archive/company_rag_v2_20261203/`.
+  sao Phase 0 rồi chuyển chúng vào `data/archive/company_rag_v2_20261203/`
+  (thư mục này đã bỏ khi dọn repo ngày 21/12/2026).
   Các bảng cũ trong `datn_demo` được giữ làm dữ liệu lịch sử.
 - Python có **72 bài đạt**, 1 bài bỏ qua vì thiếu gói ca minh họa FB15k. Bật
   `STORAGE_INTEGRATION=1` khi chạy. Frontend **25/25 đạt**, TypeScript và Vite
