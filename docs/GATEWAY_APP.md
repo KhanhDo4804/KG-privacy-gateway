@@ -110,6 +110,9 @@ cột "Nguyên nhân" trong bảng mã.
 - `/admin` Dashboard: các lần kiểm định của mọi người, ô số, ngoại lệ chờ duyệt, nhật ký.
 - `/admin/run` Chi tiết kiểm định: mã `ANO_` bị nối đúng; bấm một mã → đồ thị bằng chứng ba cột
   (`ANO_` · giá trị chung · ứng viên top-5) và bảng điểm 9 phương pháp.
+  - Mỗi giá trị chung ghi số node tên và số mã `ANO_` gắn với nó. Đồ thị hiện thêm tối đa 2 ứng viên khác và 2 mã `ANO_` khác cho mỗi giá trị
+    (tổng tối đa 8 và 6), để thấy một giá trị riêng lẻ có nhiều người cùng mang. Ứng viên khác lấy theo điểm của phương pháp mạnh nhất,
+    không bao giờ là ứng viên đúng. Rê chuột vào một node để làm nổi các cạnh của nó.
   - Bảng hiện người được từng phương pháp dự đoán và kết quả đúng hay sai khi mở chi tiết mã. Nút **Hiện đáp án trên đồ thị** đánh dấu ứng viên đúng trên đồ thị.
   - Ứng viên trong công ty hiện họ tên theo corpus và mã NV. Chi tiết bằng chứng chỉ dành cho quản trị viên.
     Mỗi lần xem ghi một dòng nhật ký. Phản hồi dùng `Cache-Control: no-store`.

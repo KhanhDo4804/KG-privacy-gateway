@@ -234,8 +234,12 @@ export interface LogEntry {
 }
 export interface LogPage { total: number; offset: number; limit: number; items: LogEntry[] }
 
-export interface EvidenceValue { id: string; type: string; degree: number; relations: string[] }
+// `named`, `masked`: số node tên và số mã ANO_ gắn với giá trị (không phải số người).
+export interface EvidenceValue { id: string; type: string; degree: number; relations: string[]; named?: number; masked?: number }
 export interface EvidenceCandidate { label: string; score: number; rank: number | null; in_top: boolean; truth: boolean; links: number[] }
+// Vài ứng viên khác và mã ẩn danh khác cùng mang các giá trị chung; không bao giờ là ứng viên đúng.
+export interface EvidenceOther { label: string; score: number; rank: number | null; links: number[] }
+export interface EvidenceKey { id: string; links: number[] }
 export interface PersonMethodRow {
   method: string; family: "structural" | "control"; hit: boolean; prediction: string | null; population: number | null;
   top1: string | null; score: number | null; margin: number | null; ties: number | null;
@@ -245,7 +249,7 @@ export interface PersonDetail {
   run_id: string; kind: Kind; stage: "audit" | "fix"; target: string; strongest: string; exposed: boolean; candidates: number;
   graph: {
     target: string; sensitive: { relation: string; value: string }[]; values: EvidenceValue[]; more_values: number;
-    own_values: number; candidates: EvidenceCandidate[];
+    own_values: number; candidates: EvidenceCandidate[]; other_candidates?: EvidenceOther[]; other_keys?: EvidenceKey[];
   };
   methods: PersonMethodRow[]; note: string;
 }

@@ -56,9 +56,11 @@ const PERSON: PersonDetail = {
   run_id: RUN_ID, kind: "nhay_cam", stage: "audit", target: "ANO_00022", strongest: "ppr_pagerank", exposed: true, candidates: 600,
   note: "Điểm và độ chênh không phải xác suất.",
   graph: { target: "ANO_00022", sensitive: [{ relation: "salary_band", value: "SALARY_BAND_03" }], more_values: 0, own_values: 3,
-    values: [{ id: "PROJ_34", type: "project", degree: 37, relations: ["works_on_project"] }],
+    values: [{ id: "PROJ_34", type: "project", degree: 37, relations: ["works_on_project"], named: 25, masked: 11 }],
     candidates: [{ label: CANDIDATE, score: 0.0017, rank: 1, in_top: true, truth: true, links: [0] },
-      { label: "Trần Minh Bình (NV0320)", score: 0.0013, rank: 2, in_top: true, truth: false, links: [0] }] },
+      { label: "Trần Minh Bình (NV0320)", score: 0.0013, rank: 2, in_top: true, truth: false, links: [0] }],
+    other_candidates: [{ label: "Lê Diệu Trâm (NV0083)", score: 0.0011, rank: 8, links: [0] }],
+    other_keys: [{ id: "ANO_00226", links: [0] }] },
   methods: [structural("common_neighbors", false), structural("ppr_pagerank", true),
     { method: "random_global", family: "control", hit: false, prediction: "Lê Minh Chi (NV0400)", population: 600, top1: null, score: null, margin: null, ties: null, truth: null }],
 };
@@ -214,6 +216,7 @@ describe("Cổng admin nối API", () => {
     fireEvent.click(screen.getByRole("button", { name: "Hiện đáp án trên đồ thị" }));
     expect(screen.getByTestId("evidence").textContent).toContain(`${CANDIDATE}✓`);
     expect(elements(PERSON, true).find((element) => element.data.id === "c0")?.data.label).toContain(CANDIDATE);
+    expect(screen.getByText(/Hiện thêm 1 ứng viên khác và 1 mã ẩn danh khác/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Sau Fix" }));
     expect(screen.queryByTestId("evidence")).toBeNull();
@@ -229,5 +232,29 @@ describe("Cổng admin nối API", () => {
     expect(screen.getByRole("button", { name: "Mới hơn" })).toHaveProperty("disabled", true);
     fireEvent.click(screen.getByRole("button", { name: "Cũ hơn" }));
     await waitFor(() => expect(calls).toContain("/api/gateway/admin/log?offset=50&limit=50"));
+  });
+});
+
+describe("Đồ thị bằng chứng", () => {
+  const classesOf = (detail: PersonDetail, reveal: boolean, id: string) =>
+    elements(detail, reveal).find((element) => element.data.id === id)?.classes;
+
+  it("vẽ thêm ứng viên khác và mã ẩn danh khác nối với giá trị chung", () => {
+    const shown = elements(PERSON, false);
+    expect(shown.find((element) => element.data.id === "o0")?.data.label).toContain("Lê Diệu Trâm (NV0083)\nhạng 8");
+    expect(shown.find((element) => element.data.id === "k0")?.data.label).toBe("ANO_00226");
+    expect(shown.some((element) => element.data.source === "k0" && element.data.target === "v0")).toBe(true);
+    expect(shown.some((element) => element.data.source === "v0" && element.data.target === "o0")).toBe(true);
+    expect(shown.find((element) => element.data.id === "v0")?.data.label).toBe("Dự án · PROJ_34\n25 node tên · 11 mã ẩn danh");
+  });
+
+  it("ứng viên đúng ngoài top-5 trông như ứng viên khác cho tới khi hiện đáp án", () => {
+    const outside: PersonDetail = { ...PERSON, graph: { ...PERSON.graph, candidates: [
+      ...PERSON.graph.candidates.map((cand) => ({ ...cand, truth: false })),
+      { label: "Phạm Thu Hà (NV0101)", score: 0.0009, rank: 12, in_top: false, truth: true, links: [0] },
+    ] } };
+    expect(classesOf(outside, false, "c2")).toBe(classesOf(outside, false, "o0"));
+    expect(elements(outside, false).find((element) => element.data.id === "c2")?.data.label).not.toContain("✓");
+    expect(classesOf(outside, true, "c2")).toContain("truth");
   });
 });

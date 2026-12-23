@@ -139,6 +139,19 @@ class AdminRuns(unittest.TestCase):
             self.assertEqual(strongest["truth"]["rank"], 1)
             self.assertTrue(body["graph"]["values"])
             self.assertTrue(all(0 <= link < len(body["graph"]["values"]) for c in body["graph"]["candidates"] for link in c["links"]))
+            # Ngữ cảnh: vài ứng viên khác và mã ẩn danh khác cùng giá trị, không bao giờ là người đúng hay mã đang xem.
+            graph = body["graph"]
+            others, keys = graph["other_candidates"], graph["other_keys"]
+            self.assertTrue(others and keys)
+            self.assertLessEqual((len(others), len(keys)), (8, 6))
+            shown = {c["label"] for c in graph["candidates"]}
+            self.assertFalse({o["label"] for o in others} & (shown | {first["label"]}))
+            self.assertTrue(all(o["rank"] is None or o["rank"] > 5 for o in others))
+            self.assertTrue(all(re.fullmatch(r"ANO_\d{5}", k["id"]) and k["id"] != target for k in keys))
+            for node in (*others, *keys):
+                self.assertTrue(node["links"])
+                self.assertTrue(all(0 <= link < len(graph["values"]) for link in node["links"]))
+            self.assertTrue(all(v["named"] + v["masked"] <= v["degree"] for v in graph["values"]))
             self.assertIsNone(re.search(r"PUB_|SRC_", response.text))
 
     def test_person_after_fix_and_unknown_keys(self):

@@ -235,6 +235,11 @@ function RunView({ id }: { id: string }) {
                     <span className="gw-muted" style={{ fontSize: 14 }}>
                       {detail.graph.values.length} giá trị chung với ứng viên{detail.graph.more_values ? ` (còn ${detail.graph.more_values} giá trị khác)` : ""} · {detail.graph.sensitive.length} fact nhạy cảm · {num(detail.candidates)} ứng viên
                     </span>
+                    {(detail.graph.other_candidates?.length || detail.graph.other_keys?.length) ? (
+                      <span className="gw-small">
+                        Hiện thêm {detail.graph.other_candidates?.length ?? 0} ứng viên khác và {detail.graph.other_keys?.length ?? 0} mã ẩn danh khác cùng mang các giá trị này, để so sánh.
+                      </span>
+                    ) : null}
                   </div>
                   <button type="button" className="gw-btn" style={{ height: 42, fontSize: 14, background: reveal ? "#475569" : undefined }} onClick={() => setReveal(!reveal)}>
                     {reveal ? "Ẩn đáp án trên đồ thị" : "Hiện đáp án trên đồ thị"}
@@ -242,23 +247,26 @@ function RunView({ id }: { id: string }) {
                   <button type="button" className="gw-btn-sec" style={{ height: 42, fontSize: 14 }} onClick={() => exportPng.current?.()}>Tải ảnh đồ thị</button>
                 </div>
                 <div className="gw-graph-box">
-                  <div className="gw-row gw-small" style={{ fontWeight: 600, justifyContent: "space-between", marginBottom: 4 }}>
-                    <span>Bản phát hành</span><span>Giá trị chung</span><span>Ứng viên · top-5 {methodName(detail.strongest)}</span>
+                  <div className="gw-small" style={{ fontWeight: 600, marginBottom: 4 }}>
+                    Xếp hạng ứng viên theo {methodName(detail.strongest)}
                   </div>
                   <EvidenceGraph detail={detail} reveal={reveal} onExportReady={onExportReady} />
                   <div className="gw-legend" style={{ marginTop: 8 }}>
-                    <span><i style={{ background: "#EDE9FE", borderColor: "#7C3AED" }} />Mã ẩn danh</span>
-                    <span><i style={{ background: "#FEE2E2", borderColor: "#DC2626" }} />Fact nhạy cảm</span>
-                    <span><i style={{ background: "#F1F5F9", borderColor: "#94A3B8" }} />Giá trị chung</span>
+                    <span><i style={{ background: "#6D28D9", borderColor: "#4C1D95" }} />Mã đang xem</span>
+                    <span><i style={{ background: "#FAF5FF", borderColor: "#DDD6FE" }} />Mã ẩn danh khác</span>
+                    <span><i style={{ background: "#FEF2F2", borderColor: "#F87171" }} />Fact nhạy cảm</span>
+                    <span><i style={{ background: "#FFFFFF", borderColor: "#94A3B8" }} />Giá trị chung</span>
                     {run.kind === "nhay_cam"
                       ? <span><i style={{ width: 22, height: 0, border: "none", borderTop: "2.5px dashed #EA580C", borderRadius: 0 }} />Fact thường nằm trên ANO_</span>
                       : <span><i style={{ width: 22, height: 0, border: "none", borderTop: "2px solid #7C3AED", borderRadius: 0 }} />Giá trị trong bản phát hành</span>}
-                    <span><i style={{ background: "#FFFFFF", borderColor: "#94A3B8", borderStyle: "dashed" }} />Ngoài top-5</span>
+                    <span><i style={{ background: "#FFFFFF", borderColor: "#64748B" }} />Ứng viên top-5</span>
+                    <span><i style={{ background: "#FFFFFF", borderColor: "#E2E8F0" }} />Ứng viên khác</span>
                     <span><i style={{ background: "#CCFBF1", borderColor: "#0F766E" }} />Đúng người (khi hiện đáp án)</span>
                   </div>
                 </div>
                 <span className="gw-small" style={{ fontSize: 12 }}>
-                  Ứng viên trong công ty hiện họ tên và mã nhân viên. Cuộn để phóng to, kéo để di chuyển.
+                  Ứng viên trong công ty hiện họ tên và mã nhân viên. Mỗi giá trị chung ghi số node tên và số mã ẩn danh gắn với nó;
+                  đồ thị chỉ hiện vài node trong số đó. Rê chuột vào một node để làm nổi các cạnh của nó, cuộn để phóng to, kéo để di chuyển.
                 </span>
               </div>
             </>

@@ -24,6 +24,11 @@ from .scoring import build_structures, predict_subject
 TOP = 5
 MAX_VALUES = 12
 RANDOM = ("random_global", "random_2hop")
+# Context drawn next to each shared value: a few other candidates and other `ANO_` keys that carry the same value,
+# so the graph shows that a value alone is shared by many people.
+CONTEXT_PER_VALUE = 2
+MAX_OTHER_CANDIDATES = 8
+MAX_OTHER_KEYS = 6
 
 
 @dataclass
@@ -103,15 +108,47 @@ class PeopleIndex:
                 "rank": position + 1 if candidate in shown else truth["rank"],
                 "in_top": candidate in shown, "truth": candidate in gold,
                 "links": sorted(index[value] for value in linked if candidate in linked[value] and value in index)})
+        people = set(pool)
+        others, keys = self._context(target, kept, set(shown + outside) | gold, people, scores)
+        links = lambda node: sorted(index[value] for value in neighbors.get(node, set()) if value in index)
         return {
             "target": target,
             "sensitive": [{"relation": relation, "value": value} for relation, value in self.sensitive.get(target, [])],
             "values": [{"id": value, "type": self.node_type.get(value, ""), "degree": degree.get(value, 0),
-                        "relations": self.relations.get((target, value), [])} for value in kept],
+                        "relations": self.relations.get((target, value), []),
+                        "named": sum(node in people for node in neighbors.get(value, set())),
+                        "masked": sum(node in self.gold for node in neighbors.get(value, set()))} for value in kept],
             "more_values": len(values) - len(kept),
             "own_values": len(own - sensitive_values),
             "candidates": candidates,
+            "other_candidates": [{"label": self.label(candidate), "score": scores.get(candidate, 0.0),
+                                  "rank": self._rank(scores, candidate), "links": links(candidate)} for candidate in others],
+            "other_keys": [{"id": key, "links": links(key)} for key in keys],
         }
+
+    def _context(self, target: str, kept: list[str], drawn: set[str], people: set[str],
+                 scores: dict) -> tuple[list[str], list[str]]:
+        """Per shared value, up to two other candidates (closest scores first) and two other `ANO_` keys.
+
+        The correct candidate is never added here, so the extra nodes say nothing about the answer."""
+        neighbors = self.structures["neighbors"]
+        shared = set(kept)
+        others: list[str] = []
+        keys: list[str] = []
+        for value in kept:
+            around = neighbors.get(value, set())
+            named = sorted((node for node in around if node in people and node not in drawn and node not in others),
+                           key=lambda node: (-scores.get(node, 0.0), node))
+            others += named[:max(0, min(CONTEXT_PER_VALUE, MAX_OTHER_CANDIDATES - len(others)))]
+            masked = sorted((node for node in around if node in self.gold and node != target and node not in keys),
+                            key=lambda node: (-len(neighbors.get(node, set()) & shared), node))
+            keys += masked[:max(0, min(CONTEXT_PER_VALUE, MAX_OTHER_KEYS - len(keys)))]
+        return others, keys
+
+    @staticmethod
+    def _rank(scores: dict, candidate: str) -> int | None:
+        own = scores.get(candidate, 0.0)
+        return 1 + sum(value > own for value in scores.values()) if own > 0 else None
 
 
 def _relations(triples, targets) -> dict[tuple[str, str], list[str]]:

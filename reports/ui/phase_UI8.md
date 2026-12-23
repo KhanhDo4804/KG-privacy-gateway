@@ -518,6 +518,10 @@ trả cho người gửi file kiểm định được mô tả trong `AGENTS.md`
 - Nội dung:
   - đồ thị: mã `ANO_`, fact nhạy cảm của mã đó, tối đa 12 giá trị chung với các ứng viên được hiện, top-5 của phương pháp
     mạnh nhất kèm điểm và hạng, đánh dấu ứng viên đúng; nếu ứng viên đúng ngoài top-5 thì thêm vào kèm hạng thật;
+  - ngữ cảnh (thêm ngày 23/12/2026): mỗi giá trị chung có số node tên (`named`) và số mã `ANO_` (`masked`) gắn với nó;
+    `other_candidates` gồm tối đa 2 ứng viên khác mỗi giá trị (tổng 8, điểm cao trước, kèm hạng), `other_keys` gồm tối đa 2 mã `ANO_`
+    khác mỗi giá trị (tổng 6). Ứng viên đúng không bao giờ nằm trong ngữ cảnh. Trên đồ thị, ứng viên đúng ngoài top-5 xếp chung nhóm
+    "Ứng viên khác" và chỉ khác màu khi bấm hiện đáp án;
   - bảng 9 phương pháp: ứng viên top-1 (hoặc hòa điểm và số ứng viên hòa), điểm, độ chênh với top-2, hạng của ứng viên đúng
     (1 + số ứng viên điểm cao hơn, kèm số hòa), đúng hay sai. Hai phương pháp ngẫu nhiên hiện cỡ quần thể bốc thăm.
 - Kiểm tra khớp: với mọi mã trong danh sách bị lộ của cả hai bộ demo, top-1 của phương pháp mạnh nhất là đúng người
