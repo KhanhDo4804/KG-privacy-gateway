@@ -122,7 +122,8 @@ cột "Nguyên nhân" trong bảng mã.
 - `/admin/log` Nhật ký: đăng nhập, kiểm định, Fix, xuất file, admin xem chi tiết người, đổi chính sách, gửi và duyệt
   ngoại lệ. Nhật ký được ghi thêm vào `gateway.audit_events` hoặc `data/private/gateway_log.jsonl` khi chạy bằng file.
 - `/admin/policy` Chính sách: ngưỡng, cách Fix (chỉ đọc, đúng quy tắc của code), bảng loại quan hệ (sửa được `loai` và
-  chỉ sửa được `loai`; `nguoi_ngoai_biet`, kiểu node và chiều xuôi chỉ xem). Quan hệ mới vào bảng khi duyệt yêu cầu bổ sung và có nhãn "Mới ở phiên bản N". Mỗi lần lưu tăng phiên bản và ghi nhật ký cũ → mới. Lần kiểm định
+  chỉ sửa được `loai`; `nguoi_ngoai_biet`, kiểu node và chiều xuôi chỉ xem). Từ 23/12/2026 chỉ có **một bảng** dùng chung cho
+  dữ liệu chỉ che nhạy cảm và dữ liệu che hết, không còn tab theo loại dữ liệu. Quan hệ mới vào bảng khi duyệt yêu cầu bổ sung và có nhãn "Mới ở phiên bản N". Mỗi lần lưu tăng phiên bản và ghi nhật ký cũ → mới. Lần kiểm định
   lưu phiên bản đã dùng; chính sách đổi thì phải kiểm định lại mới Fix được.
   - `nguoi_ngoai_biet` là siêu dữ liệu chỉ đọc trong bảng chính sách.
 
@@ -151,7 +152,9 @@ cột "Nguyên nhân" trong bảng mã.
   - **Tạo miền mới:** LLM soạn toàn bộ. Nhãn cùng tên ở miền khác chỉ để tham khảo, đề xuất khác thì có cờ "Khác miền".
   - Trùng đúng một miền thì Gateway soạn trước theo hướng bổ sung; trùng nhiều miền thì chờ admin chọn. Gateway không tự quyết theo ngưỡng.
   - Nhân viên chỉ thấy trạng thái. Bộ demo: `data_demo/nhan_su_them_truong`, kịch bản ở `reports/ui/phase_LP.md`.
-- Miền Nhân sự (`nhan_su`) vẫn dùng `data/private/gateway_policy/{nhay_cam,che_het}/quan_he.csv`. Chính sách miền khác
+- Miền Nhân sự (`nhan_su`) dùng một bảng `data/private/gateway_policy/quan_he.csv` cho cả hai loại dữ liệu (từ 23/12/2026).
+  Trước đó mỗi loại một file `{nhay_cam,che_het}/quan_he.csv`. Khi khởi động, máy chủ gộp hai file cũ một lần thành bảng chung,
+  tăng phiên bản và ghi nhật ký; hai file cũ để nguyên, không dùng nữa. Chính sách miền khác
   có phiên bản riêng ở `data/private/gateway_policy/domains/<mien>/<phien_ban>.json`. Hồ sơ kiểm định lưu miền,
   phiên bản và bản chính sách đã dùng. Yêu cầu lưu cùng hồ sơ, trong PostgreSQL khi có DSN hoặc `run.json` khi chạy bằng file.
 - Miền mới có bản chỉ che nhạy cảm. Cổng kiểm tra 0 vi phạm luật một node trung gian, 0 cờ G, giữ ít nhất 85% fact thường

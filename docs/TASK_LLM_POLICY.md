@@ -96,6 +96,8 @@ vào báo cáo: tham số nào được nhận, `served_model`, `finish_reason`,
 ## 6. Lưu chính sách theo miền
 
 - Hiện tại: `data/private/gateway_policy/{nhay_cam,che_het}/quan_he.csv` và `policy.json`, một miền duy nhất.
+  (Cập nhật 23/12/2026, theo yêu cầu người dùng: miền Nhân sự gộp thành một bảng `gateway_policy/quan_he.csv` cho cả hai loại
+  dữ liệu. Xem `docs/GATEWAY_APP.md` mục 5.)
 - Thêm tầng miền: miền Nhân sự hiện có giữ nguyên hành vi, tên miền `nhan_su`. Chuyển cấu trúc phải tương thích ngược hoặc có
   lệnh chuyển; không làm đổi số liệu của các lần kiểm định cũ. Hỏi người dùng nếu phải đổi đường dẫn file đang dùng.
 - Mỗi lần kiểm định lưu thêm `mien` bên cạnh phiên bản chính sách đã dùng.

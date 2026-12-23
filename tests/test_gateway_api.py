@@ -86,7 +86,7 @@ class FullMaskFix(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
-        policy = root / "data/private/gateway_policy/che_het"
+        policy = root / "data/private/gateway_policy"
         policy.mkdir(parents=True)
         shutil.copyfile(Path(gateway_audit.__file__).with_name("full_mask_relations.csv"), policy / "quan_he.csv")
         self.client = app_for(root, seed=789123)
@@ -504,7 +504,7 @@ class Audit(unittest.TestCase):
             response = upload(self.client, "nhay_cam", {**files, "quan_he.csv": content}, send_policy=True)
             self.assertEqual(response.status_code, 422)
             self.assertIn("chính sách quan hệ hiện hành", response.json()["detail"])
-        approved = (self.root / "data" / "private" / "gateway_policy" / "nhay_cam" / "quan_he.csv").read_bytes()
+        approved = (self.root / "data" / "private" / "gateway_policy" / "quan_he.csv").read_bytes()
         stored = self.root / "data" / "private" / "gateway_runs" / self.audits["nhay_cam"].json()["run_id"] / "input"
         self.assertEqual(sorted(path.name for path in stored.iterdir()),
                          ["anh_xa.tsv", "ban_nhap.tsv", "kg_goc.tsv", "quan_he.csv"])

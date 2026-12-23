@@ -315,6 +315,27 @@ def parse_relations(content: bytes) -> dict[str, dict]:
     return relations
 
 
+def relations_csv(rows) -> bytes:
+    """Same layout as the exporter: header, one row per relation, `\\n` line ends."""
+    lines = [",".join(HEADER)] + [",".join(row[column] for column in HEADER) for row in rows]
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+def merge_relations(*tables: bytes) -> tuple[bytes, list[str]]:
+    """One relation table from several: each relation once, sorted by name. Where tables disagree on a relation the
+    first table wins; the second value is the names that disagreed. The result is checked like any `quan_he.csv`."""
+    rows: dict[str, dict] = {}
+    conflicts = []
+    for content in tables:
+        for name, row in parse_relations(content.replace(b"\r\n", b"\n")).items():
+            if name in rows and rows[name] != row:
+                conflicts.append(name)
+            rows.setdefault(name, row)
+    content = relations_csv(rows[name] for name in sorted(rows))
+    parse_relations(content)
+    return content, sorted(set(conflicts))
+
+
 def parse_mapping(content: bytes) -> dict[str, str]:
     mapping = {}
     for number, line in enumerate(_lines(content, "anh_xa.tsv"), 1):

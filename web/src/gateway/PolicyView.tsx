@@ -19,7 +19,7 @@ export default function PolicyView({ id, kind, onClose }: { id: string; kind: Ki
     return () => { live = false; };
   }, []);
 
-  const rows = policy?.relations[kind] ?? [];
+  const rows = policy?.relations ?? [];
   const ordinary = rows.filter((row) => row.loai === "thuong" && !row.chieu_xuoi);
   const sensitive = rows.filter((row) => row.loai === "nhay_cam");
   const fullyMasked = kind === "che_het";
@@ -41,7 +41,7 @@ export default function PolicyView({ id, kind, onClose }: { id: string; kind: Ki
 
       {policy && (
         <>
-          <p className="gw-muted">Đang xem quy tắc cho <strong>{KIND_TEXT[kind]}</strong>.</p>
+          <p className="gw-muted">Một chính sách dùng chung cho cả hai loại dữ liệu. Phần dưới là cách Gateway xử lý <strong>{KIND_TEXT[kind].toLowerCase()}</strong>.</p>
 
           {fullyMasked ? (
             <section className="gw-card gw-policy-section">
@@ -86,7 +86,7 @@ export default function PolicyView({ id, kind, onClose }: { id: string; kind: Ki
                 </section>
               )}
               <div>
-                <a className="gw-btn-sec gw-btn-sm" href={policyCsvUrl(kind)} download="quan_he.csv">Tải bảng chính sách</a>
+                <a className="gw-btn-sec gw-btn-sm" href={policyCsvUrl()} download="quan_he.csv">Tải bảng chính sách</a>
               </div>
             </div>
           </details>

@@ -1,27 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  ApiError, adminPolicy, domainPolicy, policyCsvUrl, savePolicy, type AdminPolicy as PolicyData, type DomainPolicy, type Kind, type PolicyChange,
+  ApiError, adminPolicy, domainPolicy, policyCsvUrl, savePolicy, type AdminPolicy as PolicyData, type DomainPolicy, type PolicyChange,
   type PolicyRelation, type RelationEdit,
 } from "./api";
 import AdminLayout from "./AdminLayout";
-import { KIND_LABEL, LOAI_TEXT, domainName, shortTime } from "./adminFormat";
+import { LOAI_TEXT, domainName, shortTime } from "./adminFormat";
 import { GENERALIZE_TO, relationLabel } from "./data";
 import { twoKeyGate } from "./gates";
 
-const KINDS: Kind[] = ["nhay_cam", "che_het"];
-type Draft = Record<Kind, Record<string, Pick<PolicyRelation, "loai">>>;
+// Một chính sách dùng chung cho cả hai loại dữ liệu (chỉ che nhạy cảm và che hết).
+type Draft = Record<string, Pick<PolicyRelation, "loai">>;
 
 function draftOf(policy: PolicyData): Draft {
-  const draft = {} as Draft;
-  for (const kind of KINDS) {
-    draft[kind] = Object.fromEntries(policy.relations[kind].map((row) => [row.quan_he, { loai: row.loai }]));
-  }
-  return draft;
+  return Object.fromEntries(policy.relations.map((row) => [row.quan_he, { loai: row.loai }]));
 }
 
 /** Quan hệ chiều ngược luôn cùng loại với chiều xuôi; máy chủ cũng áp quy tắc này. */
-function loaiOf(draft: Draft, kind: Kind, row: PolicyRelation): string {
-  return row.chieu_xuoi ? draft[kind][row.chieu_xuoi]?.loai ?? row.loai : draft[kind][row.quan_he].loai;
+function loaiOf(draft: Draft, row: PolicyRelation): string {
+  return row.chieu_xuoi ? draft[row.chieu_xuoi]?.loai ?? row.loai : draft[row.quan_he].loai;
 }
 
 const AddedChip = ({ version }: { version: number | undefined }) =>
@@ -66,7 +62,7 @@ function DomainPage({ mien }: { mien: string }) {
                 <th scope="col">Quan hệ</th><th scope="col">Loại</th><th scope="col">Kiểu đầu</th><th scope="col">Kiểu đuôi</th><th scope="col">Chiều xuôi</th>
               </tr></thead>
               <tbody>
-                {policy.relations.nhay_cam.map((row) => (
+                {policy.relations.map((row) => (
                   <tr key={row.quan_he}>
                     <th scope="row"><span className="gw-mono">{row.quan_he}</span> <AddedChip version={policy.added?.[row.quan_he]} /></th>
                     <td><span className={`gw-chip ${row.loai === "nhay_cam" ? "bad" : "neutral"}`}>{LOAI_TEXT[row.loai]}</span></td>
@@ -91,7 +87,6 @@ export default function AdminPolicy() {
 function HrPolicy() {
   const [policy, setPolicy] = useState<PolicyData | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [kind, setKind] = useState<Kind>("nhay_cam");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState<PolicyChange[] | null>(null);
@@ -103,18 +98,14 @@ function HrPolicy() {
   useEffect(() => { load().catch((failure: Error) => setError(failure.message)); }, []);
 
   const pending = useMemo(() => {
-    if (!policy || !draft) return { edits: {} as Partial<Record<Kind, RelationEdit[]>>, texts: [] as string[] };
-    const edits: Partial<Record<Kind, RelationEdit[]>> = {};
+    if (!policy || !draft) return { edits: [] as RelationEdit[], texts: [] as string[] };
+    const edits: RelationEdit[] = [];
     const texts: string[] = [];
-    for (const k of KINDS) {
-      for (const row of policy.relations[k]) {
-        const now = draft[k][row.quan_he];
-        const edit: RelationEdit = { quan_he: row.quan_he };
-        if (!row.chieu_xuoi && now.loai !== row.loai) {
-          edit.loai = now.loai;
-          texts.push(`${KIND_LABEL[k]} · ${row.quan_he} · loại: ${LOAI_TEXT[row.loai]} → ${LOAI_TEXT[now.loai]}`);
-        }
-        if (Object.keys(edit).length > 1) (edits[k] ??= []).push(edit);
+    for (const row of policy.relations) {
+      const now = draft[row.quan_he];
+      if (!row.chieu_xuoi && now.loai !== row.loai) {
+        edits.push({ quan_he: row.quan_he, loai: now.loai });
+        texts.push(`${row.quan_he} · loại: ${LOAI_TEXT[row.loai]} → ${LOAI_TEXT[now.loai]}`);
       }
     }
     return { edits, texts };
@@ -123,7 +114,7 @@ function HrPolicy() {
   const setRelationType = (row: PolicyRelation, loai: string) => {
     const key = row.chieu_xuoi || row.quan_he;
     setSaved(null);
-    setDraft((current) => current && { ...current, [kind]: { ...current[kind], [key]: { loai } } });
+    setDraft((current) => current && { ...current, [key]: { loai: loai as PolicyRelation["loai"] } });
   };
   const save = async () => {
     if (!policy || pending.texts.length === 0) return;
@@ -150,13 +141,12 @@ function HrPolicy() {
     );
   }
 
-  const fullMask = kind === "che_het";
-  const rows = policy.relations[kind];
+  const rows = policy.relations;
   const groups = [
-    { loai: "thuong", title: "Quan hệ thường · giữ trên node có tên ở bản chỉ che nhạy cảm", color: "#115E59" },
+    { loai: "thuong", title: "Quan hệ thường · giữ trên node có tên", color: "#115E59" },
     { loai: "nhay_cam", title: "Quan hệ nhạy cảm · luôn nằm trên mã ANO_", color: "#991B1B" },
     { loai: "danh_muc", title: "Quan hệ danh mục · dùng để tổng quát hóa", color: "#475569" },
-  ].filter((group) => group.loai !== "danh_muc" || fullMask);
+  ];
 
   return (
     <AdminLayout current="/admin/policy">
@@ -168,7 +158,7 @@ function HrPolicy() {
           <span className="gw-small">Phiên bản v{policy.version}{policy.updated_at ? ` · cập nhật ${shortTime(policy.updated_at, true)}${policy.updated_by ? ` bởi ${policy.updated_by}` : ""}` : ""}</span>
         </div>
         <div className="gw-row" style={{ gap: 8 }}>
-          <a className="gw-btn-sec" style={{ height: 42, fontSize: 14 }} href={policyCsvUrl(kind)} download="quan_he.csv">Tải quan_he.csv ({KIND_LABEL[kind].toLowerCase()})</a>
+          <a className="gw-btn-sec" style={{ height: 42, fontSize: 14 }} href={policyCsvUrl()} download="quan_he.csv">Tải quan_he.csv</a>
           {(pending.texts.length > 0) && <button type="button" className="gw-btn-sec" style={{ height: 42, fontSize: 14 }} onClick={discard} disabled={busy}>Bỏ thay đổi</button>}
           <button type="button" className="gw-btn" style={{ height: 42, fontSize: 14 }} disabled={pending.texts.length === 0 || busy} onClick={save}>
             {busy ? "Đang lưu…" : `Lưu thành v${policy.version + 1}`}
@@ -190,40 +180,29 @@ function HrPolicy() {
         </div>
       )}
 
-      <div className="gw-row">
-        <div className="gw-seg" role="group" aria-label="Loại dữ liệu">
-          {KINDS.map((k) => <button key={k} type="button" aria-pressed={k === kind} onClick={() => setKind(k)}>{KIND_LABEL[k]}</button>)}
-        </div>
-      </div>
-      {!fullMask && (
-        <section className="gw-card">
-          <h2 className="gw-h2">Ngưỡng phát hành</h2>
-          <ul className="gw-muted" style={{ margin: 0, paddingLeft: 18, fontSize: 14 }}>
-            {twoKeyGate.conditions.map((condition) => <li key={condition}>{condition}</li>)}
-          </ul>
-        </section>
-      )}
+      <section className="gw-card">
+        <h2 className="gw-h2">Ngưỡng phát hành</h2>
+        <ul className="gw-muted" style={{ margin: 0, paddingLeft: 18, fontSize: 14 }}>
+          {twoKeyGate.conditions.map((condition) => <li key={condition}>{condition}</li>)}
+        </ul>
+        <span className="gw-small">Dữ liệu che hết không qua kiểm định: Gateway tạo bản chia sẻ trực tiếp theo cách Fix bên dưới.</span>
+      </section>
 
       <section className="gw-card" style={{ gap: 18 }}>
         <div className="gw-stack" style={{ gap: 2 }}>
           <h2 className="gw-h2">Loại quan hệ (quan_he.csv)</h2>
-          <span className="gw-small">Chọn loại cho từng quan hệ. Các quan hệ ghép cặp được cập nhật cùng nhau.</span>
+          <span className="gw-small">Một bảng dùng chung cho dữ liệu chỉ che nhạy cảm và dữ liệu che hết. Chọn loại cho từng quan hệ; các quan hệ ghép cặp được cập nhật cùng nhau.</span>
         </div>
         <details className="gw-policy-details">
           <summary className="gw-h2">Cách Fix</summary>
           <div className="gw-stack" style={{ gap: 8 }}>
-            {fullMask ? (
-              <>
-                <p><strong>Tổng quát hóa.</strong> {Object.entries(GENERALIZE_TO).map(([name, up]) => `${relationLabel(name)} → ${up.toLowerCase()}`).join(" · ")}</p>
-                <p><strong>Lọc giá trị hiếm.</strong> Khi nhân viên đính kèm KG công khai, Gateway bỏ các dòng thông tin thường có giá trị sau tổng quát hóa gắn với 1–2 hồ sơ trong file đó.</p>
-              </>
-            ) : (
-              <p>Gateway dùng bảng ánh xạ để chuyển thông tin thường gắn nhầm với mã ANO_ về hồ sơ có tên.</p>
-            )}
+            <p><strong>Dữ liệu chỉ che nhạy cảm.</strong> Gateway dùng bảng ánh xạ để chuyển thông tin thường gắn nhầm với mã ANO_ về hồ sơ có tên.</p>
+            <p><strong>Dữ liệu che hết · tổng quát hóa.</strong> {Object.entries(GENERALIZE_TO).map(([name, up]) => `${relationLabel(name)} → ${up.toLowerCase()}`).join(" · ")}</p>
+            <p><strong>Dữ liệu che hết · lọc giá trị hiếm.</strong> Khi nhân viên đính kèm KG công khai, Gateway bỏ các dòng thông tin thường có giá trị sau tổng quát hóa gắn với 1–2 hồ sơ trong file đó.</p>
           </div>
         </details>
         {groups.map((group) => {
-          const chosen = rows.filter((row) => loaiOf(draft, kind, row) === group.loai);
+          const chosen = rows.filter((row) => loaiOf(draft, row) === group.loai);
           return (
             <div key={group.loai} className="gw-stack" style={{ gap: 8 }}>
               <h3 className="gw-h3" style={{ color: group.color }}>{group.title} · {chosen.length}</h3>
@@ -237,9 +216,9 @@ function HrPolicy() {
                     <tbody>
                       {chosen.map((row) => (
                         <tr key={row.quan_he}>
-                          <th scope="row"><span className="gw-mono">{row.quan_he}</span> {!fullMask && <AddedChip version={policy.added?.[row.quan_he]} />}<br /><span className="gw-small">{relationLabel(row.quan_he)}</span></th>
+                          <th scope="row"><span className="gw-mono">{row.quan_he}</span> <AddedChip version={policy.added?.[row.quan_he]} /><br /><span className="gw-small">{relationLabel(row.quan_he)}</span></th>
                           <td>
-                            <select className="gw-select" aria-label={`Loại của ${row.quan_he}`} value={loaiOf(draft, kind, row)}
+                            <select className="gw-select" aria-label={`Loại của ${row.quan_he}`} value={loaiOf(draft, row)}
                               onChange={(event) => setRelationType(row, event.target.value)}>
                               {policy.editable.loai.map((value) => <option key={value} value={value}>{LOAI_TEXT[value] ?? value}</option>)}
                             </select>

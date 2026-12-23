@@ -212,7 +212,7 @@ describe("Cổng nhân viên nối API", () => {
       exposed: [], exposed_count: 0, exposed_people: [], seconds: 1 };
     serve({
       "/api/gateway/me": ok(ACCOUNT),
-      "/api/gateway/policy": ok({ version: 1, threshold: 0.09, threshold_max: 0.09, updated_at: null, updated_by: null, relations: { nhay_cam: [], che_het: [] } }),
+      "/api/gateway/policy": ok({ version: 1, threshold: 0.09, threshold_max: 0.09, updated_at: null, updated_by: null, relations: [] }),
       "/api/gateway/audit": ok(result),
       "/api/gateway/runs/run-name/fix": ok({ ...result, stage: "fix", steps: [] }),
     });
@@ -233,7 +233,7 @@ describe("Cổng nhân viên nối API", () => {
       note: "Chỉ gửi cho đối tác A" };
     const calls = serve({
       "/api/gateway/me": ok(ACCOUNT),
-      "/api/gateway/policy": ok({ version: 2, threshold: 0.05, threshold_max: 0.09, updated_at: null, updated_by: null, relations: { nhay_cam: [], che_het: [] } }),
+      "/api/gateway/policy": ok({ version: 2, threshold: 0.05, threshold_max: 0.09, updated_at: null, updated_by: null, relations: [] }),
       "/api/gateway/audit": ok(AUDIT),
       "/api/gateway/runs/run-two/fix": ok(FAILED_FIX),
       "/api/gateway/runs/run-two/exception": (init) => ({ status: 200, body: init?.method === "POST" ? pending : approved }),
@@ -496,7 +496,7 @@ describe("Cổng nhân viên nối API", () => {
   });
 
   const known = (nhay_cam: string[][], che_het: string[][] = []) => ok({ version: 1, threshold: 0.09, threshold_max: 0.09, updated_at: null,
-    updated_by: null, relations: { nhay_cam: [], che_het: [] }, known_relations: { nhay_cam, che_het } });
+    updated_by: null, relations: [], known_relations: { nhay_cam, che_het } });
   const drafting = { run_id: "req-1", kind: "nhay_cam", created_at: "2026-12-13T09:00:00Z", status: "dang_soan_nhap", reason: null,
     decided_at: null, mien: null, policy_version: null };
 
@@ -566,7 +566,7 @@ describe("Cổng nhân viên nối API", () => {
   it("hướng dẫn tải từng file và mở chính sách bằng nút riêng", async () => {
     serve({
       "/api/gateway/me": ok(ACCOUNT),
-      "/api/gateway/policy": ok({ version: 3, threshold: 0.09, threshold_max: 0.09, updated_at: null, updated_by: null, relations: { nhay_cam: [], che_het: [] } }),
+      "/api/gateway/policy": ok({ version: 3, threshold: 0.09, threshold_max: 0.09, updated_at: null, updated_by: null, relations: [] }),
       "/api/gateway/audit": () => ({ status: 422, body: {
         detail: "kg_goc.tsv có quan hệ không có trong chính sách quan hệ hiện hành của loại dữ liệu này (kiểm tra đã chọn đúng loại dữ liệu chưa): leads_project.",
         error: "format",

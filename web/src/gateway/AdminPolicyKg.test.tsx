@@ -8,13 +8,11 @@ import { installMemoryStorage } from "./testStorage";
 const ADMIN = { email: "admin", name: "Admin", dept: "Admin", role: "admin" };
 const row = (quan_he: string, loai: string, nguoi_ngoai_biet: string, kieu_dau = "employee", kieu_duoi = "value", chieu_xuoi = "") =>
   ({ quan_he, loai, nguoi_ngoai_biet, kieu_dau, kieu_duoi, chieu_xuoi });
-const RELATIONS = {
-  nhay_cam: [row("belongs_to_department", "thuong", "co", "employee", "department"),
-    row("department_has_member", "thuong", "khong", "department", "employee", "belongs_to_department"),
-    row("salary_band", "nhay_cam", "khong"), row("skill_in_group", "danh_muc", "khong", "skill", "skill_group")],
-  che_het: [row("has_skill", "thuong", "co", "employee", "skill"), row("salary_band", "nhay_cam", "khong"),
-    row("skill_in_group", "danh_muc", "khong", "skill", "skill_group")],
-};
+// Một bảng chung cho cả hai loại dữ liệu.
+const RELATIONS = [row("belongs_to_department", "thuong", "co", "employee", "department"),
+  row("department_has_member", "thuong", "khong", "department", "employee", "belongs_to_department"),
+  row("has_skill", "thuong", "co", "employee", "skill"), row("salary_band", "nhay_cam", "khong"),
+  row("skill_in_group", "danh_muc", "khong", "skill", "skill_group")];
 const POLICY = {
   version: 1, threshold: 0.09, threshold_max: 0.09, updated_at: "2026-12-12", updated_by: null,
   editable: { loai: ["thuong", "nhay_cam", "danh_muc"] }, relations: RELATIONS, history: [],
@@ -48,8 +46,8 @@ describe("Chính sách qua API", () => {
           saved = true;
           return { body: { ...POLICY, version: 2, threshold: 0.06, changes: [
             { field: "threshold", old: 0.09, new: 0.06, text: "Ngưỡng bản che hết 9,0% → 6,0%" },
-            { field: "relation", kind: "nhay_cam", quan_he: "belongs_to_department", cot: "loai", old: "thuong", new: "nhay_cam",
-              text: "nhay_cam · belongs_to_department · loai: thuong → nhay_cam" }] } };
+            { field: "relation", quan_he: "belongs_to_department", cot: "loai", old: "thuong", new: "nhay_cam",
+              text: "belongs_to_department · loai: thuong → nhay_cam" }] } };
         }
         return { body: saved ? { ...POLICY, version: 2, threshold: 0.06, history: [{ at: "2026-12-12T10:00:00+00:00", account: ADMIN.email,
           name: ADMIN.name, role: "admin", action: "policy_change", run_id: null, version_from: 1, version_to: 2,
@@ -73,7 +71,7 @@ describe("Chính sách qua API", () => {
     expect(await screen.findByText(/Đã lưu chính sách v2/)).toBeTruthy();
     const put = calls.find((call) => call.init?.method === "PUT")!;
     expect(JSON.parse(String(put.init!.body))).toEqual({
-      version: 1, relations: { nhay_cam: [{ quan_he: "belongs_to_department", loai: "nhay_cam" }] },
+      version: 1, relations: [{ quan_he: "belongs_to_department", loai: "nhay_cam" }],
     });
     expect(await screen.findByRole("button", { name: "Lưu thành v3" })).toBeTruthy();
     expect(screen.getByText("v1 → v2")).toBeTruthy();
@@ -89,23 +87,22 @@ describe("Chính sách qua API", () => {
     expect(sensitive.textContent).toContain("· 3");
   });
 
-  it("chỉ trình bày tổng quát hóa khi xem chính sách bản che hết", async () => {
+  it("một bảng chung cho hai loại dữ liệu, không còn chọn loại", async () => {
     serve({ "/api/gateway/me": ok(ADMIN), "/api/gateway/admin/policy": ok(POLICY) });
     render(<AdminPolicy />);
     fireEvent.click(await screen.findByText("Cách Fix"));
+    expect(screen.queryByRole("group", { name: "Loại dữ liệu" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Che hết" })).toBeNull();
     expect(screen.getByText(/chuyển thông tin thường gắn nhầm/)).toBeTruthy();
-    expect(screen.queryByText("Tổng quát hóa.")).toBeNull();
-    expect(screen.queryByRole("heading", { name: /Quan hệ danh mục/ })).toBeNull();
-    expect(screen.queryByLabelText("Loại của skill_in_group")).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "Che hết" }));
-    expect(screen.getByText("Tổng quát hóa.")).toBeTruthy();
-    expect(screen.queryByText(/chuyển thông tin thường gắn nhầm/)).toBeNull();
+    expect(screen.getByText("Dữ liệu che hết · tổng quát hóa.")).toBeTruthy();
+    expect(screen.getByLabelText("Loại của belongs_to_department")).toHaveProperty("value", "thuong");
+    expect(screen.getByLabelText("Loại của has_skill")).toHaveProperty("value", "thuong");
     expect(screen.getByRole("heading", { name: /Quan hệ danh mục/ })).toBeTruthy();
     expect(screen.getByLabelText("Loại của skill_in_group")).toHaveProperty("value", "danh_muc");
+    expect(screen.getByRole("link", { name: "Tải quan_he.csv" }).getAttribute("href")).toBe("/api/gateway/policy/quan_he.csv");
   });
 
-  it("nhân viên xem điều kiện và danh sách thông tin theo loại dữ liệu đã chọn", async () => {
+  it("nhân viên xem cùng một danh sách thông tin, điều kiện theo loại dữ liệu đã chọn", async () => {
     serve({ "/api/gateway/policy": ok({ ...POLICY, version: 2, threshold: 0.06 }) });
     const { rerender } = render(<PolicyView id="p" kind="nhay_cam" onClose={() => {}} />);
     expect(await screen.findByText(/^Phiên bản 2/)).toBeTruthy();
@@ -114,16 +111,18 @@ describe("Chính sách qua API", () => {
     fireEvent.click(screen.getByText("Xem danh sách thông tin theo chính sách"));
     expect(screen.getByText("Dải lương")).toBeTruthy();
     expect(screen.getByText("Phòng ban")).toBeTruthy();
+    expect(screen.getByText("Kỹ năng")).toBeTruthy();
     expect(screen.queryByText("Có thể tìm thấy công khai")).toBeNull();
     expect(screen.queryByRole("combobox")).toBeNull();
-    expect(screen.getByRole("link", { name: "Tải bảng chính sách" }).getAttribute("href")).toBe("/api/gateway/policy/nhay_cam/quan_he.csv");
+    expect(screen.getByRole("link", { name: "Tải bảng chính sách" }).getAttribute("href")).toBe("/api/gateway/policy/quan_he.csv");
     rerender(<PolicyView id="p" kind="che_het" onClose={() => {}} />);
     expect(screen.getByRole("heading", { name: "Quy tắc tạo bản chia sẻ" })).toBeTruthy();
     expect(screen.queryByText(/tính thêm phần dự phòng/)).toBeNull();
     expect(screen.queryByText(/khoảng tin cậy/i)).toBeNull();
     expect(screen.queryByText(/Mục tiêu sau khi sửa/)).toBeNull();
     expect(screen.getByText("Kỹ năng")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Tải bảng chính sách" }).getAttribute("href")).toBe("/api/gateway/policy/che_het/quan_he.csv");
+    expect(screen.getByText("Phòng ban")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Tải bảng chính sách" }).getAttribute("href")).toBe("/api/gateway/policy/quan_he.csv");
   });
 });
 
@@ -139,19 +138,17 @@ describe("Chọn miền chính sách", () => {
     expect(assign).toHaveBeenCalledWith("/admin/policy?mien=benh_vien");
   });
 
-  it("quan hệ vừa bổ sung có nhãn phiên bản, chỉ ở bản chỉ che nhạy cảm", async () => {
+  it("quan hệ vừa bổ sung có nhãn phiên bản", async () => {
     serve({ "/api/gateway/me": ok(ADMIN), "/api/gateway/admin/policy": ok({ ...POLICY, version: 4, added: { salary_band: 4 } }) });
     render(<AdminPolicy />);
     expect((await screen.findByText("Mới ở phiên bản 4")).closest("th")?.textContent).toContain("salary_band");
     expect(screen.getAllByText(/Mới ở phiên bản/)).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Che hết" }));
-    expect(screen.queryByText(/Mới ở phiên bản/)).toBeNull();
   });
 
   it("miền mới chỉ để xem", async () => {
     window.history.pushState({}, "", "/admin/policy?mien=benh_vien");
     const calls = serve({ "/api/gateway/me": ok(ADMIN), "/api/gateway/admin/policy": ok({ mien: "benh_vien", domains: ["nhan_su", "benh_vien"], version: 2, added: { chan_doan: 2 },
-      relations: { nhay_cam: [row("chan_doan", "nhay_cam", "khong", "benh_nhan", "benh")], che_het: [] } }) });
+      relations: [row("chan_doan", "nhay_cam", "khong", "benh_nhan", "benh")] }) });
     render(<AdminPolicy />);
     const table = within(await screen.findByRole("table", { name: "Chính sách miền benh_vien" }));
     expect(table.getByText("Nhạy cảm")).toBeTruthy();

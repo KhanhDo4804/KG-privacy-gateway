@@ -30,7 +30,7 @@ from fb15k_demo.baselines import METHODS, STRUCTURAL
 
 from .export_gateway import (
     ORDINARY, PERSON, SENSITIVE, TWO_KEY, GatewayInputs, V3_1_OUTPUT, _check_release_keys, _employee_directory, _triples, bundle, parse_inputs,
-    parse_mapping, parse_relations, parse_release,
+    merge_relations, parse_mapping, parse_relations, parse_release,
     relabel, tsv_bytes,
 )
 from .full_mask_auditoring import PARENT_EDGES, generalize
@@ -369,16 +369,21 @@ POLICY_ROOT = ROOT / "data" / "private" / "gateway_policy"
 
 
 def init_policy(seed: int = 4242, two_key: str = "v3_3", out: Path | None = None, *, force: bool = False) -> dict:
-    """Write the approved relation policy per kind (from the demo sets) and `policy.json` (version and file digests).
+    """Write the one approved relation policy and `policy.json` (version and file digest).
 
-    Existing files are kept unless `force`: the steward may already have changed them."""
+    Both kinds of data use the same `quan_he.csv`: the relations of the two-key demo set and of the fully masked
+    format (`full_mask_relations.csv`), each once. Existing files are kept unless `force`: the steward may already
+    have changed them."""
     folder = out or POLICY_ROOT
-    content = {"nhay_cam/quan_he.csv": bundle(seed, "nhay_cam", version=two_key)["quan_he.csv"],
-               "che_het/quan_he.csv": Path(__file__).with_name("full_mask_relations.csv").read_bytes().replace(b"\r\n", b"\n")}
+    table, conflicts = merge_relations(bundle(seed, "nhay_cam", version=two_key)["quan_he.csv"],
+                                       Path(__file__).with_name("full_mask_relations.csv").read_bytes())
+    if conflicts:
+        raise ValueError(f"Hai bảng quan hệ của bộ demo khác nhau ở: {', '.join(conflicts)}.")
+    content = {"quan_he.csv": table}
     content["policy.json"] = json_bytes({
         "decided": "2026-12-12", "version": 1,
-        "source": {"nhay_cam": f"bộ demo {two_key} seed {seed}", "che_het": "full_mask_relations.csv"},
-        "quan_he_sha256": {name.split("/")[0]: sha256(value).hexdigest() for name, value in content.items()}})
+        "source": f"bộ demo {two_key} seed {seed} và full_mask_relations.csv",
+        "quan_he_sha256": sha256(table).hexdigest()})
     written = {}
     for name, value in content.items():
         path = folder / name
@@ -394,7 +399,7 @@ def init_policy(seed: int = 4242, two_key: str = "v3_3", out: Path | None = None
 def reset_demo(root: Path = ROOT, seed: int = 4242, two_key: str = "v3_3", *, now=None) -> dict:
     """Put the Gateway demo back to a clean state without deleting anything.
 
-    Moves `gateway_runs/`, `gateway_log.jsonl` and the approved policy (`policy.json` and each `quan_he.csv`) into
+    Moves `gateway_runs/`, `gateway_log.jsonl` and the approved policy (`policy.json` and `quan_he.csv`) into
     `data/private/gateway_archive/<UTC time>/`, then writes the approved policy again from the demo sets (as
     `init-policy`): version 1. PostgreSQL records are archived with the same archive key.
     Stop the web server first: it keeps no state of its own, but a request
@@ -412,7 +417,8 @@ def reset_demo(root: Path = ROOT, seed: int = 4242, two_key: str = "v3_3", *, no
         suffix += 1
         archive = private / "gateway_archive" / f"{stamp}-{suffix}"
     policy = private / "gateway_policy"
-    candidates = [private / "gateway_runs", private / "gateway_log.jsonl", policy / "policy.json",
+    # `*/quan_he.csv`: the per-kind tables kept before the policy became one table (23/12/2026).
+    candidates = [private / "gateway_runs", private / "gateway_log.jsonl", policy / "policy.json", policy / "quan_he.csv",
                   *sorted(policy.glob("*/quan_he.csv"))]
     moved = []
     database = archive_gateway(root, archive.name)

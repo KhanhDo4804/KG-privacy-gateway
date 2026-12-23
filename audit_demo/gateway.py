@@ -110,7 +110,7 @@ class GatewayRoute(APIRoute):
 class PolicyUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     version: int
-    relations: dict[str, list[dict[str, str]]] | None = None
+    relations: list[dict[str, str]] | None = None
 
 
 class ExceptionRequest(BaseModel):
@@ -182,6 +182,12 @@ class Gateway:
         self._log_lock = threading.Lock()
         self._people: OrderedDict = OrderedDict()
         self._people_lock = threading.Lock()
+        if self.policy.merged:
+            # The merged table is already on disk; a log store that is not up yet must not stop the server.
+            try:
+                self.log("gateway", None, "policy_change", None, **self.policy.merged)
+            except Exception:
+                logging.getLogger(__name__).exception("Không ghi được nhật ký gộp chính sách: %s", self.policy.merged)
 
     # Sessions ---------------------------------------------------------------------------------------------------
 
@@ -251,10 +257,10 @@ class Gateway:
         except ValueError as error:
             raise GatewayError(f"Chính sách trên máy chủ không hợp lệ: {error}", 503) from error
 
-    def approved(self, kind: str) -> bytes:
-        content = self.policy.approved(kind)
+    def approved(self) -> bytes:
+        content = self.policy.approved()
         if content is None:
-            raise GatewayError("Chưa có chính sách quan hệ đã duyệt cho loại dữ liệu này. Liên hệ Admin.", 503)
+            raise GatewayError("Chưa có chính sách quan hệ đã duyệt. Liên hệ Admin.", 503)
         return content
 
     # Runs -------------------------------------------------------------------------------------------------------
@@ -731,7 +737,7 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
             same_site(request)
             account = await run_in_threadpool(gateway.session, request)
             _, files, _, _ = await uploaded(request, "che_het")
-            policy = gateway.approved("che_het")
+            policy = gateway.approved()
             content, changed, removed = await run_in_threadpool(
                 fix_full_mask, files["ban_nhap.tsv"], policy, gateway.config["seed"],
                 public_kg=files.get("kg_cong_khai.tsv"), mapping_file=files.get("anh_xa.tsv"))
@@ -758,7 +764,7 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
                 if description is None:
                     policy = gateway.policy.domain(HR_DOMAIN, kind)
                     if policy is None:
-                        raise GatewayError("Chưa có chính sách quan hệ đã duyệt cho loại dữ liệu này. Liên hệ Admin.", 503)
+                        raise GatewayError("Chưa có chính sách quan hệ đã duyệt. Liên hệ Admin.", 503)
                     approved, version = policy.content, policy.version
                 else:
                     inspection = await run_in_threadpool(inspect_schema, files)
@@ -786,7 +792,7 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
                 gateway.log(account["email"], account["role"], "audit_rejected", kind=kind, error="format")
                 message = str(error).replace(
                     "không có trong quan_he.csv",
-                    "không có trong chính sách quan hệ hiện hành của loại dữ liệu này (kiểm tra đã chọn đúng loại dữ liệu chưa)")
+                    "không có trong chính sách quan hệ hiện hành")
                 raise GatewayError(message, 422, error="format") from error
             people = await run_in_threadpool(people_by_method, inputs, settings, result, inputs.release)
         except GatewayError as error:
@@ -966,17 +972,26 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
         body["known_relations"] = gateway.policy.known_relations()
         return JSONResponse(body, headers=NO_STORE)
 
-    @router.get("/policy/{kind}/quan_he.csv")
-    def policy_csv(kind: str, request: Request):
+    def policy_file(request: Request, kind: str | None = None) -> Response:
         try:
             gateway.session(request)
-            if kind not in KINDS:
+            if kind is not None and kind not in KINDS:
                 raise GatewayError(NOT_FOUND, 404)
-            content = gateway.approved(kind)
+            content = gateway.approved()
         except GatewayError as error:
             return failure(error)
         return Response(content, media_type="text/csv; charset=utf-8", headers={
             **NO_STORE, "Content-Disposition": 'attachment; filename="quan_he.csv"'})
+
+    @router.get("/policy/quan_he.csv")
+    def policy_csv(request: Request):
+        """The one relation table, for both kinds of data."""
+        return policy_file(request)
+
+    @router.get("/policy/{kind}/quan_he.csv")
+    def policy_csv_of_kind(kind: str, request: Request):
+        """Old address, kept for pipelines that still fetch per kind: both kinds now return the same table."""
+        return policy_file(request, kind)
 
     # Admin portal ---------------------------------------------------------------------------------------------------
 
@@ -1086,7 +1101,7 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
                     # The HR page lists its history from `policy_change`.
                     gateway.log(actor["email"], actor["role"], "policy_change", run_id, version_from=policy.version - 1,
                                 version_to=policy.version,
-                                changes=[f"nhay_cam · thêm quan hệ {name} ({policy.rows[name]['loai']})" for name in pending["added"]])
+                                changes=[f"Thêm quan hệ {name} ({policy.rows[name]['loai']})" for name in pending["added"]])
         except GatewayError as error:
             return failure(error)
         except PolicyError as error:
@@ -1262,7 +1277,7 @@ def create_gateway_router(root: Path, *, config: dict | None = None, env: dict |
                 if policy is None:
                     raise GatewayError(NOT_FOUND, 404)
                 return ok({"mien": mien, "domains": domains, "version": policy.version,
-                           "allowed_kinds": ["nhay_cam"], "relations": {"nhay_cam": list(policy.rows.values()), "che_het": []},
+                           "allowed_kinds": ["nhay_cam"], "relations": list(policy.rows.values()),
                            "added": gateway.policy.added(mien)})
         except GatewayError as error:
             return failure(error)

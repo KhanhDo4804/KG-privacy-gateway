@@ -23,7 +23,7 @@ from .policy_schema import inspect_schema
 
 SEED = 4242
 REPEATS = 5
-APPROVED = Path("data/private/gateway_policy/nhay_cam/quan_he.csv")
+APPROVED = Path("data/private/gateway_policy/quan_he.csv")  # one table for both kinds since 23/12/2026
 # Sensitive by company policy only: khoản 1 Điều 4 Nghị định 356/2025/NĐ-CP does not name pay from an employer.
 STRICTER_THAN_LAW = {"salary_band"}
 YONSEPO_LIMITS = (
@@ -134,7 +134,7 @@ def main(argv=None):
     parser.add_argument("--provider", default="yonsepo", choices=("yonsepo", "openrouter"))
     parser.add_argument("--limit-check", action="store_true",
                         help="Chỉ gọi một lần với 33 quan hệ để kiểm tra giới hạn token và thời gian")
-    parser.add_argument("--approved", default=APPROVED, type=Path, help="quan_he.csv Nhân sự v3.3 đã duyệt")
+    parser.add_argument("--approved", default=APPROVED, type=Path, help="quan_he.csv Nhân sự đã duyệt (một bảng cho cả hai loại dữ liệu)")
     parser.add_argument("--out", required=True, type=Path, help="File kết quả mới dưới reports/")
     args = parser.parse_args(argv)
     try:

@@ -596,6 +596,13 @@ mặc định và thang Fix không đổi.
 
 ### Chính sách
 
+> Cập nhật 23/12/2026: chính sách Nhân sự chỉ còn **một bảng** `gateway_policy/quan_he.csv` cho cả hai loại dữ liệu.
+> `GET /policy` trả `relations` là một danh sách; `PUT /admin/policy` nhận `relations` là một danh sách thay đổi (gửi theo từng loại
+> như cũ thì nhận 422). Tải bảng ở `GET /policy/quan_he.csv`; đường dẫn cũ `GET /policy/{kind}/quan_he.csv` vẫn trả đúng bảng chung.
+> Máy chủ gộp hai file cũ một lần khi khởi động (hai bảng giống nhau ở mọi quan hệ chung, hợp lại 34 quan hệ), tăng phiên bản và ghi
+> một dòng `policy_change`. Chấm thử hai bộ demo chỉ che nhạy cảm (15% và 5%) và Fix bản che hết bằng bảng chung cho kết quả giống
+> hệt bảng riêng, kể cả file sau Fix. Bảng dưới mô tả API lúc làm phần B.
+
 | Endpoint | Ai | Việc |
 |---|---|---|
 | `GET /policy` | mọi phiên | Phiên bản, ngưỡng, ai sửa lần cuối và lúc nào, bảng quan hệ của hai loại (đủ 5 cột) |

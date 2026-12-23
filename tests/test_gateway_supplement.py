@@ -66,10 +66,10 @@ class SupplementAPI(unittest.TestCase):
         self.addCleanup(join_drafts)
 
     def hr(self, rows=HR):
+        """The one HR table, shared by both kinds of data."""
         folder = self.policy.folder
-        for kind in ("nhay_cam", "che_het"):
-            (folder / kind).mkdir(parents=True, exist_ok=True)
-            (folder / kind / "quan_he.csv").write_bytes(csv_bytes(rows))
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "quan_he.csv").write_bytes(csv_bytes(rows))
         (folder / "policy.json").write_text(json.dumps({"version": 3, "full_mask_threshold": 0.06}), encoding="utf-8")
 
     def request(self, labels, status="cho_duyet"):
@@ -111,19 +111,20 @@ class SupplementAPI(unittest.TestCase):
         self.assertEqual(self.admin.get(endpoint).json()["rows"], detail["rows"])
         self.assertEqual(self.admin.post(f"{endpoint}/approve", json={"mien": "mien_khac", "policy_version": 3}).status_code, 422)
         self.assertEqual(self.admin.post(f"{endpoint}/approve", json={"mien": "nhan_su"}).status_code, 409)
-        other = (self.policy.folder / "che_het/quan_he.csv").read_bytes()
         self.assertEqual(self.admin.post(f"{endpoint}/approve", json={"mien": "nhan_su", "policy_version": 3}).status_code, 200)
 
         policy = self.policy.domain("nhan_su", "nhay_cam")
         self.assertEqual((policy.version, {name: policy.rows[name] for name in rows if rows[name].get("khoa")}),
                          (4, {item["quan_he"]: item for item in HR}))
         self.assertEqual(policy.rows["has_blood_type"]["loai"], SENSITIVE)
-        self.assertEqual((self.policy.folder / "che_het/quan_he.csv").read_bytes(), other)
+        # One table: the fully masked kind reads the same rows.
+        self.assertEqual(self.policy.domain("nhan_su", "che_het").content, policy.content)
+        self.assertEqual((self.policy.folder / "quan_he.csv").read_bytes(), policy.content)
         meta = json.loads((self.policy.folder / "policy.json").read_bytes())
-        self.assertEqual((meta["full_mask_threshold"], meta["quan_he_sha256"]["nhay_cam"]), (0.06, sha256(policy.content).hexdigest()))
+        self.assertEqual((meta["full_mask_threshold"], meta["quan_he_sha256"]), (0.06, sha256(policy.content).hexdigest()))
         page = self.admin.get("/api/gateway/admin/policy").json()
         self.assertEqual(page["added"], {"has_blood_type": 4})
-        self.assertEqual(page["history"][0]["changes"], ["nhay_cam · thêm quan hệ has_blood_type (nhay_cam)"])
+        self.assertEqual(page["history"][0]["changes"], ["Thêm quan hệ has_blood_type (nhay_cam)"])
         self.assertNotIn("added", self.user.get("/api/gateway/policy").json())
         approved = self.log("policy_approve")[0]
         self.assertEqual((approved["added"], approved["choice"]["kieu"], approved["overlaps"][0]["trung"]), (["has_blood_type"], "bo_sung", 3))
@@ -154,7 +155,7 @@ class SupplementAPI(unittest.TestCase):
         self.assertEqual(self.admin.post(f"{endpoint}/approve", json={"mien": "nhan_su"}).status_code, 422)
         self.assertEqual(self.admin.post(f"{endpoint}/approve", json={"mien": "benh_vien"}).status_code, 200)
         self.assertEqual(self.policy.domain("benh_vien", "nhay_cam").rows["age_band"]["loai"], SENSITIVE)
-        self.assertEqual((self.policy.version(), self.policy.rows("nhay_cam")), (3, HR))
+        self.assertEqual((self.policy.version(), self.policy.rows()), (3, HR))
         choice = self.log("policy_choice")[0]
         self.assertEqual((choice["choice"]["kieu"], choice["overlaps"][0]["mien"]), ("mien_moi", "nhan_su"))
 
@@ -200,7 +201,7 @@ class SupplementAPI(unittest.TestCase):
     def test_locked_rows_follow_the_domain_until_approval(self):
         self.hr()
         endpoint, _ = self.request(HOSPITAL)
-        self.policy.update(3, {"nhay_cam": [{"quan_he": "age_band", "loai": SENSITIVE}]}, "admin")
+        self.policy.update(3, [{"quan_he": "age_band", "loai": SENSITIVE}], "admin")
         self.assertEqual(self.admin.post(f"{endpoint}/approve", json={"mien": "nhan_su", "policy_version": 3}).status_code, 409)
         detail = self.admin.get(endpoint).json()
         self.assertEqual((detail["choice"]["policy_version"], {item["quan_he"]: item["loai"] for item in detail["rows"]}["age_band"]),
@@ -234,7 +235,7 @@ class SupplementAPI(unittest.TestCase):
         self.assertEqual({name: sha256(data).hexdigest() for name, data in content.items()},
                          {name: info["sha256"] for name, info in manifest["files"].items()})
         init_policy(SEED, out=self.policy.folder)
-        full_mask = (self.policy.folder / "che_het/quan_he.csv").read_bytes()
+        before = parse_relations((self.policy.folder / "quan_he.csv").read_bytes())
         files = {name: data for name, data in content.items() if name != "quan_he.csv"}
         identifier = submit(self.user, files).json()["request"]["run_id"]
         join_drafts()
@@ -247,7 +248,8 @@ class SupplementAPI(unittest.TestCase):
         self.assertEqual(self.policy.version(), version + 1)
         self.assertEqual(self.policy.domain("nhan_su", "nhay_cam").rows[RELATION]["loai"],
                          parse_relations(content["quan_he.csv"])[RELATION]["loai"])
-        self.assertEqual((self.policy.folder / "che_het/quan_he.csv").read_bytes(), full_mask)
+        after = parse_relations((self.policy.folder / "quan_he.csv").read_bytes())
+        self.assertEqual(({name: after[name] for name in before}, set(after) - set(before)), (before, {RELATION}))
         first = self.user.get(f"/api/gateway/runs/{identifier}").json()["audit_result"]
         again = submit(self.user, files)
         self.assertEqual((again.status_code, again.json()["mien"]), (200, "nhan_su"))

@@ -169,27 +169,28 @@ export interface PolicyRelation {
 }
 export interface Policy {
   version: number; updated_at: string | null; updated_by: string | null;
-  relations: Record<Kind, PolicyRelation[]>;
+  /** Một bảng quan hệ dùng chung cho cả hai loại dữ liệu. */
+  relations: PolicyRelation[];
   /** Tên quan hệ của từng chính sách đã duyệt, mọi miền. Bộ file nằm trọn trong một danh sách thì không thiếu chính sách. */
   known_relations?: Record<Kind, string[][]>;
 }
-export interface PolicyChange { field: "relation"; text: string; kind?: Kind; quan_he?: string; cot?: string; old: unknown; new: unknown }
+export interface PolicyChange { field: "relation"; text: string; quan_he?: string; cot?: string; old: unknown; new: unknown }
 export interface AdminPolicy extends Policy {
   editable: { loai: string[] };
   history: LogEntry[];
   domains?: string[];
-  /** Bản chỉ che nhạy cảm: phiên bản đã thêm từng quan hệ, chỉ có quan hệ thêm sau phiên bản đầu. */
+  /** Phiên bản đã thêm từng quan hệ, chỉ có quan hệ thêm sau phiên bản đầu. */
   added?: Record<string, number>;
 }
 /** Chính sách của một miền mới: chỉ có bản chỉ che nhạy cảm, đổi qua màn duyệt yêu cầu. */
 export interface DomainPolicy {
-  mien: string; domains: string[]; version: number; relations: Record<Kind, PolicyRelation[]>; added?: Record<string, number>;
+  mien: string; domains: string[]; version: number; relations: PolicyRelation[]; added?: Record<string, number>;
 }
 /** Chỉ `loai` sửa được; máy chủ từ chối mọi cột khác (kể cả nguoi_ngoai_biet, không phép chấm nào đọc cột này). */
 export type RelationEdit = { quan_he: string } & Partial<Pick<PolicyRelation, "loai">>;
 
 export const getPolicy = () => request<Policy>("/api/gateway/policy");
-export const policyCsvUrl = (kind: Kind) => `/api/gateway/policy/${kind}/quan_he.csv`;
+export const policyCsvUrl = () => "/api/gateway/policy/quan_he.csv";
 
 // ---------- Cổng admin (chỉ vai trò admin; tài khoản user nhận 404) ----------
 
@@ -272,7 +273,7 @@ export const adminLog = (offset = 0, limit = 50) => request<LogPage>(`/api/gatew
 
 export const adminPolicy = () => request<AdminPolicy>("/api/gateway/admin/policy");
 export const domainPolicy = (mien: string) => request<DomainPolicy>(`/api/gateway/admin/policy?mien=${encodeURIComponent(mien)}`);
-export const savePolicy = (version: number, relations: Partial<Record<Kind, RelationEdit[]>>) =>
+export const savePolicy = (version: number, relations: RelationEdit[]) =>
   request<Policy & { changes: PolicyChange[] }>("/api/gateway/admin/policy", {
     ...json({ version, relations }), method: "PUT",
   });
